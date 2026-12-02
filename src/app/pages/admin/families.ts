@@ -1,8 +1,9 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { Confirm } from '../../core/confirm';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { ActivationCodeInfo, AdminCenter, AdminClass, AdminFamily, AVATARS, fmtDate } from '../../core/admin-models';
-import { KidAvatar, avatarLabel } from '../../shared/kid-avatar';
+import { ActivationCodeInfo, AdminCenter, AdminClass, AdminFamily, fmtDate } from '../../core/admin-models';
+import { KidAvatar } from '../../shared/kid-avatar';
 import { AdminService, adminError } from '../../core/admin.service';
 import { plural } from '../../core/models';
 import { Processing } from '../../core/processing';
@@ -47,7 +48,7 @@ interface ChildRow {
 
     @if (adding()) {
       <pl-form-dialog #fd class="no-print" title="Add a family" lead="A parent and their children. You get a 6-digit code for the parent's phone." [wide]="true" (closed)="adding.set(false)">
-      <form (ngSubmit)="add($event)" novalidate>
+      <form class="fam-form" (ngSubmit)="add($event)" novalidate>
         <div class="dlg-grid three">
           <label class="field"><span>Center</span>
             <select class="select" name="c" [(ngModel)]="form.centerId" (ngModelChange)="clearClasses()">
@@ -74,10 +75,7 @@ interface ChildRow {
                 </select>
               </label>
               <label class="field"><span>Avatar</span>
-                <select class="select" [name]="'ka' + i" [(ngModel)]="k.avatar">
-                  <option [ngValue]="null">The child picks on the phone</option>
-                  @for (a of avatars; track a) { <option [ngValue]="a">{{ label(a) }}</option> }
-                </select>
+                <input class="input" value="Default" disabled title="The child picks an avatar on the phone" />
               </label>
               @if (form.children.length > 1) {
                 <button type="button" class="btn btn-ghost btn-sm remove" (click)="form.children.splice(i, 1)" [attr.aria-label]="'Remove child ' + (i + 1)">Remove</button>
@@ -109,7 +107,7 @@ interface ChildRow {
         <label class="field"><span>Search</span><input class="input" type="search" [ngModel]="q()" (ngModelChange)="q.set($event)" name="q" placeholder="Parent or child" /></label>
       </div>
       @if (rows().length) {
-        <table class="table stack-xs">
+        <table class="table stack-md">
           <thead><tr><th>Parent</th><th>Children</th><th class="hide-xs">Phone</th><th class="hide-xs hide-md">PIN</th><th class="hide-xs hide-md">Center</th><th></th></tr></thead>
           <tbody>
             @for (f of rows(); track f.id) {
@@ -130,12 +128,12 @@ interface ChildRow {
                   @else if (f.codeWaiting) { <span class="pill pill-sun">Code waiting · until {{ fmt(f.codeExpiresAt) }}</span> }
                   @else { <span class="pill pill-grey">No active code</span> }
                 </td>
-                <td class="hide-xs hide-md">
+                <td class="hide-xs hide-md" data-label="PIN">
                   @if (f.pinSet) { <span class="pill pill-teal">Set</span> }
                   @else if (f.pinResetAt) { <span class="pill pill-sun">Reset {{ fmt(f.pinResetAt) }}</span><span class="adm-sub">New PIN chosen on the phone</span> }
                   @else { <span class="pill pill-grey">Not set yet</span> }
                 </td>
-                <td class="small hide-xs hide-md">{{ f.center }}</td>
+                <td class="small hide-xs hide-md" data-label="Center">{{ f.center }}</td>
                 <td>
                   <div class="adm-actions">
                     <button type="button" class="btn btn-ghost btn-sm" (click)="newCode(f, $event)" [disabled]="busy()">New code</button>
@@ -164,16 +162,19 @@ interface ChildRow {
     .dlg-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; }
     .tag { font-size: 11px; font-weight: 700; color: var(--amber); background: var(--sun-soft); border-radius: 999px; padding: 1px 6px; }
-    @media (max-width: 760px) { .kid { grid-template-columns: 1fr 1fr; } .dlg-grid.three { grid-template-columns: 1fr 1fr; } }
-    @media (max-width: 560px) { .kid, .dlg-grid.three { grid-template-columns: 1fr; } .remove { justify-self: start; } }
+    /* In the family pop-up: each child's row folds to two columns, then one, as the pop-up gets narrower. */
+    .fam-form { container: famform / inline-size; }
+    @container famform (max-width: 680px) { .kid { grid-template-columns: 1fr 1fr; } .dlg-grid.three { grid-template-columns: 1fr 1fr; } }
+    @container famform (max-width: 520px) { .kid, .dlg-grid.three { grid-template-columns: 1fr; } .remove { justify-self: start; } }
+    /* Phones: nothing to read under 12 px. */
+    @media (max-width: 599px) { .tag { font-size: 12px; } }
     @media print { .code-card { border: 2px solid #000; box-shadow: none; margin: 40px auto; max-width: 520px; } }
   `,
 })
 export class AdminFamiliesPage {
   private readonly admin = inject(AdminService);
   private readonly processing = inject(Processing);
-  readonly avatars = AVATARS;
-  readonly label = avatarLabel;
+  private readonly confirm = inject(Confirm);
   readonly fmt = fmtDate;
   readonly centers = signal<AdminCenter[]>([]);
   readonly classes = signal<AdminClass[]>([]);
@@ -265,7 +266,16 @@ export class AdminFamiliesPage {
   }
 
   async newCode(f: AdminFamily, event?: Event): Promise<void> {
-    if (f.activated && !confirm(`${f.parentName}'s phone is already linked. Make a new code anyway (for example for a new phone)?`)) return;
+    if (
+      f.activated &&
+      !(await this.confirm.ask({
+        title: 'Make a new link code?',
+        detail: `${f.parentName}'s phone is already linked. Make a new code only when the family needs one, for example for a new phone.`,
+        action: 'Make new code',
+        icon: 'alert',
+      }))
+    )
+      return;
     this.busy.set(true);
     const r = await this.processing.run({
       title: 'Making a new phone code',
@@ -286,7 +296,13 @@ export class AdminFamiliesPage {
   }
 
   async resetPin(f: AdminFamily, event?: Event): Promise<void> {
-    if (!confirm(`Reset ${f.parentName}'s 3-digit PIN? The parent chooses a new PIN on the phone the next time it connects.`)) return;
+    const ok = await this.confirm.ask({
+      title: `Reset ${f.parentName}'s PIN?`,
+      detail: 'The parent chooses a new 3-digit PIN on the phone the next time it connects.',
+      action: 'Reset PIN',
+      icon: 'alert',
+    });
+    if (!ok) return;
     this.busy.set(true);
     const r = await this.processing.run({
       title: 'Resetting the PIN',

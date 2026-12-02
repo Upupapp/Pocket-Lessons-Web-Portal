@@ -112,6 +112,11 @@ export class AdminService {
     return this.run(() => api.put<AdminClass>(`/admin/classes/${classId}`, input), (d) => d.saveClass(classId, input));
   }
 
+  /** "Give a class": the classes this teacher teaches. The other teachers of those classes stay. */
+  setTeacherClasses(staffId: string, classIds: string[]): Promise<AdminStaff> {
+    return this.run(() => api.put<AdminStaff>(`/admin/staff/${staffId}/classes`, { classIds }), (d) => d.setTeacherClasses(staffId, classIds));
+  }
+
   deleteClass(classId: string): Promise<void> {
     return this.run(() => api.delete(`/admin/classes/${classId}`), (d) => d.deleteClass(classId));
   }

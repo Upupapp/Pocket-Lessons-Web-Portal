@@ -47,7 +47,7 @@ interface DClass {
   program: string;
   level: string;
   schedule: string;
-  teacherId: string | null;
+  teacherIds: string[];
 }
 interface DFamily {
   id: string;
@@ -155,7 +155,13 @@ function otherCenterStudents(): DStudent[] {
 export function upgradeState(state: AdminDemoState): AdminDemoState {
   const known = new Set(state.students.map((s) => s.id));
   const missing = otherCenterStudents().filter((s) => !known.has(s.id) && state.centers.some((c) => c.id === s.centerId));
-  return missing.length ? { ...state, students: [...state.students, ...missing] } : state;
+  // A class had one teacher before it could have several.
+  const classes = state.classes.map((c) => {
+    if (Array.isArray(c.teacherIds)) return c;
+    const { teacherId, ...rest } = c as DClass & { teacherId?: string | null };
+    return { ...rest, teacherIds: teacherId ? [teacherId] : [] };
+  });
+  return { ...state, classes, students: missing.length ? [...state.students, ...missing] : state.students };
 }
 
 /** The same sample records the API's seed creates. */
@@ -225,9 +231,9 @@ export function sampleState(): AdminDemoState {
       { id: 'usr_demo_ana', name: 'Ana Reyes', email: 'ana.reyes@aha.example', roleKey: 'TEACHER', centerId: t, active: true, setupPending: false, createdAt: iso(-60) },
     ],
     classes: [
-      { id: 'cls_seed_a', centerId: t, name: 'Group A', program: 'TaRL English', level: 'Letter', schedule: 'Mon to Fri · 1:00 PM', teacherId: 'usr_demo_ana' },
-      { id: 'cls_seed_b', centerId: t, name: 'Group B', program: 'TaRL Filipino', level: 'Word', schedule: 'Mon to Fri · 3:00 PM', teacherId: 'usr_demo_ana' },
-      { id: 'cls_seed_c', centerId: t, name: 'Group C', program: 'Pagbasa', level: 'Paragraph', schedule: 'Mon to Fri · 4:30 PM', teacherId: null },
+      { id: 'cls_seed_a', centerId: t, name: 'Group A', program: 'TaRL English', level: 'Letter', schedule: 'Mon to Fri · 1:00 PM', teacherIds: ['usr_demo_ana'] },
+      { id: 'cls_seed_b', centerId: t, name: 'Group B', program: 'TaRL Filipino', level: 'Word', schedule: 'Mon to Fri · 3:00 PM', teacherIds: ['usr_demo_ana'] },
+      { id: 'cls_seed_c', centerId: t, name: 'Group C', program: 'Pagbasa', level: 'Paragraph', schedule: 'Mon to Fri · 4:30 PM', teacherIds: [] },
     ],
     families: [
       { id: 'fam_seed_santos', centerId: t, parentName: 'Mercy Santos', phone: '0917 555 0101', activatedAt: null, pinSet: false, pinResetAt: null },
@@ -339,7 +345,8 @@ export class AdminDemoStore {
         centerId: x.centerId,
         center: this.center(x.centerId).name,
         active: x.active,
-        classes: s.classes.filter((c) => c.teacherId === x.id).map((c) => c.name),
+        classes: s.classes.filter((c) => c.teacherIds.includes(x.id)).map((c) => c.name),
+        classIds: s.classes.filter((c) => c.teacherIds.includes(x.id)).map((c) => c.id),
         setupPending: x.setupPending,
         createdAt: x.createdAt,
       }));
@@ -352,8 +359,9 @@ export class AdminDemoStore {
       .sort((a, b) => a.centerId.localeCompare(b.centerId) || a.name.localeCompare(b.name))
       .map((c) => ({
         ...c,
+        teacherIds: [...c.teacherIds],
         center: this.center(c.centerId).name,
-        teacher: s.staff.find((x) => x.id === c.teacherId)?.name ?? null,
+        teachers: c.teacherIds.map((tid) => s.staff.find((x) => x.id === tid)?.name ?? '').filter(Boolean),
         children: s.students.filter((x) => x.classId === c.id && !x.leftAt).length,
       }));
   }
@@ -497,16 +505,36 @@ export class AdminDemoStore {
     this.center(input.centerId);
     if (!input.name.trim()) throw new AdminDemoError('Enter the class name, for example "Group B".');
     if (!input.program.trim()) throw new AdminDemoError('Enter the program, for example "TaRL Filipino".');
-    if (input.teacherId) {
-      const t = this.state.staff.find((s) => s.id === input.teacherId);
-      if (!t || t.centerId !== input.centerId || !t.active) throw new AdminDemoError('Choose a teacher from the same center.');
-    }
     const existing = this.state.classes.find((c) => c.id === classId);
-    const data = { centerId: input.centerId, name: input.name.trim(), program: input.program.trim(), level: input.level, schedule: input.schedule.trim(), teacherId: input.teacherId };
+    const teacherIds = [...new Set(input.teacherIds)];
+    // Same center; a teacher turned off may stay on a class they already teach, but not be added.
+    for (const tid of teacherIds) {
+      const t = this.state.staff.find((s) => s.id === tid);
+      if (!t || t.centerId !== input.centerId || (!t.active && !existing?.teacherIds.includes(tid))) throw new AdminDemoError('Choose teachers from the same center.');
+    }
+    const data = { centerId: input.centerId, name: input.name.trim(), program: input.program.trim(), level: input.level, schedule: input.schedule.trim(), teacherIds };
     if (existing) Object.assign(existing, data);
     else this.state.classes.push({ id: classId, ...data });
     this.commit(existing ? 'update' : 'create', 'class', classId, input.centerId);
     return this.classes().find((c) => c.id === classId)!;
+  }
+
+  /** "Give a class": the classes one teacher teaches, from their center. The other teachers stay. */
+  setTeacherClasses(staffId: string, classIds: string[]): AdminStaff {
+    const t = this.state.staff.find((s) => s.id === staffId);
+    if (!t) throw new AdminDemoError('That staff member was not found.');
+    if (!t.active) throw new AdminDemoError('Turn this teacher back on first.');
+    const ids = new Set(classIds);
+    for (const id of ids) {
+      if (this.state.classes.find((c) => c.id === id)?.centerId !== t.centerId) throw new AdminDemoError('Choose classes from the teacher’s center.');
+    }
+    for (const c of this.state.classes) {
+      const has = c.teacherIds.includes(staffId);
+      if (ids.has(c.id) && !has) c.teacherIds = [...c.teacherIds, staffId];
+      if (!ids.has(c.id) && has) c.teacherIds = c.teacherIds.filter((x) => x !== staffId);
+    }
+    this.commit('update', 'teacher-classes', staffId, t.centerId);
+    return this.staff().find((s) => s.id === staffId)!;
   }
 
   deleteClass(classId: string): void {

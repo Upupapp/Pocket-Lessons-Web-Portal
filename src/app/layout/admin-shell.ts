@@ -76,6 +76,7 @@ const NAV: NavItem[] = [
           <span class="status" [class.local]="!apiMode">
             <span class="dot"></span>
             <span class="status-text">{{ apiMode ? 'Saved on the server' : 'Pilot preview · saved in this browser · sample data' }}</span>
+            <span class="status-short" aria-hidden="true">{{ apiMode ? 'Saved' : 'Preview' }}</span>
           </span>
         </header>
         <main class="content"><router-outlet /></main>
@@ -89,11 +90,11 @@ const NAV: NavItem[] = [
   styles: `
     /* The white sidebar column runs the full height of long pages. */
     .layout {
-      display: grid; grid-template-columns: 264px minmax(0, 1fr); min-height: 100vh;
+      display: grid; grid-template-columns: 264px minmax(0, 1fr); min-height: var(--screen-h, 100vh);
       background: linear-gradient(90deg, var(--surface) 263px, var(--line) 263px 264px, var(--ground) 264px);
     }
     .side {
-      position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 2px; overflow-y: auto;
+      position: sticky; top: 0; height: var(--screen-h, 100vh); display: flex; flex-direction: column; gap: 2px; overflow-y: auto;
       background: var(--surface); border-right: 1px solid var(--line); padding: 18px 14px 14px;
     }
     .brand { text-decoration: none; padding: 2px 8px 10px; }
@@ -135,22 +136,28 @@ const NAV: NavItem[] = [
     .status { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); border: 1px solid var(--line); padding: 5px 12px; border-radius: 999px; white-space: nowrap; }
     .dot { width: 8px; height: 8px; border-radius: 50%; background: #2e9e6b; box-shadow: 0 0 0 3px rgba(46, 158, 107, .15); }
     .local .dot { background: #8a958f; box-shadow: none; }
-    .content { flex: 1; padding: 28px clamp(16px, 4vw, 40px) 48px; max-width: 1320px; width: 100%; }
+    /* The page's own room (beside the sidebar on a laptop): what page grids and tables respond to. */
+    .content { flex: 1; padding: 28px clamp(16px, 4vw, 40px) 48px; max-width: 1320px; width: 100%; container: page / inline-size; }
+    .status-short { display: none; }
     .foot {
       display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; padding: 14px clamp(16px, 4vw, 40px);
       background: var(--surface); border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted);
     }
-    @media (max-width: 960px) {
+    @media (max-width: 959px) {
       .waves { --wave-left: 0px; }
       .layout { grid-template-columns: 1fr; background: var(--ground); }
       .side { position: fixed; z-index: 50; width: 280px; left: 0; transform: translateX(-100%); transition: transform .2s; }
       .open .side { transform: none; box-shadow: 0 0 0 100vmax rgba(20, 27, 24, .32); }
       .burger { display: inline-flex; }
     }
-    @media (max-width: 560px) {
-      .status { padding: 7px; }
+    /* Phones: the status keeps a short word beside its dot (the full sentence stays for screen readers). */
+    @media (max-width: 599px) {
+      .status { padding: 5px 10px; }
       .status-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+      .status-short { display: inline; }
+      .area { font-size: 12px; }
     }
+    @media (pointer: coarse) { .burger { min-width: 44px; min-height: 44px; justify-content: center; align-items: center; } .item, .out { min-height: 44px; } }
     @media print { .side, .top, .foot { display: none; } .layout { display: block; } .content { padding: 0; } .main { background: none; } }
   `,
 })

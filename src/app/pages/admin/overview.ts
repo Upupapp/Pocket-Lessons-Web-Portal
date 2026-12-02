@@ -52,7 +52,7 @@ interface Everything {
             <strong>{{ t.name }} ({{ t.center }}) asked for a class{{ t.lessonsWaiting ? ' · ' + t.lessonsWaiting + (t.lessonsWaiting === 1 ? ' lesson is' : ' lessons are') + ' waiting' : '' }}.</strong>
             Teachers can send lessons only to their own classes. Asked {{ t.requestedAt | date: 'd MMM, h:mm a' }}.
           </p>
-          <a class="btn btn-primary btn-sm" routerLink="/admin/classes">Give a class</a>
+          <a class="btn btn-primary btn-sm" routerLink="/admin/classes" [queryParams]="{ center: t.centerId, give: t.id }">Give a class</a>
         </div>
       }
 
@@ -164,7 +164,8 @@ interface Everything {
     .feed li { display: grid; gap: 2px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
     .feed li:last-child { border-bottom: 0; }
     .what { font-weight: 700; }
-    @media (max-width: 1180px) { .grid.wide, .grid.half { grid-template-columns: 1fr; } }
+    /* The page's own room (beside the sidebar on a laptop): one column of cards under 840 px. */
+    @container page (max-width: 840px) { .grid.wide, .grid.half { grid-template-columns: 1fr; } }
   `,
 })
 export class AdminOverviewPage {

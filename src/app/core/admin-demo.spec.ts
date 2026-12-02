@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { AdminDemoError, AdminDemoState, AdminDemoStore, sampleState } from './admin-demo';
+import { AdminDemoError, AdminDemoState, AdminDemoStore, sampleState, upgradeState } from './admin-demo';
 
 // The browser-only administrator must follow the same rules as the API.
 let saved: AdminDemoState | null;
@@ -75,12 +75,34 @@ describe('administrator preview store', () => {
 
   it('checks that classes and teachers belong to the same center', () => {
     expect(() =>
-      store.saveClass('cls_x', { centerId: 'ctr_sunrise', name: 'Group X', program: 'TaRL', level: 'Word', schedule: '', teacherId: 'usr_demo_ana' }),
+      store.saveClass('cls_x', { centerId: 'ctr_sunrise', name: 'Group X', program: 'TaRL', level: 'Word', schedule: '', teacherIds: ['usr_demo_ana'] }),
     ).toThrow(/same center/);
-    const made = store.saveClass('cls_y', { centerId: 'ctr_tondo', name: 'Group Y', program: 'TaRL', level: 'Word', schedule: '', teacherId: 'usr_demo_ana' });
-    expect(made.teacher).toBe('Ana Reyes');
+    const made = store.saveClass('cls_y', { centerId: 'ctr_tondo', name: 'Group Y', program: 'TaRL', level: 'Word', schedule: '', teacherIds: ['usr_demo_ana'] });
+    expect(made.teachers).toEqual(['Ana Reyes']);
     store.deleteClass('cls_y');
     expect(store.classes().some((c) => c.id === 'cls_y')).toBe(false);
+  });
+
+  it('a class can have several teachers; Give a class adds one without removing the others', () => {
+    const ben = store.createStaff({ name: 'Ben Cruz', email: 'ben.cruz@example.org', centerId: 'ctr_tondo', role: 'TEACHER' }).staff;
+    const both = store.saveClass('cls_z', { centerId: 'ctr_tondo', name: 'Group Z', program: 'TaRL', level: 'Word', schedule: '', teacherIds: ['usr_demo_ana', ben.id] });
+    expect(both.teachers).toEqual(['Ana Reyes', 'Ben Cruz']);
+    const given = store.setTeacherClasses(ben.id, ['cls_z', 'cls_seed_c']);
+    expect(given.classIds.sort()).toEqual(['cls_seed_c', 'cls_z']);
+    expect(store.classes().find((c) => c.id === 'cls_seed_c')?.teachers).toEqual(['Ben Cruz']);
+    // Unticked: Ben leaves Group Z, Ana stays.
+    store.setTeacherClasses(ben.id, ['cls_seed_c']);
+    expect(store.classes().find((c) => c.id === 'cls_z')?.teachers).toEqual(['Ana Reyes']);
+    expect(store.staff().find((s) => s.id === ben.id)?.classes).toEqual(['Group C']);
+    expect(() => store.setTeacherClasses(ben.id, ['cls_sunrise_x'])).toThrow(/center/);
+    expect(saved!.audit[0]).toMatchObject({ action: 'update', entity: 'teacher-classes' });
+  });
+
+  it('a state saved before classes had several teachers keeps each class its teacher', () => {
+    const old = sampleState();
+    old.classes = old.classes.map(({ teacherIds, ...c }) => ({ ...c, teacherId: teacherIds[0] ?? null }) as never);
+    const up = upgradeState(old);
+    expect(up.classes.map((c) => c.teacherIds)).toEqual([['usr_demo_ana'], ['usr_demo_ana'], []]);
   });
 
   it("resets a parent's PIN and records it", () => {

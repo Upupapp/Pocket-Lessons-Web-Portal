@@ -1,4 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { Confirm } from '../../core/confirm';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { AdminCenter, AdminStaff, SetupLinkInfo, STAFF_ROLES, StaffPatch, StaffRoleKey, fmtDate } from '../../core/admin-models';
@@ -85,15 +86,15 @@ import { FormDialog } from '../../shared/form-dialog';
         <label class="field"><span>Search</span><input class="input" type="search" [ngModel]="q()" (ngModelChange)="q.set($event)" name="q" placeholder="Name or email" /></label>
       </div>
       @if (rows().length) {
-        <table class="table stack-xs">
+        <table class="table stack-md">
           <thead><tr><th>Name</th><th class="hide-xs">Center</th><th>Role</th><th class="hide-xs">Classes</th><th class="hide-xs">Status</th><th></th></tr></thead>
           <tbody>
             @for (s of rows(); track s.id) {
               <tr [class.dim]="!s.active">
                 <td><strong>{{ s.name }}</strong><span class="adm-sub">{{ s.email }}</span></td>
-                <td class="small hide-xs">{{ s.center }}</td>
-                <td data-label="Role">{{ s.role }}</td>
-                <td class="small hide-xs">{{ s.classes.join(', ') || '—' }}</td>
+                <td class="small hide-xs" data-label="Center">{{ s.center }}</td>
+                <td class="small" data-label="Role">{{ s.role }}</td>
+                <td class="small hide-xs" data-label="Classes">{{ s.classes.join(', ') || '—' }}</td>
                 <td class="hide-xs">
                   @if (!s.active) { <span class="pill pill-grey">Turned off</span> }
                   @else if (s.setupPending) { <span class="pill pill-sun">Waiting for setup</span> }
@@ -131,6 +132,7 @@ import { FormDialog } from '../../shared/form-dialog';
 export class AdminStaffPage {
   private readonly admin = inject(AdminService);
   private readonly processing = inject(Processing);
+  private readonly confirm = inject(Confirm);
   readonly roles = STAFF_ROLES;
   readonly fmt = fmtDate;
   readonly centers = signal<AdminCenter[]>([]);
@@ -256,7 +258,8 @@ export class AdminStaffPage {
   }
 
   async newLink(s: AdminStaff, event?: Event): Promise<void> {
-    if (!confirm(`Make a new setup link for ${s.name}? Any older link stops working.`)) return;
+    const ok = await this.confirm.ask({ title: `Make a new setup link for ${s.name}?`, detail: 'Any older link stops working.', action: 'Make new link', icon: 'alert' });
+    if (!ok) return;
     this.busy.set(true);
     const r = await this.processing.run({
       title: 'Making a new setup link',
@@ -276,7 +279,16 @@ export class AdminStaffPage {
   }
 
   async setActive(s: AdminStaff, active: boolean, event?: Event): Promise<void> {
-    if (!active && !confirm(`Turn off ${s.name}'s account? They are signed out everywhere and cannot sign in until you turn it back on. Their lessons and records are kept.`)) return;
+    if (
+      !active &&
+      !(await this.confirm.ask({
+        title: `Turn off ${s.name}'s account?`,
+        detail: 'They are signed out everywhere and cannot sign in until you turn it back on. Their lessons and records are kept.',
+        action: 'Turn off account',
+        icon: 'alert',
+      }))
+    )
+      return;
     await this.patch(s, { active }, active ? `Turning on ${s.name}'s account` : `Turning off ${s.name}'s account`, active ? 'Account turned on' : 'Account turned off', event);
   }
 

@@ -32,7 +32,9 @@ export interface AdminStaff {
   centerId: string;
   center: string;
   active: boolean;
+  /** The classes this teacher teaches (names, and ids for "Give a class"). */
   classes: string[];
+  classIds: string[];
   /** Invited by the administrator and has not used the setup link yet. */
   setupPending: boolean;
   createdAt: string;
@@ -52,8 +54,9 @@ export interface AdminClass {
   program: string;
   level: string;
   schedule: string;
-  teacherId: string | null;
-  teacher: string | null;
+  /** Its teachers (any number, all equal), first assigned first. */
+  teacherIds: string[];
+  teachers: string[];
   children: number;
 }
 
@@ -144,7 +147,7 @@ export interface ClassInput {
   program: string;
   level: string;
   schedule: string;
-  teacherId: string | null;
+  teacherIds: string[];
 }
 
 export interface FamilyInput {
@@ -166,6 +169,7 @@ export function describeAudit(e: Pick<AuditEntry, 'action' | 'entity'>): string 
     unit: 'a story unit',
     assessment: 'a reading check',
     media: 'a recording or picture',
+    'teacher-classes': "a teacher's classes",
   };
   const what = thing[e.entity] ?? e.entity;
   switch (e.action) {
@@ -261,5 +265,7 @@ export interface StudentPatch {
   grade?: number;
   avatar?: string | null;
   classId?: string | null;
+  /** Another learning center: the child moves there with the whole family. */
+  centerId?: string;
   left?: boolean;
 }

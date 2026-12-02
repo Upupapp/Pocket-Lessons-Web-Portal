@@ -1,8 +1,9 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { Confirm } from '../../core/confirm';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { AVATARS, AdminCenter, AdminClass, AdminStudent, StudentPatch } from '../../core/admin-models';
-import { KidAvatar, avatarLabel } from '../../shared/kid-avatar';
+import { AdminCenter, AdminClass, AdminStudent, StudentPatch } from '../../core/admin-models';
+import { KidAvatar } from '../../shared/kid-avatar';
 import { FormDialog } from '../../shared/form-dialog';
 import { AdminService, adminError } from '../../core/admin.service';
 import { Processing } from '../../core/processing';
@@ -30,19 +31,29 @@ import { Processing } from '../../core/processing';
                 @for (g of [1, 2, 3, 4]; track g) { <option [ngValue]="g">Grade {{ g }}</option> }
               </select>
             </label>
+            <label class="field"><span>Learning Center</span>
+              <select class="select" name="lc" [(ngModel)]="form.centerId" (ngModelChange)="form.classId = null">
+                @for (c of centers(); track c.id) { <option [ngValue]="c.id">{{ c.name }}</option> }
+              </select>
+            </label>
             <label class="field"><span>Class</span>
               <select class="select" name="c" [(ngModel)]="form.classId">
                 <option [ngValue]="null">No class</option>
-                @for (c of classesFor(e.centerId); track c.id) { <option [ngValue]="c.id">{{ c.name }} · {{ c.program }}</option> }
+                @for (c of classesFor(form.centerId); track c.id) { <option [ngValue]="c.id">{{ c.name }} · {{ c.program }}</option> }
               </select>
             </label>
             <label class="field"><span>Avatar</span>
-              <select class="select" name="a" [(ngModel)]="form.avatar">
-                <option [ngValue]="null">The child picks on the phone</option>
-                @for (a of avatars; track a) { <option [ngValue]="a">{{ avatarName(a) }}</option> }
-              </select>
+              <input class="input" value="Default" disabled title="The child picks an avatar on the phone" />
             </label>
           </div>
+          @if (form.centerId !== e.centerId) {
+            <!-- The family's phone serves one center, so the whole family moves. -->
+            <p class="dlg-note move-note" role="status">
+              {{ e.name }} moves to <b>{{ centerName(form.centerId) }}</b> with the whole family, so the family's phone gets that center's lessons.
+              @if (siblings(e).length) { {{ names(siblings(e)) }} {{ siblings(e).length === 1 ? 'moves' : 'move' }} too and will need a class there. }
+              Reading checks and lesson results move along.
+            </p>
+          }
           <p class="hint dlg-note">Reading level: <span class="lvl" [attr.data-level]="e.level">{{ e.level }}</span> · it changes with the teacher's reading checks.</p>
           @if (formError()) { <p class="dlg-error" role="alert">{{ formError() }}</p> }
           <div class="dlg-actions">
@@ -74,7 +85,7 @@ import { Processing } from '../../core/processing';
       </div>
       <p class="small muted count">{{ rows().length }} {{ rows().length === 1 ? 'child' : 'children' }}</p>
       @if (rows().length) {
-        <table class="table stack-xs">
+        <table class="table stack-md">
           <thead><tr><th>Child</th><th class="hide-xs">Grade</th><th>Level</th><th>Class</th><th class="hide-xs">Parent</th><th class="hide-xs hide-md">Center</th><th></th></tr></thead>
           <tbody>
             @for (s of rows(); track s.id) {
@@ -85,11 +96,11 @@ import { Processing } from '../../core/processing';
                   @if (s.addedBy === 'parent') { <span class="pill pill-grey by">Added by parent</span> }
                   @if (s.left) { <span class="pill pill-grey by">Left</span> }
                 </td>
-                <td class="hide-xs">{{ s.grade }}</td>
+                <td class="hide-xs" data-label="Grade">{{ s.grade }}</td>
                 <td><span class="lvl" [attr.data-level]="s.level">{{ s.level }}</span></td>
                 <td data-label="Class">{{ s.className || 'No class' }}</td>
-                <td class="small hide-xs">{{ s.parentName || '—' }}</td>
-                <td class="small hide-xs hide-md">{{ s.center }}</td>
+                <td class="small hide-xs" data-label="Parent">{{ s.parentName || '—' }}</td>
+                <td class="small hide-xs hide-md" data-label="Center">{{ s.center }}</td>
                 <td>
                   <div class="adm-actions">
                     @if (!s.left) {
@@ -116,11 +127,13 @@ import { Processing } from '../../core/processing';
     .by { margin-left: 6px; }
     .adm-avatar { margin-right: 6px; }
     tr.dim td { opacity: .6; }
+    .move-note { padding: 10px 12px; border-radius: 10px; background: var(--sun-soft, #fff6dc); color: var(--ink); }
   `,
 })
 export class AdminStudentsPage {
   private readonly admin = inject(AdminService);
   private readonly processing = inject(Processing);
+  private readonly confirm = inject(Confirm);
   readonly centers = signal<AdminCenter[]>([]);
   readonly classes = signal<AdminClass[]>([]);
   readonly students = signal<AdminStudent[]>([]);
@@ -133,9 +146,7 @@ export class AdminStudentsPage {
   readonly showLeft = signal(false);
   readonly editing = signal<AdminStudent | null>(null);
   readonly formError = signal('');
-  readonly avatars = AVATARS;
-  readonly avatarName = avatarLabel;
-  form = { name: '', grade: 1, classId: null as string | null, avatar: null as string | null };
+  form = { name: '', grade: 1, classId: null as string | null, centerId: '' };
 
   readonly rows = computed(() => {
     const q = this.q().trim().toLowerCase();
@@ -153,6 +164,20 @@ export class AdminStudentsPage {
     if (params.get('center')) this.center.set(params.get('center')!);
     if (params.get('class')) this.klass.set(params.get('class')!);
     void this.load();
+  }
+
+  centerName(id: string): string {
+    return this.centers().find((c) => c.id === id)?.name ?? '';
+  }
+
+  /** Brothers and sisters: the other children of the same family. */
+  siblings(s: AdminStudent): AdminStudent[] {
+    return s.familyId ? this.students().filter((x) => x.familyId === s.familyId && x.id !== s.id) : [];
+  }
+
+  names(list: AdminStudent[]): string {
+    const n = list.map((x) => x.name);
+    return n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}` : n[0] ?? '';
   }
 
   classesFor(centerId: string): AdminClass[] {
@@ -173,7 +198,7 @@ export class AdminStudentsPage {
   }
 
   openEdit(s: AdminStudent): void {
-    this.form = { name: s.name, grade: s.grade, classId: s.classId, avatar: s.avatar };
+    this.form = { name: s.name, grade: s.grade, classId: s.classId, centerId: s.centerId };
     this.formError.set('');
     this.editing.set(s);
   }
@@ -187,29 +212,41 @@ export class AdminStudentsPage {
     const patch: StudentPatch = {};
     if (name !== s.name) patch.name = name;
     if (this.form.grade !== s.grade) patch.grade = this.form.grade;
-    if (this.form.classId !== s.classId) patch.classId = this.form.classId;
-    if (this.form.avatar !== s.avatar) patch.avatar = this.form.avatar;
+    const moving = this.form.centerId !== s.centerId;
+    if (moving) patch.centerId = this.form.centerId;
+    if (moving || this.form.classId !== s.classId) patch.classId = this.form.classId;
     if (!Object.keys(patch).length) return this.editing.set(null);
     const klass = this.classes().find((c) => c.id === this.form.classId)?.name ?? 'No class';
     this.busy.set(true);
     const r = await this.processing.run({
       title: `Saving ${name}'s details`,
-      detail: `Grade ${this.form.grade} · ${klass} · ${s.center}`,
+      detail: `Grade ${this.form.grade} · ${klass} · ${this.centerName(this.form.centerId)}`,
       from: event,
       errorText: adminError,
       run: async () => {
         const updated = await this.admin.updateStudent(s.id, patch);
-        this.students.update((list) => list.map((x) => (x.id === s.id ? updated : x)));
+        // A move takes the family along (brothers and sisters lose their old classes): reload everyone.
+        if (moving) this.students.set(await this.admin.students({ includeLeft: true }));
+        else this.students.update((list) => list.map((x) => (x.id === s.id ? updated : x)));
         this.editing.set(null);
       },
-      done: { title: 'Details saved', detail: patch.classId !== undefined ? `${name} · now in ${klass}` : name },
+      done: { title: 'Details saved', detail: moving ? `${name} · now at ${this.centerName(this.form.centerId)}` : patch.classId !== undefined ? `${name} · now in ${klass}` : name },
     });
     this.busy.set(false);
     if (!r.ok) this.formError.set(r.error);
   }
 
   async setLeft(s: AdminStudent, left: boolean, event?: Event): Promise<void> {
-    if (left && !confirm(`Mark ${s.name} as left the program? Their reading checks and history are kept.`)) return;
+    if (
+      left &&
+      !(await this.confirm.ask({
+        title: `Mark ${s.name} as left the program?`,
+        detail: 'Their reading checks and history are kept, and you can bring them back later.',
+        action: 'Mark as left',
+        icon: 'alert',
+      }))
+    )
+      return;
     await this.patch(s, { left }, left ? `Marking ${s.name} as left` : `Bringing ${s.name} back`, left ? 'Marked as left' : 'Back in the program', event);
   }
 

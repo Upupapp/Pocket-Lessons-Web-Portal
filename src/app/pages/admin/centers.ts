@@ -1,4 +1,5 @@
 import { Component, inject, signal } from '@angular/core';
+import { Confirm } from '../../core/confirm';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AdminCenter } from '../../core/admin-models';
@@ -62,11 +63,12 @@ import { FormDialog } from '../../shared/form-dialog';
               }
             </div>
           </div>
-          <label class="cv">
-            <input type="checkbox" [checked]="!!c.computerVoice" (change)="computerVoice(c, $any($event.target).checked, $event)" [disabled]="busy()" />
+          <!-- A future feature: shown so administrators know it is coming, but it cannot be switched on yet. -->
+          <label class="cv soon">
+            <input type="checkbox" [checked]="false" disabled />
             <span>
-              <strong>Allow a computer voice</strong>
-              <span class="hint">For lesson pages a teacher has not recorded yet. It is labelled “Computer voice” in the portal and on the phone, and her own recording replaces it. Off by default.</span>
+              <strong>Allow a computer voice <span class="soon-tag">Coming soon</span></strong>
+              <span class="hint">Not available yet. Later, a labelled computer voice will read lesson pages a teacher has not recorded, word by word, so teachers can test their lessons; their own recording replaces it.</span>
             </span>
           </label>
         </article>
@@ -81,6 +83,20 @@ import { FormDialog } from '../../shared/form-dialog';
     .cv { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); cursor: pointer; font-size: 14px; }
     .cv input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--accent); flex: none; }
     .cv > span { display: grid; gap: 2px; }
+    .cv.soon { cursor: not-allowed; }
+    .cv.soon strong { color: var(--muted); }
+    .soon-tag {
+      margin-left: 6px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+      background: var(--warn-bg); color: var(--warn); vertical-align: 1px; white-space: nowrap;
+    }
+    /* Phones: nothing to read under 12 px. Touch screens: the counts and the box are 44 px to tap. */
+    @media (max-width: 599px) { .soon-tag { font-size: 12px; } }
+    @media (pointer: coarse) {
+      .counts { row-gap: 24px; }
+      .counts a { position: relative; }
+      .counts a::after { content: ""; position: absolute; inset: -12px -7px; }
+      .cv input { width: 20px; height: 20px; }
+    }
     .counts { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0 16px; font-size: 14px; }
     .counts a { text-decoration: none; color: var(--muted); }
     .counts strong { color: var(--ink); }
@@ -96,6 +112,7 @@ import { FormDialog } from '../../shared/form-dialog';
 export class AdminCentersPage {
   private readonly admin = inject(AdminService);
   private readonly processing = inject(Processing);
+  private readonly confirm = inject(Confirm);
   readonly centers = signal<AdminCenter[]>([]);
   readonly error = signal('');
   readonly busy = signal(false);
@@ -145,7 +162,16 @@ export class AdminCentersPage {
   }
 
   async computerVoice(c: AdminCenter, on: boolean, event?: Event): Promise<void> {
-    if (on && !confirm(`Allow a labelled computer voice at ${c.name}? Teachers can use it for pages they have not recorded yet. Children always see that it is a computer voice.`)) {
+    if (
+      on &&
+      !(await this.confirm.ask({
+        title: `Allow a computer voice at ${c.name}?`,
+        detail: 'Teachers can use a labelled computer voice for pages they have not recorded yet. Children always see that it is a computer voice.',
+        action: 'Allow computer voice',
+        tone: 'go',
+        icon: 'check',
+      }))
+    ) {
       this.centers.update((list) => [...list]);
       return;
     }
@@ -167,8 +193,16 @@ export class AdminCentersPage {
   }
 
   async invitation(c: AdminCenter, action: 'new' | 'on' | 'off', event?: Event): Promise<void> {
-    if (action === 'new' && !confirm(`Make a new invitation code for ${c.name}? The old code ${c.invitationCode} will stop working.`)) return;
-    if (action === 'off' && !confirm(`Turn off joining with the code at ${c.name}? New teachers will need a setup link from you.`)) return;
+    if (
+      action === 'new' &&
+      !(await this.confirm.ask({ title: `Make a new invitation code for ${c.name}?`, detail: `The old code ${c.invitationCode} stops working.`, action: 'Make new code', icon: 'alert' }))
+    )
+      return;
+    if (
+      action === 'off' &&
+      !(await this.confirm.ask({ title: `Turn off joining with the code at ${c.name}?`, detail: 'New teachers will need a setup link from you.', action: 'Turn off joining', icon: 'alert' }))
+    )
+      return;
     this.busy.set(true);
     this.error.set('');
     let updated: AdminCenter | undefined;
