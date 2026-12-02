@@ -1,10 +1,12 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject, input, signal } from '@angular/core';
+import { Confirm } from '../../core/confirm';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { apiMode } from '../../core/api';
 import { DataService } from '../../core/data.service';
 import { LEVELS, Learner, levelIndex } from '../../core/models';
+import { partTimeLine } from '../../core/part-timers';
 import { Processing } from '../../core/processing';
 import { LineChart, LinePoint } from '../../shared/charts/line-chart';
 import { FormDialog } from '../../shared/form-dialog';
@@ -15,7 +17,7 @@ import { FormDialog } from '../../shared/form-dialog';
   imports: [RouterLink, DatePipe, FormsModule, LineChart, FormDialog],
   template: `
     @if (learner(); as l) {
-      <a routerLink="/app/learners" class="back">← All learners</a>
+      <a routerLink="/app/learners" class="back tap-area">← All learners</a>
       <div class="page-head">
         <div class="who">
           <span class="avatar" aria-hidden="true">{{ l.name.charAt(0) }}</span>
@@ -87,7 +89,11 @@ import { FormDialog } from '../../shared/form-dialog';
               @for (r of phoneLessons(); track r.id) {
                 <tr>
                   <td>{{ r.completedAt | date: 'd MMM y, h:mm a' }}</td>
-                  <td>{{ r.title }}@if (r.version > 1) { <span class="small muted"> · v{{ r.version }}</span> }</td>
+                  <td>
+                    {{ r.title }}@if (r.version > 1) { <span class="small muted"> · v{{ r.version }}</span> }
+                    <!-- Parts with a timer: the time the child took, and whether in time. -->
+                    @for (t of r.timed; track $index) { <span class="timed small" [class.late]="t.late">{{ t.line }}</span> }
+                  </td>
                   <td class="small">{{ r.questions ? r.correct + ' of ' + r.questions + ' right first try' : 'No questions' }}</td>
                   <td class="small muted hide-xs">{{ r.minutes }}</td>
                 </tr>
@@ -152,13 +158,18 @@ import { FormDialog } from '../../shared/form-dialog';
     .lv { font-weight: 700; font-size: 14px; }
     .tag { font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--cream-2); color: var(--muted); }
     .now-tag { background: var(--accent-tint); color: var(--title); border: 1px solid var(--accent-tint-2); }
-    @media (max-width: 700px) { .lv { font-size: 12px; } }
+    .timed { display: block; margin-top: 2px; color: var(--muted); }
+    .timed::before { content: '⏳ '; }
+    .timed.late { color: var(--ink-2); }
+    /* Phones: the level names fit under their circles; nothing to read under 12 px. */
+    @media (max-width: 599px) { .lv, .tag { font-size: 12px; } }
   `,
 })
 export class LearnerDetail {
   private readonly data = inject(DataService);
   private readonly router = inject(Router);
   private readonly processing = inject(Processing);
+  private readonly confirm = inject(Confirm);
   readonly id = input.required<string>();
   readonly levels = LEVELS;
   readonly learner = computed(() => this.data.learner(this.id()));
@@ -177,6 +188,7 @@ export class LearnerDetail {
         correct: r.correct,
         questions: r.questions,
         minutes: r.seconds < 60 ? `${r.seconds} s` : `${Math.round(r.seconds / 60)} min`,
+        timed: (r.parts ?? []).map((p) => ({ line: partTimeLine(p), late: p.kind === 'answer' && !p.inTime })),
       }));
   });
   readonly current = computed(() => (this.learner() ? levelIndex(this.learner()!.level) : -1));
@@ -231,7 +243,13 @@ export class LearnerDetail {
   }
 
   async remove(l: Learner, event?: Event): Promise<void> {
-    if (!confirm(`Remove ${l.name} and all their checks? This cannot be undone.`)) return;
+    const ok = await this.confirm.ask({
+      title: `Remove ${l.name}?`,
+      detail: 'All their reading checks are removed with them.',
+      warning: 'This cannot be undone.',
+      action: 'Remove child',
+    });
+    if (!ok) return;
     let removed = false;
     await this.processing.run({
       title: `Removing ${l.name}`,

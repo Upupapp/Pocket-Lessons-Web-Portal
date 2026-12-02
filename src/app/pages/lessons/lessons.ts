@@ -1,22 +1,36 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, viewChild } from '@angular/core';
+import { Confirm } from '../../core/confirm';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { ImportDraft, ImportDraftData } from '../../core/import-draft';
 import { ImportDialog } from '../../shared/import-dialog';
 import { DataService } from '../../core/data.service';
-import { LEVELS, Lesson, Level, PACK_LIMIT_BYTES, Unit, formatBytes, plural } from '../../core/models';
+import { LEVELS, Lesson, LessonPage, Level, PACK_LIMIT_BYTES, TRASH_DAYS, Unit, formatBytes, languageLabel, plural } from '../../core/models';
 import { lessonIssues } from '../../core/lesson-checks';
-import { Processing } from '../../core/processing';
-import { apiMode } from '../../core/api';
-import { SUBJECTS, subjectIcon, subjectOf } from '../../core/subjects';
+import { needsVoice } from '../../core/lesson-parts';
+import { SUBJECTS, SubjectTheme, subjectIcon, subjectOf } from '../../core/subjects';
+import { isActivityPage } from '../../core/play-order';
+import { TrashPanel } from './trash-panel';
+
+/** The colours of a card whose lesson has no subject yet: quiet greys (the card asks for a subject). */
+const NO_SUBJECT: Pick<SubjectTheme, 'deep' | 'main' | 'on' | 'hl' | 'tint' | 'hero' | 'childEn' | 'world'> = {
+  deep: '#3e4b45',
+  main: '#7f8f88',
+  on: '#ffffff',
+  hl: '#d5dcd8',
+  tint: '#f3f5f3',
+  hero: '',
+  childEn: '',
+  world: '',
+};
 
 type Filter = 'all' | 'draft' | 'published';
 
 /** Lesson library (WEB-05). */
 @Component({
   selector: 'pl-lessons',
-  imports: [RouterLink, FormsModule, DatePipe, ImportDialog],
+  imports: [RouterLink, FormsModule, DatePipe, ImportDialog, TrashPanel],
   template: `
     <div class="page-head">
       <div>
@@ -24,10 +38,15 @@ type Filter = 'all' | 'draft' | 'published';
         <p>Short voice lessons for each reading level. Drafts save as you work.</p>
       </div>
       <div class="head-actions">
-        <a class="btn btn-ghost" routerLink="/app/lessons/new">+ New lesson</a>
-        <button type="button" class="btn btn-primary" (click)="importing.set(true)">
+        <!-- The Trash: lessons moved there wait 30 days before they are deleted for good. -->
+        <button type="button" class="trash-btn" (click)="trashOpen.set(true)" [title]="trashCount() ? 'Trash (' + trashCount() + ')' : 'Trash'" [attr.aria-label]="trashCount() ? 'Trash, ' + trashCount() + (trashCount() === 1 ? ' item' : ' items') : 'Trash, empty'">
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="bin" /></svg>
+          @if (trashCount()) { <span class="badge">{{ trashCount() > 99 ? '99+' : trashCount() }}</span> }
+        </button>
+        <a class="btn btn-ghost" routerLink="/edit/new">+ New lesson</a>
+        <button type="button" class="btn btn-primary" (click)="importing.set(true)" aria-label="Import a lesson file">
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M5 15v4h14v-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
-          Import a lesson file
+          <span class="lbl-long">Import a lesson file</span><span class="lbl-short">Import file</span>
         </button>
       </div>
     </div>
@@ -36,10 +55,27 @@ type Filter = 'all' | 'draft' | 'published';
       <pl-import-dialog (closed)="importing.set(false)" (done)="review($event)" />
     }
 
+    @if (trashOpen()) {
+      <pl-trash-panel (closed)="trashOpen.set(false)" (restored)="clearMessage()" />
+    }
+
+    <!-- "Moved to the Trash", with Undo, at the bottom of the page: in the browser's top layer, above the footer. -->
+    <div #msgLayer popover="manual" class="msg-slot" role="status" aria-live="polite">
+      @if (message(); as m) {
+        <div class="msg">
+          <span>{{ m.text }}</span>
+          @if (m.undo) { <button type="button" class="msg-undo" (click)="undoMessage()">Undo</button> }
+          <button type="button" class="msg-x" (click)="clearMessage()" aria-label="Close the message">
+            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </div>
+      }
+    </div>
+
     @if (justCreated(); as u) {
       <div class="toast" role="status">
         <strong>"{{ u.title }}" is ready as drafts in {{ world(u.subject).childEn }} · {{ world(u.subject).world }}.</strong>
-        Next: open Part 1, record your voice on each page, and press <em>Preview as the child</em> to see it in its world.
+        Next: open Part 1, record your voice on each page, and press <em>Preview the Whole Lesson</em> to see it in its world.
       </div>
     }
 
@@ -47,42 +83,66 @@ type Filter = 'all' | 'draft' | 'published';
       <h2 class="section-title">Story units</h2>
       <div class="units">
         @for (u of shownUnits(); track u.unit.id) {
-          <section class="card unit" [class.fresh]="u.unit.id === unit()">
-            <div class="unit-head">
-              <div>
-                <h3>{{ u.unit.title }}</h3>
-                @if (u.unit.subject) {
-                  <span class="subj" [style.--main]="world(u.unit.subject).main" [style.--tint]="world(u.unit.subject).tint" [style.--deep]="world(u.unit.subject).deep">
-                    <img [src]="icon(world(u.unit.subject).hero)" alt="" width="18" height="18" />{{ world(u.unit.subject).childEn }} · {{ world(u.unit.subject).world }}
-                  </span>
-                } @else {
-                  <a class="subj need" [routerLink]="['/app/lessons', u.lessons[0]?.id]">Choose a subject</a>
-                }
-                <p class="small muted">
-                  {{ u.unit.level }} · {{ u.unit.language }}@if (u.unit.sourceLabel) { · {{ u.unit.sourceLabel }} }@if (u.unit.author) { · by {{ u.unit.author }} }
-                </p>
-                <p class="small muted">{{ u.lessons.length }} circles · {{ u.recorded }} of {{ plural(u.pages, 'page') }} recorded · {{ u.published }} published</p>
+          @let w = pal(u.unit.subject);
+          <!-- A story unit in the colours of its subject world, with its path of lessons. -->
+          <section
+            class="ucard"
+            [class.fresh]="u.unit.id === unit()"
+            [style.--deep]="w.deep"
+            [style.--main]="w.main"
+            [style.--on]="w.on"
+            [style.--hl]="w.hl"
+            [style.--tint]="w.tint"
+          >
+            <div class="u-inner">
+              <div class="u-head">
+                <span class="medal u-medal" aria-hidden="true">
+                  @if (w.hero) {
+                    <img [src]="icon(w.hero)" alt="" width="34" height="34" />
+                  } @else {
+                    <svg width="24" height="24" viewBox="0 0 24 24"><path [attr.d]="askIcon" /></svg>
+                  }
+                </span>
+                <div class="u-text">
+                  <h3>{{ u.unit.title }}</h3>
+                  <p>
+                    {{ u.unit.level }} level · {{ langOf(u.unit.language) }}@if (u.unit.sourceLabel) { · {{ u.unit.sourceLabel }} }@if (u.unit.author) { · by {{ u.unit.author }} }
+                  </p>
+                </div>
+                <button type="button" class="u-trash" (click)="trashUnit(u.unit)" title="Kept in the Trash for 30 days">
+                  <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="bin" /></svg>
+                  <span>Move to Trash</span>
+                </button>
               </div>
-              <button type="button" class="btn btn-danger btn-sm" (click)="removeUnit(u.unit, $event)">Delete unit</button>
+              <div class="u-body">
+                <p class="u-meta">
+                  @if (u.unit.subject) {
+                    <span class="u-world">{{ w.childEn }} · {{ w.world }}</span>
+                  } @else {
+                    <a class="need" [routerLink]="['/edit', u.lessons[0]?.id]">Choose a subject</a>
+                  }
+                  <span>{{ plural(u.lessons.length, 'circle') }}@if (u.pages) { · {{ u.recorded }} of {{ plural(u.pages, 'reading page') }} recorded } · {{ u.published }} published</span>
+                </p>
+                <div class="meter"><span [style.width.%]="u.pages ? (u.recorded / u.pages) * 100 : 0"></span></div>
+                <ol class="trail">
+                  @for (l of u.lessons; track l.id; let i = $index) {
+                    <li [style.--lift.px]="lift(i)">
+                      <a [routerLink]="['/edit', l.id]" class="stop" [class.cp]="l.kind === 'checkpoint'" [class.live]="l.status === 'published'" [class.ready]="isRecorded(l)">
+                        <span class="disc">
+                          @if (l.kind === 'checkpoint') {
+                            <svg class="star" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" /></svg>
+                          } @else {
+                            {{ i + 1 }}
+                          }
+                        </span>
+                        <span class="cap">{{ l.kind === 'checkpoint' ? 'Checkpoint' : 'Part ' + (i + 1) }}</span>
+                        <span class="state">{{ stateLabel(l) }}</span>
+                      </a>
+                    </li>
+                  }
+                </ol>
+              </div>
             </div>
-            <div class="meter wide"><span [style.width.%]="u.pages ? (u.recorded / u.pages) * 100 : 0"></span></div>
-            <ol class="trail">
-              @for (l of u.lessons; track l.id; let i = $index) {
-                <li [style.--lift.px]="lift(i)">
-                  <a [routerLink]="['/app/lessons', l.id]" class="stop" [class.cp]="l.kind === 'checkpoint'" [class.live]="l.status === 'published'" [class.ready]="isRecorded(l)">
-                    <span class="disc">
-                      @if (l.kind === 'checkpoint') {
-                        <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" fill="currentColor" /></svg>
-                      } @else {
-                        {{ i + 1 }}
-                      }
-                    </span>
-                    <span class="cap">{{ l.kind === 'checkpoint' ? 'Checkpoint' : 'Part ' + (i + 1) }}</span>
-                    <span class="state">{{ stateLabel(l) }}</span>
-                  </a>
-                </li>
-              }
-            </ol>
           </section>
         }
       </div>
@@ -114,73 +174,251 @@ type Filter = 'all' | 'draft' | 'published';
     @if (shown().length) {
       <div class="grid">
         @for (l of shown(); track l.id) {
-          <a class="card lesson" [routerLink]="['/app/lessons', l.id]">
-            <div class="top">
-              <span class="pill" [class.pill-teal]="l.status === 'published'" [class.pill-grey]="l.status === 'draft'">
-                {{ l.status === 'published' ? 'Published v' + l.version : 'Draft' }}
+          @let w = pal(l.subject);
+          @let st = stats(l);
+          <!-- In the colours of the lesson's subject world, as the children see it on the phone. The whole card opens
+               the lesson (its title link covers it); the bin sits above that. -->
+          <article class="lcard" [class.bare]="!l.subject" [style.--deep]="w.deep" [style.--main]="w.main" [style.--hl]="w.hl" [style.--tint]="w.tint">
+            <div class="lc-inner">
+              <div class="lc-head">
+                <div class="lc-frame">
+                  <div class="lc-pills">
+                    @if (l.status === 'published') {
+                      <span class="lc-pill status"><svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>Published v{{ l.version }}</span>
+                    } @else {
+                      <span class="lc-pill status">{{ l.publishedAt ? 'Draft of v' + (l.version + 1) : 'Draft' }}</span>
+                    }
+                    @if (l.status === 'published' && (l.skippedChecks ?? []).length) {
+                      <span class="lc-pill warn"><b aria-hidden="true">!</b>{{ missing(l) }} missing</span>
+                    }
+                    <span class="lc-pill lang">{{ langOf(l.language) }}</span>
+                  </div>
+                  <h2 class="lc-title"><a class="stretch" [routerLink]="['/edit', l.id]">{{ l.title || 'Untitled lesson' }}</a></h2>
+                  <p class="lc-goal" [title]="l.objective">{{ l.objective || 'No learning goal yet' }}</p>
+                </div>
+                <button type="button" class="lc-trash" (click)="trashLesson(l)" title="Move to Trash" [attr.aria-label]="'Move ' + (l.title || 'Untitled lesson') + ' to the Trash'">
+                  <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="bin" /></svg>
+                </button>
+              </div>
+              <span class="medal lc-medal" aria-hidden="true">
+                @if (w.hero) {
+                  <img [src]="icon(w.hero)" alt="" width="40" height="40" />
+                } @else {
+                  <svg width="28" height="28" viewBox="0 0 24 24"><path [attr.d]="askIcon" /></svg>
+                }
               </span>
-              @if (l.status === 'published' && (l.skippedChecks ?? []).length) {
-                <span class="pill pill-sun">{{ missing(l) }} missing</span>
-              }
-              <span class="small muted">{{ l.language }}</span>
+              <div class="lc-body">
+                <p class="lc-level">{{ l.numeracyLevel ?? l.level + ' level' }}</p>
+                @if (l.subject) {
+                  <p class="lc-world" [title]="w.world"><span>{{ subjectName(l.subject) }}</span></p>
+                } @else {
+                  <p class="lc-world"><span class="need">Choose a subject</span></p>
+                }
+                <div class="lc-stats" [style.--n]="st.length">
+                  @for (x of st; track x.label) {
+                    <div class="lc-stat"><b>{{ x.value }}</b><span>{{ x.label }}</span></div>
+                  }
+                </div>
+                <div class="lc-size">
+                  <div class="meter"><span [style.width.%]="pct(l)" [class.over]="data.packBytes(l) > limit"></span></div>
+                  <div class="lc-size-row">
+                    <span>{{ fmt(data.packBytes(l)) }} of 2 MB</span>
+                    <span>updated {{ l.updatedAt | date: 'd MMM' }}</span>
+                  </div>
+                </div>
+              </div>
             </div>
-            <h2>{{ l.title || 'Untitled lesson' }}</h2>
-            <p class="obj">{{ l.objective || 'No learning goal yet' }}</p>
-            <div class="meta">
-              <span class="lvl" [attr.data-level]="l.level">{{ l.level }}</span>
-              @if (l.subject) {
-                <span class="subj" [style.--main]="world(l.subject).main" [style.--tint]="world(l.subject).tint" [style.--deep]="world(l.subject).deep">
-                  <img [src]="icon(world(l.subject).hero)" alt="" width="16" height="16" />{{ world(l.subject).childEn }}
-                </span>
-              } @else {
-                <span class="subj need">Choose a subject</span>
-              }
-              <span class="small muted">{{ plural(l.pages.length, 'page') }} · {{ recorded(l.pages) }} recorded · {{ plural(l.activities.length, 'activity') }}</span>
-            </div>
-            <div class="size">
-              <div class="meter"><span [style.width.%]="pct(l)" [class.over]="data.packBytes(l) > limit"></span></div>
-              <span class="small muted">{{ fmt(data.packBytes(l)) }} of 2 MB · updated {{ l.updatedAt | date: 'd MMM' }}</span>
-            </div>
-          </a>
+          </article>
         }
       </div>
     } @else {
       <div class="empty">
         <h2 class="serif">No lessons here yet</h2>
         <p>Make your first voice lesson. It takes about 15 minutes.</p>
-        <a class="btn btn-primary" routerLink="/app/lessons/new" style="margin-top:14px">Create a lesson</a>
+        <a class="btn btn-primary" routerLink="/edit/new" style="margin-top:14px">Create a lesson</a>
       </div>
     }
   `,
   styles: `
-    .head-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .head-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .trash-btn path, .lc-trash path, .u-trash path, .lc-pill path, .medal path {
+      fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+    }
+    /* The Trash: an icon only, before "+ New lesson", so the other buttons stay where they are. */
+    .trash-btn {
+      position: relative; width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--surface);
+      color: var(--ink-2); cursor: pointer; display: grid; place-items: center; padding: 0;
+    }
+    .trash-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .trash-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    .badge {
+      position: absolute; top: -7px; right: -7px; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; display: grid; place-items: center;
+      background: var(--bad); color: #fff; font: 700 11.5px var(--font); box-shadow: 0 0 0 2px var(--ground, #fff);
+    }
+    .msg-slot {
+      position: fixed; inset: auto auto 20px 50%; transform: translateX(-50%); margin: 0; padding: 0; border: 0; background: transparent; overflow: visible;
+      width: max-content; max-width: calc(100% - 32px); pointer-events: none;
+    }
+    .msg {
+      pointer-events: auto; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; border-radius: 12px;
+      background: #141b18; color: #fff; font-size: 14px; line-height: 1.35; box-shadow: 0 16px 40px -16px rgba(20, 27, 24, .6);
+      animation: msg-in .18s ease-out both;
+    }
+    .msg-undo { background: none; border: 0; padding: 6px 8px; border-radius: 6px; color: #f6cc59; font: 700 14px var(--font); cursor: pointer; }
+    .msg-x { width: 30px; height: 30px; flex: none; border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center; background: rgba(255, 255, 255, .1); color: #fff; cursor: pointer; }
+    .msg-x:hover { background: rgba(255, 255, 255, .18); }
+    .msg-x svg path { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+    .msg-undo:focus-visible, .msg-x:focus-visible { outline: 3px solid #f6cc59; outline-offset: 2px; }
+    @keyframes msg-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
     .toast { margin-bottom: 18px; padding: 12px 16px; border-radius: var(--r-md); background: var(--mint); color: var(--teal-dark); }
-    .section-title { font-family: var(--serif); font-size: 20px; margin: 4px 0 12px; }
-    .units { display: grid; gap: 16px; margin-bottom: 28px; }
-    .unit { display: grid; gap: 12px; }
-    .unit.fresh { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(20, 107, 96, .12), var(--shadow); }
-    .unit-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
-    .unit h3 { font-family: var(--serif); font-size: 23px; margin: 0 0 4px; color: var(--title); }
-    .trail { list-style: none; margin: 6px 0 0; padding: 22px 4px 6px; display: flex; gap: 6px; overflow-x: auto; border-radius: var(--r-md); }
+    .section-title { font-family: var(--serif); font-size: 20px; margin: 4px 0 14px; }
+
+    /* ---------- Shared by both cards: the subject's colours (set on the card), the frame, the medallion ---------- */
+    .lcard, .ucard {
+      --frame: linear-gradient(155deg, color-mix(in srgb, var(--hl) 55%, #fff) 0%, var(--hl) 32%, color-mix(in srgb, var(--hl) 62%, var(--deep)) 68%, color-mix(in srgb, var(--hl) 80%, #fff) 100%);
+      --lip: color-mix(in srgb, var(--hl) 48%, var(--deep));
+      --ink-soft: color-mix(in srgb, var(--deep) 86%, #fff);
+      position: relative; padding: 3px; border-radius: 22px; background: var(--frame);
+      box-shadow: 0 5px 0 var(--lip), 0 18px 30px -18px rgba(20, 27, 24, .45);
+    }
+    /* Before a subject is chosen: a quiet grey card. */
+    .lcard.bare { --deep: #3e4b45; --main: #7f8f88; --hl: #d5dcd8; --tint: #f3f5f3; }
+    .medal {
+      display: grid; place-items: center; border-radius: 50%; background: radial-gradient(circle at 50% 32%, #fff 0 45%, var(--tint) 100%); color: var(--deep);
+      box-shadow: 0 0 0 4px var(--hl), 0 4px 0 4px var(--lip), 0 12px 18px -8px rgba(0, 0, 0, .4);
+    }
+    .medal img { object-fit: contain; }
+    .need {
+      display: inline-block; padding: 3px 10px; border-radius: 999px; background: var(--warn-bg); color: var(--warn); border: 1px solid #efd99a;
+      font: 700 12px var(--font); letter-spacing: 0; text-transform: none; text-decoration: none;
+    }
+
+    /* ---------- A lesson card ---------- */
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 24px 18px; padding-bottom: 6px; }
+    .lcard { transition: transform .22s cubic-bezier(.2, .8, .2, 1), box-shadow .22s cubic-bezier(.2, .8, .2, 1); }
+    .lcard:hover { transform: translateY(-3px); box-shadow: 0 8px 0 var(--lip), 0 26px 36px -18px rgba(20, 27, 24, .5); }
+    .lc-inner { height: 100%; display: flex; flex-direction: column; border-radius: 19px; background: var(--tint); overflow: hidden; }
+    /* The dark band: the world's deepest colour, a soft light from above and a fine lattice. */
+    .lc-head { padding: 10px 10px 32px; color: #fff; background:
+        radial-gradient(120% 85% at 50% -12%, rgba(255, 255, 255, .16), transparent 60%),
+        repeating-linear-gradient(45deg, rgba(255, 255, 255, .055) 0 1px, transparent 1px 13px),
+        repeating-linear-gradient(-45deg, rgba(255, 255, 255, .055) 0 1px, transparent 1px 13px),
+        var(--deep); }
+    .lc-frame {
+      display: grid; justify-items: center; gap: 5px; padding: 10px 12px 12px; text-align: center; border-radius: 14px;
+      border: 1px solid color-mix(in srgb, var(--hl) 42%, transparent);
+    }
+    .lc-pills { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; padding: 0 26px; }
+    .lc-pill {
+      display: inline-flex; align-items: center; gap: 3px; padding: 4px 8px; border-radius: 999px; white-space: nowrap;
+      font: 800 10px/1.1 var(--font); letter-spacing: .06em; text-transform: uppercase;
+    }
+    .lc-pill.status { background: linear-gradient(180deg, color-mix(in srgb, var(--hl) 70%, #fff), var(--hl)); color: var(--deep); box-shadow: 0 2px 0 var(--lip); }
+    .lc-pill.status svg path { stroke-width: 3.2; }
+    .lc-pill.warn { background: #fff4d6; color: #7a5200; box-shadow: 0 2px 0 #d9a440; }
+    .lc-pill.warn b { font-size: 11px; }
+    .lc-pill.lang { color: var(--hl); border: 1px solid color-mix(in srgb, var(--hl) 60%, transparent); padding: 3px 8px; }
+    .lc-title { margin: 2px 0 0; font: 700 20px/1.2 var(--serif); color: #fff; text-wrap: balance; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .lc-goal {
+      margin: 0; font-size: 13px; line-height: 1.4; color: color-mix(in srgb, #fff 80%, var(--deep));
+      display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .lc-trash {
+      position: absolute; z-index: 2; top: 19px; right: 19px; width: 28px; height: 28px; border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center;
+      background: rgba(255, 255, 255, .12); color: rgba(255, 255, 255, .86); cursor: pointer; transition: background .15s, color .15s;
+    }
+    .lc-trash:hover { background: #fff; color: var(--bad); }
+    .lc-trash:focus-visible { outline: 2px solid var(--hl); outline-offset: 2px; }
+    /* Above the band (it comes later), below the title link's cover (z-index 1), so it opens the lesson too. */
+    .lc-medal { position: relative; width: 56px; height: 56px; margin: -29px auto 0; flex: none; }
+    .lc-medal img { width: 34px; height: 34px; }
+    .lc-body { flex: 1; display: flex; flex-direction: column; gap: 7px; padding: 8px 14px 14px; text-align: center; color: var(--deep); }
+    .lc-level { margin: 2px 0 0; font: 700 17px/1.25 var(--serif); color: var(--deep); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* The world's name under the level, between two fine rules. */
+    .lc-world { margin: -3px 0 0; display: flex; align-items: center; gap: 10px; font: 800 10.5px/1.3 var(--font); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-soft); }
+    .lc-world::before, .lc-world::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--hl) 55%, var(--deep))); }
+    .lc-world::after { background: linear-gradient(90deg, color-mix(in srgb, var(--hl) 55%, var(--deep)), transparent); }
+    .lc-world > span { max-width: 78%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* The numbers and the size sit at the bottom, so cards in a row line up. */
+    .lc-stats { display: grid; grid-template-columns: repeat(var(--n, 2), minmax(0, 1fr)); gap: 8px; margin-top: auto; padding-top: 4px; }
+    .lc-stat {
+      display: grid; gap: 1px; padding: 6px 4px; border-radius: 12px; background: #fff; border: 1px solid color-mix(in srgb, var(--hl) 62%, #fff);
+      box-shadow: 0 3px 0 color-mix(in srgb, var(--hl) 62%, var(--deep)), 0 8px 14px -10px rgba(0, 0, 0, .25);
+    }
+    .lc-stat b { font: 700 18px/1.1 var(--serif); color: var(--deep); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .lc-stat span { font: 800 9.5px/1.2 var(--font); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-soft); }
+    .lc-size { display: grid; gap: 5px; margin-top: 3px; }
+    .lc-size-row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--ink-soft); }
+    .meter { height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--deep) 12%, #fff); overflow: hidden; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .14); }
+    .meter span { display: block; height: 100%; min-width: 8px; border-radius: inherit; background: linear-gradient(90deg, var(--main), color-mix(in srgb, var(--main) 65%, #fff)); }
+    .meter span.over { background: var(--bad); }
+    /* Cards side by side share the height of their coloured bands, so the medallions and the numbers line up across
+       the row (the tallest band sets it; the others centre their words in the extra room). */
+    @supports (grid-template-rows: subgrid) {
+      .lcard { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; }
+      .lc-inner { grid-row: 1 / -1; display: grid; grid-template-rows: subgrid; row-gap: 0; height: auto; }
+      .lc-head { display: flex; flex-direction: column; }
+      .lc-frame { flex: 1; align-content: center; }
+    }
+    /* The title link covers the whole card, so the card opens the lesson anywhere it is clicked. */
+    .stretch { color: inherit; text-decoration: none; }
+    .stretch::after { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: 22px; }
+    .stretch:focus-visible { outline: none; }
+    .stretch:focus-visible::after { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+    /* ---------- A story unit ---------- */
+    .units { display: grid; gap: 22px; margin-bottom: 30px; }
+    .ucard.fresh { box-shadow: 0 5px 0 var(--lip), 0 0 0 4px rgba(20, 107, 96, .18), 0 18px 30px -18px rgba(20, 27, 24, .45); }
+    .u-inner { border-radius: 19px; background: var(--tint); overflow: hidden; }
+    .u-head { display: flex; align-items: center; gap: 16px; padding: 16px 18px; color: #fff; background:
+        radial-gradient(120% 120% at 20% -30%, rgba(255, 255, 255, .16), transparent 60%),
+        repeating-linear-gradient(45deg, rgba(255, 255, 255, .055) 0 1px, transparent 1px 13px),
+        repeating-linear-gradient(-45deg, rgba(255, 255, 255, .055) 0 1px, transparent 1px 13px),
+        var(--deep); }
+    .u-medal { width: 56px; height: 56px; flex: none; }
+    .u-medal img { width: 34px; height: 34px; }
+    /* The name keeps at least 220 px; where that does not fit beside "Move to Trash", the button drops below it. */
+    .u-text { flex: 1 1 220px; min-width: 0; }
+    .u-text h3 { margin: 0; font: 700 23px/1.2 var(--serif); color: #fff; overflow-wrap: anywhere; }
+    .u-text p { margin: 3px 0 0; font-size: 13px; color: color-mix(in srgb, #fff 80%, var(--deep)); }
+    .u-trash {
+      flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .3);
+      background: rgba(255, 255, 255, .1); color: rgba(255, 255, 255, .9); font: 700 13px var(--font); cursor: pointer; white-space: nowrap;
+    }
+    .u-trash:hover { background: #fff; border-color: #fff; color: var(--bad); }
+    .u-trash:focus-visible { outline: 2px solid var(--hl); outline-offset: 2px; }
+    .u-body { display: grid; gap: 10px; padding: 14px 18px 8px; }
+    .u-meta { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 13.5px; color: var(--ink-soft); }
+    .u-world { font: 800 11px/1.3 var(--font); letter-spacing: .1em; text-transform: uppercase; color: var(--deep); }
+    .trail { list-style: none; margin: 4px 0 0; padding: 22px 4px 8px; display: flex; gap: 6px; overflow-x: auto; }
     .trail li { flex: 1 0 108px; display: flex; justify-content: center; transform: translateY(var(--lift, 0)); position: relative; }
-    .trail li:not(:last-child)::after { content: ""; position: absolute; top: 29px; left: calc(50% + 34px); right: calc(-50% + 34px); border-top: 2px dotted var(--line-strong); }
+    .trail li:not(:last-child)::after {
+      content: ""; position: absolute; top: 29px; left: calc(50% + 34px); right: calc(-50% + 34px); border-top: 2px dotted color-mix(in srgb, var(--hl) 50%, var(--deep));
+    }
     .stop { display: grid; justify-items: center; gap: 4px; text-decoration: none; color: inherit; text-align: center; }
     .disc {
       width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; font: 700 20px var(--font);
-      background: var(--surface); color: var(--muted); border: 2px solid var(--line-strong); transition: transform .15s, border-color .15s;
+      background: #fff; color: var(--ink-soft); border: 2px solid color-mix(in srgb, var(--hl) 60%, var(--deep));
+      box-shadow: 0 3px 0 color-mix(in srgb, var(--hl) 55%, var(--deep)); transition: transform .15s;
     }
-    .stop:hover .disc { transform: translateY(-2px); border-color: var(--accent); }
-    .stop.ready .disc { border-color: var(--accent); color: var(--accent); }
-    .stop.live .disc { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .disc .star path { fill: currentColor; stroke: none; }
+    .stop:hover .disc { transform: translateY(-2px); }
+    .stop:focus-visible { outline: none; }
+    .stop:focus-visible .disc { outline: 3px solid var(--accent); outline-offset: 3px; }
+    .stop.ready .disc { border-color: var(--main); color: var(--deep); }
+    .stop.live .disc { background: var(--main); border-color: var(--main); color: var(--on, #fff); }
     .stop.cp .disc { color: #b8891f; }
     .stop.cp.live .disc { color: #f6cc59; }
-
-    .cap { font-weight: 700; font-size: 14px; }
-    .state { font-size: 12px; color: var(--muted); }
-    .meter.wide { height: 8px; }
-    @media (max-width: 700px) { .unit-head { flex-direction: column; } }
+    .cap { font-weight: 700; font-size: 14px; color: var(--deep); }
+    .state { font-size: 12px; color: var(--ink-soft); }
+    /* Phones: the unit's bin is an icon in the card's corner, as on the lesson cards; the name keeps the row. */
+    @media (max-width: 599px) {
+      .u-head { padding-right: 64px; }
+      .u-trash { position: absolute; z-index: 2; top: 15px; right: 15px; width: 40px; height: 40px; margin: 0; padding: 0; justify-content: center; border-radius: 50%; }
+      .u-trash span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    }
     /* Phones: the path wraps into an even grid of smaller circles instead of running off the card. */
-    @media (max-width: 560px) {
+    @media (max-width: 599px) {
       .trail { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 14px 6px; padding: 12px 0 4px; overflow: visible; }
       .trail li { transform: none; }
       .trail li::after { display: none; }
@@ -188,37 +426,54 @@ type Filter = 'all' | 'draft' | 'published';
       .cap { font-size: 13px; }
       .state { font-size: 11.5px; }
     }
+
+    /* ---------- Filters ---------- */
     .bar { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
     .seg { display: inline-flex; background: var(--white); border: 1px solid var(--line); border-radius: 999px; padding: 4px; }
     .seg button { border: 0; background: none; border-radius: 999px; padding: 8px 14px; font: 700 14px var(--font); color: var(--muted); cursor: pointer; }
     .seg button span { margin-left: 4px; opacity: .7; }
     .seg button.on { background: var(--accent-tint); color: var(--title); }
+    @media (pointer: coarse) { .seg button { min-height: 44px; } }
     .right { display: flex; gap: 10px; }
     .right .select { width: 150px; } .right .input { width: 220px; }
-    .subj {
-      display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 4px; border-radius: 999px; font-size: 12.5px; font-weight: 700;
-      background: var(--tint); color: var(--deep); border: 1px solid color-mix(in srgb, var(--main) 30%, white); text-decoration: none; white-space: nowrap;
-    }
-    .subj img { width: 18px; height: 18px; object-fit: contain; }
-    .subj.need { padding: 2px 9px; background: var(--warn-bg); color: var(--warn); border-color: #efd99a; }
-    .unit-head .subj { margin: 2px 0 6px; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 16px; }
-    .lesson { text-decoration: none; color: inherit; display: flex; flex-direction: column; gap: 10px; transition: border-color .15s, box-shadow .15s; }
-    .lesson:hover { border-color: var(--accent-tint-2); box-shadow: var(--shadow-raise); }
-    .top { display: flex; justify-content: space-between; align-items: center; }
-    h2 { font-family: var(--serif); font-size: 22px; }
-    .obj { color: var(--ink-2); font-size: 14px; flex: 1; }
-    .meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    .size { display: grid; gap: 6px; }
-    .meter { height: 6px; border-radius: 999px; background: var(--cream-2); overflow: hidden; }
-    .meter span { display: block; height: 100%; background: var(--teal); border-radius: inherit; }
-    .meter span.over { background: var(--red); }
     /* Narrow screens: the two filters side by side, the search on its own full-width line. */
-    @media (max-width: 700px) {
+    @media (max-width: 599px) {
       .right { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
       .right .input, .right .select { width: 100%; min-width: 0; }
       .right .input { grid-column: 1 / -1; }
     }
+    @media (prefers-reduced-motion: reduce) {
+      .msg { animation: none; }
+      .lcard, .disc { transition: none; }
+      .lcard:hover, .stop:hover .disc { transform: none; }
+    }
+    .lbl-short { display: none; }
+    /* Phones: the three header buttons in one even row (two even rows on the smallest phones), and nothing a
+       teacher needs to read under 12 px. */
+    @media (max-width: 599px) {
+      .head-actions { width: 100%; display: grid; grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+      .head-actions .btn { padding: 0 10px; }
+      .lbl-long { display: none; }
+      .lbl-short { display: inline; }
+      .badge { font-size: 12px; }
+      .lc-pill { font-size: 12px; letter-spacing: .04em; }
+      .lc-pill.warn b { font-size: 12px; }
+      .lc-world { font-size: 12px; letter-spacing: .08em; }
+      .lc-stat span { font-size: 12px; letter-spacing: .02em; }
+      .u-world { font-size: 12px; }
+      .state { font-size: 12px; }
+    }
+    @media (max-width: 359px) {
+      .head-actions { grid-template-columns: 44px minmax(0, 1fr); }
+      .head-actions .btn-primary { grid-column: 1 / -1; }
+    }
+    /* Touch screens: the card's small bin gets a 44 px touch area. */
+    @media (pointer: coarse) {
+      .lc-trash::after { content: ""; position: absolute; inset: -8px; border-radius: 50%; }
+      .u-trash { position: relative; }
+      .u-trash::after { content: ""; position: absolute; inset: -6px; border-radius: 999px; }
+    }
+    @media (pointer: coarse) and (max-width: 599px) { .u-trash { position: absolute; } }
   `,
 })
 export class Lessons {
@@ -242,12 +497,32 @@ export class Lessons {
   private readonly drafts = inject(ImportDraft);
   readonly subjects = SUBJECTS;
   readonly world = subjectOf;
+  /** "Tagalog", "Mother tongue · Cebuano". */
+  readonly langOf = languageLabel;
   readonly icon = subjectIcon;
   readonly plural = plural;
-  private readonly processing = inject(Processing);
+  private readonly confirm = inject(Confirm);
   readonly q = signal('');
 
   readonly justCreated = computed(() => (this.unit() ? this.data.unit(this.unit()!) : undefined));
+
+  private readonly msgLayer = viewChild<ElementRef<HTMLElement>>('msgLayer');
+
+  constructor() {
+    // The message layer is shown only while there is a message.
+    effect(() => {
+      const on = !!this.message();
+      const el = this.msgLayer()?.nativeElement;
+      if (!el?.showPopover) return;
+      if (on && !el.matches(':popover-open')) el.showPopover();
+      if (!on && el.matches(':popover-open')) el.hidePopover();
+    });
+    // Moved to the Trash from the editor: say so here, with Undo.
+    const state = (this.router.currentNavigation()?.extras.state ?? history.state) as { trashed?: { kind: 'lesson' | 'unit'; id: string; title: string } } | null;
+    const t = state?.trashed;
+    if (t && (t.kind === 'unit' ? this.data.trashedUnits() : this.data.trashedLessons()).some((x) => x.id === t.id)) this.showTrashed(t.kind, t.id, t.title);
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.messageTimer));
+  }
 
   readonly shownUnits = computed(() => {
     const q = this.q().trim().toLowerCase();
@@ -261,7 +536,7 @@ export class Lessons {
         return {
           unit,
           lessons,
-          pages: lessons.reduce((s, l) => s + l.pages.length, 0),
+          pages: lessons.reduce((s, l) => s + this.voicePages(l.pages), 0),
           recorded: lessons.reduce((s, l) => s + this.recorded(l.pages), 0),
           published: lessons.filter((l) => l.status === 'published').length,
         };
@@ -300,13 +575,38 @@ export class Lessons {
     return !!l.unitId && !!this.data.unit(l.unitId);
   }
 
+  /** A question mark, in the medallion of a card that has no subject yet. */
+  readonly askIcon = 'M9.2 9.2a2.9 2.9 0 1 1 4 2.7c-.8.4-1.2 1-1.2 1.9v.5M12 17.6h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z';
+
+  /** The subject's name on a card ("Math", "Science and Health"); its world shows on hover. */
+  subjectName(key: string | undefined): string {
+    const w = subjectOf(key);
+    return w.key === 'general' ? 'General' : w.childEn;
+  }
+
+  /** A card's colours: its subject world's (as on the children's phones), or quiet greys before a subject is chosen. */
+  pal(key: string | undefined): typeof NO_SUBJECT {
+    return key ? subjectOf(key) : NO_SUBJECT;
+  }
+
+  /** The numbers on a card: pages always; recorded only with reading pages; activities only when there are some. */
+  stats(l: Lesson): { value: string; label: string }[] {
+    const out = [{ value: String(l.pages.length), label: l.pages.length === 1 ? 'Page' : 'Pages' }];
+    const reading = this.voicePages(l.pages);
+    if (reading) out.push({ value: `${this.recorded(l.pages)} of ${reading}`, label: 'Recorded' });
+    const acts = l.pages.filter(isActivityPage).length + l.activities.length;
+    if (acts) out.push({ value: String(acts), label: acts === 1 ? 'Activity' : 'Activities' });
+    return out;
+  }
+
   /** A gentle zig-zag, like a path of stepping stones. */
   lift(i: number): number {
     return [0, -12, 4, -8][i % 4];
   }
 
+  /** Every reading page has the teacher's voice (lists, cards and activities need none). */
   isRecorded(l: Lesson): boolean {
-    return l.pages.length > 0 && l.pages.every((p) => p.audioId);
+    return l.pages.length > 0 && l.pages.every((p) => !needsVoice(p) || p.audioId);
   }
 
   /** Parts left for later in a lesson published with "Publish anyway". */
@@ -317,35 +617,73 @@ export class Lessons {
   stateLabel(l: Lesson): string {
     if (l.status === 'published') return (l.skippedChecks ?? []).length ? `Published · ${this.missing(l)} missing` : 'Published';
     if (this.isRecorded(l)) return 'Recorded';
-    return `${this.recorded(l.pages)}/${l.pages.length} recorded`;
+    return `${this.recorded(l.pages)}/${this.voicePages(l.pages)} recorded`;
   }
 
-  async removeUnit(u: Unit, event: Event): Promise<void> {
-    if (!confirm(`Delete the unit "${u.title}" and all its lessons and recordings? This cannot be undone.`)) return;
-    const n = this.data.unitLessons(u.id).length;
-    let removed = false;
-    await this.processing.run({
-      title: 'Deleting the unit',
-      detail: u.title,
-      from: event,
-      steps: [
-        {
-          label: `Removing ${plural(n, 'lesson')}`,
-          detail: 'With their recordings and pictures',
-          run: async () => {
-            if (removed) return;
-            removed = true;
-            await this.data.deleteUnit(u.id);
-          },
-        },
-        { label: apiMode ? 'Saving to the Pocket Lessons server' : 'Saving in this browser', run: () => this.data.flush() },
-      ],
-      done: { title: 'Unit deleted', detail: u.title },
+  // ---------- The Trash ----------
+  readonly bin = 'M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5';
+  readonly trashOpen = signal(false);
+  readonly trashCount = computed(() => this.data.trash().length);
+  /** The message at the bottom: what went to the Trash, with Undo. */
+  readonly message = signal<{ text: string; undo?: () => void } | null>(null);
+  private messageTimer?: ReturnType<typeof setTimeout>;
+
+  /** Asks first (a published lesson leaves the family phones), then offers Undo. */
+  async trashLesson(l: Lesson): Promise<void> {
+    const name = l.title || 'Untitled lesson';
+    const live = l.status === 'published' || !!l.publishedAt;
+    const ok = await this.confirm.ask({
+      title: 'Move this lesson to the Trash?',
+      detail: `“${name}”${live ? ' leaves the family phones at their next check-in.' : ''} You can restore it from the Trash for ${TRASH_DAYS} days; after that it is deleted for good.`,
+      action: 'Move to Trash',
     });
+    if (!ok) return;
+    this.data.trashLesson(l.id);
+    this.showTrashed('lesson', l.id, name);
   }
 
-  recorded(pages: { audioId?: string }[]): number {
-    return pages.filter((p) => p.audioId).length;
+  /** A whole unit, with every lesson in it. */
+  async trashUnit(u: Unit): Promise<void> {
+    const n = this.data.unitLessons(u.id).length;
+    const live = this.data.unitLessons(u.id).some((l) => l.status === 'published' || !!l.publishedAt);
+    const ok = await this.confirm.ask({
+      title: 'Move this unit to the Trash?',
+      detail: `“${u.title}” and its ${plural(n, 'lesson')} go to the Trash${live ? ' and leave the family phones at their next check-in' : ''}. You can restore them together for ${TRASH_DAYS} days.`,
+      action: 'Move to Trash',
+    });
+    if (!ok) return;
+    this.data.trashUnit(u.id);
+    this.showTrashed('unit', u.id, u.title);
+  }
+
+  private showTrashed(kind: 'lesson' | 'unit', id: string, title: string): void {
+    this.say(`“${title}” moved to the Trash.`, () => (kind === 'unit' ? this.data.restoreUnit(id) : this.data.restoreLesson(id)));
+  }
+
+  private say(text: string, undo?: () => void): void {
+    clearTimeout(this.messageTimer);
+    this.message.set({ text, undo });
+    this.messageTimer = setTimeout(() => this.clearMessage(), 10_000);
+  }
+
+  undoMessage(): void {
+    this.message()?.undo?.();
+    this.clearMessage();
+  }
+
+  clearMessage(): void {
+    clearTimeout(this.messageTimer);
+    this.message.set(null);
+  }
+
+  /** Reading pages with the teacher's voice. */
+  recorded(pages: LessonPage[]): number {
+    return pages.filter((p) => needsVoice(p) && p.audioId).length;
+  }
+
+  /** Reading pages: the pages that need the teacher's voice. */
+  voicePages(pages: LessonPage[]): number {
+    return pages.filter(needsVoice).length;
   }
 
   pct(l: Parameters<DataService['packBytes']>[0]): number {
