@@ -1,5 +1,7 @@
 import { Component, DestroyRef, ElementRef, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { ApiError } from '../core/api';
+import { Confirm } from '../core/confirm';
+import { MediaTrash } from '../core/media-trash';
 import { uid } from '../core/models';
 import { Processing } from '../core/processing';
 import { media } from '../core/storage';
@@ -11,10 +13,10 @@ export interface Recording {
 }
 
 /** About 16 kbps speech, which keeps a minute of voice near 120 KB (the brief's target). */
-const BITRATE = 16000;
-const MAX_SECONDS = 90;
+export const BITRATE = 16000;
+export const MAX_SECONDS = 90;
 
-function pickMime(): string {
+export function pickMime(): string {
   const options = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4', 'audio/webm'];
   return options.find((t) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t)) ?? '';
 }
@@ -76,6 +78,8 @@ export class VoiceRecorder {
   readonly recorded = output<Recording>();
   readonly removed = output<void>();
   private readonly processing = inject(Processing);
+  private readonly confirm = inject(Confirm);
+  private readonly trash = inject(MediaTrash);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly state = signal<'idle' | 'asking' | 'recording'>('idle');
@@ -149,9 +153,15 @@ export class VoiceRecorder {
     if (this.recorder?.state === 'recording') this.recorder.stop();
   }
 
+  /** Asks first: a recording takes the teacher time to make. Undo can bring it back right after. */
   async remove(): Promise<void> {
-    const id = this.audioId();
-    if (id) await media.delete(id).catch(() => undefined);
+    const ok = await this.confirm.ask({
+      title: 'Delete this recording?',
+      detail: 'Your recorded voice is removed from the lesson. Right after, Undo (Ctrl+Z) can bring it back.',
+      action: 'Delete recording',
+    });
+    if (!ok) return;
+    void this.trash.drop(this.audioId());
     this.setUrl('');
     this.removed.emit();
   }
@@ -178,7 +188,8 @@ export class VoiceRecorder {
       errorText: (err) => `The recording was not saved. ${err instanceof ApiError ? err.message : 'This browser could not store it.'} Your earlier take is kept.`,
     });
     if (!r.ok) return this.error.set(r.error);
-    if (previous) await media.delete(previous).catch(() => undefined);
+    // The earlier take is kept until the editor closes, so Undo can bring it back.
+    void this.trash.drop(previous);
     this.recorded.emit({ audioId: id, audioBytes: blob.size, audioSeconds: seconds });
   }
 
