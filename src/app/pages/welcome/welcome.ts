@@ -205,6 +205,13 @@ const WIDE = '(min-width: 900px)';
     .dots-row { display: flex; align-items: center; gap: 12px; }
     .dots { display: flex; gap: 6px; align-items: center; }
     .dot { height: 10px; padding: 0; border: 0; border-radius: 9px; cursor: pointer; }
+    /* Touch screens: each dot gets a taller, wider touch area (a little more room between them so they never overlap). */
+    @media (pointer: coarse) {
+      .lang button { min-height: 44px; }
+      .dots { gap: 14px; }
+      .dot { position: relative; }
+      .dot::after { content: ""; position: absolute; inset: -17px -7px; }
+    }
     .count { margin-left: auto; font: 700 13px var(--font); color: #55706E; font-variant-numeric: tabular-nums; }
     .num { display: inline-block; animation: num-in .45s cubic-bezier(.16, 1, .3, 1) both; }
     .say { position: relative; min-height: 9.5em; }
@@ -255,7 +262,7 @@ const WIDE = '(min-width: 900px)';
     @keyframes num-in { from { opacity: 0; transform: translateY(var(--num-y, 9px)); } to { opacity: 1; transform: none; } }
 
     /* Phones and narrow windows: pictures on top, words below, like the mobile app (no trading sides). */
-    @media (max-width: 899px) {
+    @media (max-width: 959px) {
       .welcome { display: flex; flex-direction: column; }
       .bar { position: relative; padding: 12px 16px 0; }
       .stage { position: relative; inset: auto; flex: 1 1 auto; min-height: 250px; }

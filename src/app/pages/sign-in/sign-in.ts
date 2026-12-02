@@ -92,13 +92,13 @@ import { AppPromo } from '../../shared/app-promo';
         <p class="small muted note">
           @if (apiMode) { Accounts and lessons are saved on the Pocket Lessons server. }
           @else { Accounts in this preview are saved only in this browser. }
-          <a routerLink="/welcome/1">See the welcome pages again</a>
+          <a class="tap-area" routerLink="/welcome/1">See the welcome pages again</a>
         </p>
       </section>
     </main>
   `,
   styles: `
-    .wrap { position: relative; min-height: 100vh; overflow: hidden; }
+    .wrap { position: relative; min-height: var(--screen-h, 100vh); overflow: hidden; }
     .wrap.ws { background: #fff; }
     /* The green panel (5/12 of the width) glides 7/12 across to the other side, over the form, which moves the other way. */
     .side {
@@ -107,7 +107,7 @@ import { AppPromo } from '../../shared/app-promo';
       box-shadow: 0 0 calc(70px * var(--glide, 0)) rgba(12, 36, 35, calc(.22 * var(--glide, 0)));
     }
     .panel {
-      position: relative; z-index: 1; min-height: 100vh; margin-left: calc(100% * 5 / 12); width: calc(100% * 7 / 12);
+      position: relative; z-index: 1; min-height: var(--screen-h, 100vh); margin-left: calc(100% * 5 / 12); width: calc(100% * 7 / 12);
       transform: translateX(calc(-71.4286% * var(--j, 0)));
       display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 32px 20px; gap: 16px; background: var(--bg-wave-s1);
     }
@@ -131,12 +131,14 @@ import { AppPromo } from '../../shared/app-promo';
     .pw .input { padding-right: 64px; }
     .link { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); border: 0; background: none; color: var(--teal); font: 700 13px var(--font); cursor: pointer; padding: 6px; }
     .full { width: 100%; }
+    /* Touch screens: the tabs and Show are 44 px to tap. */
+    @media (pointer: coarse) { .tabs button { min-height: 44px; } .link { min-height: 44px; min-width: 44px; } }
     .demo { margin-top: 20px; padding: 14px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line); display: grid; gap: 10px; font-size: 14px; color: var(--ink-2); }
     .demo-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
     .note { text-align: center; max-width: 440px; }
     .form-card, .note { position: relative; z-index: 1; }
     /* Phones: the panel is a short header above the form; the form's content slides in from the tab's side. */
-    @media (max-width: 860px) {
+    @media (max-width: 959px) {
       .wrap { display: flex; flex-direction: column; }
       .side { position: relative; width: auto; transform: none; box-shadow: none; }
       .panel { flex: 1; min-height: 0; margin-left: 0; width: auto; transform: none; }

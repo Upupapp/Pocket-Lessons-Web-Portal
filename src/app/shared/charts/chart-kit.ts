@@ -102,6 +102,8 @@ export const CHART_STYLES = `
     color: var(--muted); font: 700 12.5px var(--font); cursor: pointer; transition: border-color .15s, color .15s;
   }
   .tbl:hover { border-color: var(--accent); color: var(--accent); }
+  /* Touch screens: the Table / Chart switch keeps its look with a 44 px touch area. */
+  @media (pointer: coarse) { .tbl { position: relative; } .tbl::after { content: ""; position: absolute; inset: -7px -2px; } }
   .plot { position: relative; }
   .plot svg { display: block; width: 100%; overflow: visible; }
   .plot svg:focus { outline: none; }

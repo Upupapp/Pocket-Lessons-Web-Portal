@@ -108,7 +108,7 @@ export interface StackRow {
       .zero { font-size: 13px; color: var(--muted); }
       .peek { grid-column: 2; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
       .peek strong { color: var(--ink); }
-      @media (max-width: 520px) { .rows li { grid-template-columns: 1fr; } .peek { grid-column: 1; } }
+      @media (max-width: 599px) { .rows li { grid-template-columns: 1fr; } .peek { grid-column: 1; } }
     `,
   ],
 })

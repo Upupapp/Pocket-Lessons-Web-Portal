@@ -97,6 +97,7 @@ const SH = 34;
       .who { display: grid; min-width: 0; text-decoration: none; }
       .who strong { color: var(--ink); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .who:hover strong { color: var(--accent); }
+      @media (pointer: coarse) { .who { padding: 2px 0; } }
       .who span { font-size: 12.5px; color: var(--muted); }
       .spark { display: block; width: ${SW}px; }
       .now { font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
@@ -108,10 +109,14 @@ const SH = 34;
       .chg.up { background: var(--good-bg); color: var(--good); }
       .chg.down { background: var(--bad-bg); color: var(--bad); }
       .chg.flat { background: #eef1ee; color: var(--muted); }
-      @media (max-width: 520px) {
-        .rows li { grid-template-columns: minmax(0, 1fr) 84px auto auto; gap: 8px; }
-        .spark { width: 84px; height: auto; }
-        .now { font-size: 14px; }
+      /* Phones: the child's name takes its own line (never cut short), then the line, the latest speed and the change. */
+      @media (max-width: 599px) {
+        .rows li { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: 'who who who' 'spark now chg'; gap: 4px 10px; }
+        .who { grid-area: who; padding: 4px 0; }
+        .who strong { white-space: normal; }
+        .spark { grid-area: spark; width: 100%; max-width: 180px; height: auto; }
+        .now { grid-area: now; font-size: 14px; }
+        .chg { grid-area: chg; }
       }
     `,
   ],

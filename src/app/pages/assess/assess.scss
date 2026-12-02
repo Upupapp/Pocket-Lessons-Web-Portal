@@ -45,4 +45,7 @@ h2 { font-family: var(--serif); font-size: 20px; margin-bottom: 12px; }
 .done p { margin-bottom: 8px; }
 .done-icon { width: 52px; height: 52px; border-radius: 50%; background: var(--mint); color: var(--teal-dark); display: grid; place-items: center; font-size: 26px; font-weight: 700; flex: none; }
 .up { color: var(--green); margin-left: 6px; }
-@media (max-width: 960px) { .grid { grid-template-columns: 1fr; } .stats { grid-template-columns: 1fr; } }
+// One column on tablets and phones; there the check's card fits what it holds (no tall empty card before a child is chosen).
+@media (max-width: 959px) { .grid { grid-template-columns: 1fr; } .stats { grid-template-columns: 1fr; } .work { min-height: 0; } }
+// Touch screens: the words to tap and the small links are 44 px to tap.
+@media (pointer: coarse) { .w, .link { min-height: 44px; } }

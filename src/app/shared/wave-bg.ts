@@ -106,7 +106,7 @@ let next = 0;
     .bl { bottom: 0; left: 0; width: clamp(calc(150px * var(--wave-scale)), calc(38cqw * var(--wave-scale)), 540px); }
     .br { bottom: 0; right: 0; width: clamp(calc(140px * var(--wave-scale)), calc(34cqw * var(--wave-scale)), 500px); }
     /* Phones: about 40% smaller, kept to the corners. */
-    @media (max-width: 640px) { :host { --wave-scale: 0.6; } }
+    @media (max-width: 599px) { :host { --wave-scale: 0.6; } }
     /* The waves never move; nothing to calm down, but nothing may animate either. */
     @media (prefers-reduced-motion: reduce) { .w { animation: none; transition: none; } }
     @media print { :host { display: none; } }

@@ -67,7 +67,7 @@ import { FormDialog } from '../../shared/form-dialog';
           <tbody>
             @for (r of rows(); track r.l.id) {
               <tr>
-                <td><a class="name" [routerLink]="['/app/learners', r.l.id]">{{ r.l.name }}</a></td>
+                <td><a class="name tap-area" [routerLink]="['/app/learners', r.l.id]">{{ r.l.name }}</a></td>
                 <td class="hide-xs">{{ r.l.grade }}</td>
                 <td><span class="lvl" [attr.data-level]="r.l.level">{{ r.l.level }}</span></td>
                 <td>
@@ -97,7 +97,7 @@ import { FormDialog } from '../../shared/form-dialog';
     .tools .input { max-width: 280px; }
     .name { font-weight: 700; text-decoration: none; }
     .end { text-align: right; }
-    @media (max-width: 960px) { .groups { grid-template-columns: repeat(3, 1fr); } .hide-sm { display: none; } }
+    @media (max-width: 959px) { .groups { grid-template-columns: repeat(3, 1fr); } .hide-sm { display: none; } }
   `,
 })
 export class Learners {

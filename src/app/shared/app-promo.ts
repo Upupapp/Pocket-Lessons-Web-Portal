@@ -115,7 +115,7 @@ export function appPage(apiUrl: string): string {
     @media (prefers-reduced-motion: reduce) {
       .rays, .sun svg, .card::after, .promo { animation: none; }
     }
-    @media (max-width: 560px) {
+    @media (max-width: 599px) {
       :host { top: 10px; right: 10px; }
       .get { padding: 8px 12px; font-size: 13px; }
     }

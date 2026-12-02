@@ -45,7 +45,7 @@ import { WaveBg } from '../../shared/wave-bg';
     </main>
   `,
   styles: `
-    .wrap { min-height: 100vh; display: grid; grid-template-columns: 5fr 7fr; }
+    .wrap { min-height: var(--screen-h, 100vh); display: grid; grid-template-columns: 5fr 7fr; }
     .wrap.ws { background: #fff; }
     .panel { position: relative; display: flex; align-items: center; justify-content: center; padding: 32px 20px; background: var(--bg-wave-s1); }
     .form-card { position: relative; z-index: 1; width: min(440px, 100%); padding: 28px; display: grid; gap: 10px; }
@@ -53,7 +53,7 @@ import { WaveBg } from '../../shared/wave-bg';
     form { display: grid; gap: 16px; margin-top: 10px; }
     .full { width: 100%; }
     .note { margin-top: 6px; }
-    @media (max-width: 860px) { .wrap { grid-template-columns: 1fr; } }
+    @media (max-width: 959px) { .wrap { grid-template-columns: 1fr; } }
   `,
 })
 export class Setup implements OnInit {

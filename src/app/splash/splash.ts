@@ -255,7 +255,7 @@ const CONFETTI = Array.from({ length: 22 }, (_, i) => ({
     @keyframes pop { from { transform: scale(0); } to { transform: scale(1); } }
     @keyframes rise { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
-    @media (max-width: 560px) {
+    @media (max-width: 599px) {
       .credit { display: none; }
       .status { bottom: 30px; }
       .loader { bottom: 64px; }

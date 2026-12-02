@@ -56,7 +56,27 @@
   --bg-wave-o3: 0.68;
   --bg-wave-o4: 0.6;
   --bg-wave-o-line: 0.55;
+  // Small grey-green text right on the wash or a wave (at least 4.7:1 on every shade of it).
+  --bg-wave-muted: #44605a;
+
+  // The height of the screen the page can use. On phones "100vh" also counts the strip behind the browser's address
+  // bar, so full-height screens use the visible height instead (the same as 100vh on computers).
+  --screen-h: 100vh;
 }
+@supports (height: 100dvh) {
+  :root { --screen-h: 100dvh; }
+}
+// The height of the child's phone beside the lesson editor, as a real length: when the ribbon folds away or comes
+// back, the phone grows or shrinks smoothly into the room (lesson-editor-motion.scss).
+@property --phone-h {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 640px;
+}
+
+// Screen sizes, used the same way everywhere (docs: 11-28-2026 Responsiveness Audit and Fix Plan):
+//   phone   up to 599 px   ·   tablet   600–959 px   ·   laptop   960–1439 px   ·   wide   1440 px and up.
+// Parts of a page that sit beside the sidebar respond to their own room (container queries) instead.
 
 *, *::before, *::after { box-sizing: border-box; }
 
@@ -119,6 +139,19 @@ p { margin: 0; }
 .btn-danger { background: var(--white); color: var(--red); border-color: #e9c3bb; }
 .btn-danger:hover:not(:disabled) { background: var(--red-bg); }
 .btn-sm { min-height: 36px; padding: 0 14px; font-size: 14px; }
+.nowrap { white-space: nowrap; }
+
+// Touch screens: every control gets a touch area of at least 44 × 44 px (WCAG 2.2; Android asks for 48 dp).
+// Small controls keep their look: an invisible area around them (.tap-area) takes the tap. Computers with a mouse
+// are not touched by any of this.
+@media (pointer: coarse) {
+  .btn-sm { min-height: 44px; }
+  .tap-area { position: relative; }
+  .tap-area::after { content: ""; position: absolute; inset: -14px -6px; }
+  input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; flex: none; }
+  // The lesson editor's top bar (here because the editor's own stylesheet is at its size budget).
+  pl-lesson-editor .topbar .tb-back, pl-lesson-editor .topbar .tb-title { min-height: 44px; }
+}
 
 // Forms
 .field { display: flex; flex-direction: column; gap: 6px; }
@@ -154,29 +187,42 @@ p { margin: 0; }
 .table td { padding: 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .table tr:last-child td { border-bottom: 0; }
 
+// A table turns each row into a small card when its own box gets too narrow (not the screen: beside the sidebar,
+// a 1024 px laptop leaves a table only about 660 px). The first cell (the name) takes its own line, the rest wrap
+// beneath with their labels (a cell's data-label names a bare value), and the actions go to the end.
+//   .stack-sm  rows become cards under 480 px of room (a small table in a narrow card, e.g. the dashboard's)
+//   .stack-xs  rows become cards under 560 px of room (phones)
+//   .stack-md  rows become cards under 800 px of room (wide administrator tables: phones, tablets, small laptops)
+// A table's box (.table-box, .adm-table or .table-scroll) is what is measured.
+.table-box, .adm-table, .table-scroll { container: tbl / inline-size; }
+@mixin row-cards {
+  thead { display: none; }
+  tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 6px; border-bottom: 1px solid var(--line); }
+  tbody tr:last-child { border-bottom: 0; }
+  tbody td { display: block; padding: 0; border: 0; }
+  tbody td:first-child { flex: 1 0 100%; }
+  tbody td:last-child:not(:first-child) { margin-left: auto; }
+  td[data-label]::before { content: attr(data-label); margin-right: 6px; font-size: 12px; font-weight: 700; color: var(--muted); }
+  // A name that wraps stays beside its picture, not under it.
+  td:first-child strong { display: inline-block; max-width: calc(100% - 40px); vertical-align: baseline; }
+}
+@container tbl (max-width: 479px) { .table.stack-sm { @include row-cards; } }
+@container tbl (max-width: 559px) { .table.stack-xs { @include row-cards; } }
+@container tbl (max-width: 799px) { .table.stack-md { @include row-cards; } }
+
 // Tablets: columns marked .hide-md step aside (usually the center, already chosen in the filter above).
-@media (max-width: 900px) {
-  .hide-md { display: none; }
+@media (max-width: 959px) {
+  .hide-md, .table tbody td.hide-md { display: none; }
 }
 // Phones: tighter cells, and secondary columns (marked .hide-xs) step aside so the rest fits without sideways scrolling.
-// Tables marked .stack-xs turn each row into a small stacked block: the first cell (the name) on its own line,
-// then the rest wrapped beneath, with the actions to the right. A cell's data-label names what a bare value means.
-@media (max-width: 560px) {
+@media (max-width: 599px) {
   .table th { padding: 8px 8px; }
   .table td { padding: 10px 8px; }
-  .hide-xs { display: none; }
+  .hide-xs, .table tbody td.hide-xs { display: none; }
   .page-head h1 { font-size: 26px; }
-  .table.stack-xs thead { display: none; }
-  .table.stack-xs tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 6px; border-bottom: 1px solid var(--line); }
-  .table.stack-xs tbody tr:last-child { border-bottom: 0; }
-  .table.stack-xs tbody td { display: block; padding: 0; border: 0; }
-  .table.stack-xs tbody td.hide-xs { display: none; }
-  .table.stack-xs tbody td:first-child { flex: 1 0 100%; }
-  .table.stack-xs tbody td:last-child:not(:first-child) { margin-left: auto; }
-  .table.stack-xs td[data-label]::before { content: attr(data-label); margin-right: 6px; font-size: 12px; font-weight: 700; color: var(--muted); }
 }
 // Very small phones (320 px): a little smaller still.
-@media (max-width: 360px) {
+@media (max-width: 359px) {
   .table th, .table td { font-size: 13px; }
   .table td { padding: 8px 6px; }
 }
@@ -218,9 +264,9 @@ html:has(dialog[open]) { overflow: hidden; }
   margin: 20px -26px 0; padding: 14px 26px 20px; background: #fff; border-top: 1px solid var(--line);
   .start { margin-right: auto; }
 }
-@media (max-width: 560px) {
+@media (max-width: 599px) {
   .dlg-grid { grid-template-columns: 1fr; }
-  .dlg-actions { bottom: -10px; margin: 18px -16px 0; padding: 12px 16px 16px; }
+  .dlg-actions { bottom: 0; margin: 18px -16px 0; padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); }
   .dlg-actions .btn { flex: 1 1 auto; }
   .dlg-actions .start { flex-basis: 100%; margin-right: 0; order: 3; }
 }
@@ -235,6 +281,11 @@ html:has(dialog[open]) { overflow: hidden; }
 a.adm-stat:hover { border-color: var(--teal); }
 .adm-tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; padding: 8px 8px 14px; .field { min-width: 190px; } }
 .adm-check { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 700; font-size: 14px; }
+// Tablets and phones: the filters share each row evenly, and the search box takes a full line of its own.
+@media (max-width: 959px) {
+  .adm-tools .field { flex: 1 1 190px; }
+  .adm-tools .field:has(> input[type="search"]) { flex-basis: 100%; }
+}
 .adm-table { padding: 8px 8px 4px; overflow-x: auto; }
 .adm-actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
 .adm-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
@@ -257,7 +308,9 @@ a.adm-stat:hover { border-color: var(--teal); }
 .adm-print-only { display: none; }
 
 html:has(.layout.ws),
-html:has(.layout.ws) body { background: #f6f7f4; }
+html:has(.layout.ws) body,
+html:has(pl-studio-shell),
+html:has(pl-studio-shell) body { background: #f6f7f4; }
 
 // ---------------------------------------------------------------------------
 // Workspace theme: the teacher and administrator areas (class "ws" on their layout).

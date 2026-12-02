@@ -133,7 +133,7 @@ node publish-apk-locally.mjs</pre>
     }
     .foot { text-align: center; }
     /* On the phone itself the code is no use: the download comes first. */
-    @media (max-width: 720px) {
+    @media (max-width: 599px) {
       .sheet { padding: 22px 18px; }
       .main { grid-template-columns: 1fr; }
       .scan { display: none; }

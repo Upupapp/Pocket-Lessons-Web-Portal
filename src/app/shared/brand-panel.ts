@@ -54,7 +54,7 @@ import { Logo } from './logo';
     @keyframes words-in { from { opacity: 0; transform: translateY(12px); } }
     @keyframes drift { 0%, 100% { transform: translateY(0) rotate(-6deg); } 50% { transform: translateY(-12px) rotate(6deg); } }
     @keyframes turn { to { transform: rotate(360deg); } }
-    @media (max-width: 860px) {
+    @media (max-width: 959px) {
       .panel { padding: 18px 20px; }
       .art { display: none; }
       .big { font-size: 24px; }
