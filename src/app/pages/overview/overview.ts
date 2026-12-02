@@ -24,9 +24,10 @@ import { CHECK_LABELS, lessonIssues } from '../../core/lesson-checks';
         <p class="meta">{{ today | date: 'EEEE, d MMMM' }} · Here is how your learners are reading, and what needs you today.</p>
       </div>
       <div class="quick">
-        <a class="btn btn-primary" routerLink="/app/lessons/new">+ New lesson</a>
+        <a class="btn btn-primary" routerLink="/edit/new">+ New lesson</a>
         <a class="btn btn-sun" routerLink="/app/assess">Check a child's reading</a>
         <a class="btn btn-ghost" routerLink="/app/learners">Add learner</a>
+        <a class="btn btn-ghost" routerLink="/trackers">Attendance tracker</a>
       </div>
     </div>
 
@@ -134,15 +135,17 @@ import { CHECK_LABELS, lessonIssues } from '../../core/lesson-checks';
       <section class="card recent">
         <div class="sec-head">
           <h2>Recent checks</h2>
-          <a routerLink="/app/assess">New check</a>
+          <a class="tap-area" routerLink="/app/assess">New check</a>
         </div>
         @if (latest().length) {
-          <table class="table">
+          <!-- On a phone each check becomes a short card: the name, then the check, level, result and date. -->
+          <div class="table-box">
+          <table class="table stack-sm">
             <thead><tr><th>Learner</th><th>Check</th><th>Level</th><th>Result</th><th>When</th></tr></thead>
             <tbody>
               @for (a of latest(); track a.id) {
                 <tr>
-                  <td><a [routerLink]="['/app/learners', a.learnerId]">{{ data.learner(a.learnerId)?.name }}</a></td>
+                  <td><a class="tap-area" [routerLink]="['/app/learners', a.learnerId]">{{ data.learner(a.learnerId)?.name }}</a></td>
                   <td>{{ a.type === 'placement' ? 'Reading level' : 'Timed reading' }}</td>
                   <td><span class="lvl" [attr.data-level]="a.level">{{ a.level }}</span></td>
                   <td class="small">@if (a.type === 'fluency') { {{ a.wcpm }} wcpm · {{ a.accuracy }}% } @else { — }</td>
@@ -151,6 +154,7 @@ import { CHECK_LABELS, lessonIssues } from '../../core/lesson-checks';
               }
             </tbody>
           </table>
+          </div>
         } @else {
           <div class="empty">No checks yet.</div>
         }
@@ -164,7 +168,7 @@ import { CHECK_LABELS, lessonIssues } from '../../core/lesson-checks';
           <ul class="lessons">
             @for (x of toFinish(); track x.lesson.id) {
               <li>
-                <a [routerLink]="['/app/lessons', x.lesson.id]">
+                <a [routerLink]="['/edit', x.lesson.id]">
                   <div class="l-main">
                     <strong>{{ x.lesson.title || 'Untitled lesson' }}</strong>
                     <span class="small muted">{{ x.what }}</span>
@@ -179,13 +183,13 @@ import { CHECK_LABELS, lessonIssues } from '../../core/lesson-checks';
       <section class="card">
         <div class="sec-head">
           <h2>Your lessons</h2>
-          <a routerLink="/app/lessons">See all</a>
+          <a class="tap-area" routerLink="/app/lessons">See all</a>
         </div>
         @if (recentLessons().length) {
           <ul class="lessons">
             @for (l of recentLessons(); track l.id) {
               <li>
-                <a [routerLink]="['/app/lessons', l.id]">
+                <a [routerLink]="['/edit', l.id]">
                   <div class="l-main">
                     <strong>{{ l.title || 'Untitled lesson' }}</strong>
                     <span class="small muted">{{ l.level }} · {{ plural(l.pages.length, 'page') }} · {{ recorded(l) }} recorded</span>
@@ -201,9 +205,9 @@ import { CHECK_LABELS, lessonIssues } from '../../core/lesson-checks';
             }
           </ul>
         } @else {
-          <div class="empty">No lessons yet. <a routerLink="/app/lessons/new">Create your first lesson</a></div>
+          <div class="empty">No lessons yet. <a routerLink="/edit/new">Create your first lesson</a></div>
         }
-        <p class="tip">Keep lessons 5 to 10 minutes and record every page. The pack check tells you when a lesson is ready to publish.</p>
+        <p class="tip">Keep lessons 5 to 10 minutes and record every reading page. The pack check tells you when a lesson is ready to publish.</p>
       </section>
 
     </div>
@@ -248,8 +252,9 @@ import { CHECK_LABELS, lessonIssues } from '../../core/lesson-checks';
     .recent { overflow-x: auto; }
     .recent td a { font-weight: 700; text-decoration: none; }
     .recent td.nowrap, .recent th { white-space: nowrap; }
-    @media (max-width: 1180px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grid.wide, .grid.half { grid-template-columns: 1fr; } }
-    @media (max-width: 560px) { .kpis { grid-template-columns: 1fr 1fr; gap: 10px; } .kpi strong { font-size: 26px; } h1 { font-size: 27px; } }
+    /* The page's own room (beside the sidebar on a laptop): two numbers a row and one column of cards under 840 px. */
+    @container page (max-width: 840px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grid.wide, .grid.half { grid-template-columns: 1fr; } }
+    @media (max-width: 599px) { .kpis { grid-template-columns: 1fr 1fr; gap: 10px; } .kpi strong { font-size: 26px; } h1 { font-size: 27px; } }
   `,
 })
 export class Overview {

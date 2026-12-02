@@ -20,6 +20,7 @@ const NAV: NavItem[] = [
   { link: '/app/lessons', label: 'Lessons', icon: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11' },
   { link: '/app/learners', label: 'Learners', icon: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-4-5.6' },
   { link: '/app/assess', label: 'Check reading', icon: 'M4 5h16v11H8l-4 4zM8 10h8M8 13h5' },
+  { link: '/trackers', label: 'Trackers', icon: 'M4 5h16v14H4zM4 10h16M4 15h16M10 5v14' },
 ];
 
 @Component({
@@ -42,7 +43,7 @@ const NAV: NavItem[] = [
             </a>
           }
         </nav>
-        <a class="new btn btn-primary" routerLink="/app/lessons/new" (click)="menuOpen.set(false)">
+        <a class="new btn btn-primary" routerLink="/edit/new" (click)="menuOpen.set(false)">
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" /></svg>
           New lesson
         </a>
@@ -73,6 +74,7 @@ const NAV: NavItem[] = [
           <span class="status" [class.local]="!apiMode">
             <span class="dot" [class.busy]="data.syncing()"></span>
             <span class="status-text">{{ apiMode ? (data.syncing() ? 'Saving to the server…' : 'Pilot · saved on the server') : 'Pilot preview · saved in this browser · sample data' }}</span>
+            <span class="status-short" aria-hidden="true">{{ apiMode ? (data.syncing() ? 'Saving…' : 'Saved') : 'Preview' }}</span>
           </span>
         </header>
         @if (data.syncError()) {
@@ -104,11 +106,11 @@ const NAV: NavItem[] = [
   styles: `
     /* The white sidebar column runs the full height of long pages. */
     .layout {
-      display: grid; grid-template-columns: 252px minmax(0, 1fr); min-height: 100vh;
+      display: grid; grid-template-columns: 252px minmax(0, 1fr); min-height: var(--screen-h, 100vh);
       background: linear-gradient(90deg, var(--surface) 251px, var(--line) 251px 252px, var(--ground) 252px);
     }
     .side {
-      position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 2px; overflow-y: auto;
+      position: sticky; top: 0; height: var(--screen-h, 100vh); display: flex; flex-direction: column; gap: 2px; overflow-y: auto;
       background: var(--surface); border-right: 1px solid var(--line); padding: 18px 14px 14px;
     }
     .brand { text-decoration: none; padding: 2px 8px 22px; }
@@ -155,23 +157,28 @@ const NAV: NavItem[] = [
     }
     .sync span { flex: 1 1 260px; }
     .state { display: grid; gap: 14px; justify-items: start; padding: 40px 0; }
-    .content { flex: 1; padding: 28px clamp(16px, 4vw, 40px) 48px; max-width: 1320px; width: 100%; }
+    /* The page's own room (beside the sidebar on a laptop): what page grids and tables respond to. */
+    .content { flex: 1; padding: 28px clamp(16px, 4vw, 40px) 48px; max-width: 1320px; width: 100%; container: page / inline-size; }
+    .status-short { display: none; }
     .foot {
       display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; padding: 14px clamp(16px, 4vw, 40px);
       background: var(--surface); border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted);
     }
-    @media (max-width: 960px) {
+    @media (max-width: 959px) {
       .waves { --wave-left: 0px; }
       .layout { grid-template-columns: 1fr; background: var(--ground); }
       .side { position: fixed; z-index: 50; width: 272px; left: 0; transform: translateX(-100%); transition: transform .2s; }
       .open .side { transform: none; box-shadow: 0 0 0 100vmax rgba(20, 27, 24, .32); }
       .burger { display: inline-flex; }
     }
-    @media (max-width: 560px) {
-      .status { padding: 7px; }
+    /* Phones: the status keeps a short word beside its dot (the full sentence stays for screen readers). */
+    @media (max-width: 599px) {
+      .status { padding: 5px 10px; }
       .status-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+      .status-short { display: inline; }
       .where { font-size: 13px; }
     }
+    @media (pointer: coarse) { .burger { min-width: 44px; min-height: 44px; justify-content: center; align-items: center; } .item, .out { min-height: 44px; } }
   `,
 })
 export class Shell {

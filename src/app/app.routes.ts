@@ -3,6 +3,7 @@ import { LOCAL_ONLY_ROUTES } from './local-only.routes';
 import { adminGuard, signedInGuard, signedOutGuard, startRedirect } from './core/guards';
 import { AdminShell } from './layout/admin-shell';
 import { Shell } from './layout/shell';
+import { StudioShell } from './layout/studio-shell';
 
 const T = (title: string) => `${title} · Pocket Lessons`;
 
@@ -32,11 +33,8 @@ export const routes: Routes = [
         title: T('Import a lesson file'),
         loadComponent: () => import('./pages/lesson-import/lesson-import').then((m) => m.LessonImport),
       },
-      {
-        path: 'lessons/:id',
-        title: T('Lesson editor'),
-        loadComponent: () => import('./pages/lesson-editor/lesson-editor').then((m) => m.LessonEditor),
-      },
+      // The editor has its own full-width page now (/edit/:id); older links still arrive there.
+      { path: 'lessons/:id', redirectTo: '/edit/:id' },
       { path: 'learners', title: T('Learners'), loadComponent: () => import('./pages/learners/learners').then((m) => m.Learners) },
       {
         path: 'learners/:id',
@@ -48,6 +46,33 @@ export const routes: Routes = [
         title: T('Check reading'),
         loadComponent: () => import('./pages/assess/assess').then((m) => m.Assess),
       },
+      // Trackers have their own page now (/trackers), like the lesson editor.
+      { path: 'trackers', redirectTo: '/trackers' },
+    ],
+  },
+  {
+    // The lesson editor on its own page: no side menu, the whole width for the lesson and the child's phone.
+    path: 'edit',
+    component: StudioShell,
+    canActivate: [signedInGuard],
+    children: [
+      {
+        path: ':id',
+        title: T('Lesson editor'),
+        loadComponent: () => import('./pages/lesson-editor/lesson-editor').then((m) => m.LessonEditor),
+      },
+      { path: '', pathMatch: 'full', redirectTo: '/app/lessons' },
+    ],
+  },
+  {
+    // Attendance & assessment trackers on their own page, like the lesson editor: no side menu, the whole width for
+    // the sheet, and a top bar back to the dashboard.
+    path: 'trackers',
+    component: StudioShell,
+    canActivate: [signedInGuard],
+    children: [
+      { path: '', title: T('Attendance & assessment trackers'), loadComponent: () => import('./pages/trackers/trackers').then((m) => m.Trackers) },
+      { path: ':id', title: T('Attendance & assessment trackers'), loadComponent: () => import('./pages/trackers/trackers').then((m) => m.Trackers) },
     ],
   },
   {
