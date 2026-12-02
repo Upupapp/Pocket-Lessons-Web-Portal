@@ -1,0 +1,76 @@
+// The new-lesson screens: step 1 the subject, step 2 a template (moved out of the editor's stylesheet).
+:host { display: block; flex: 1; min-height: 0; overflow-y: auto; }
+
+// ---------- A new lesson: the templates ----------
+.start-wrap { width: min(1040px, 100%); margin: 0 auto; padding: 36px clamp(16px, 4vw, 40px) 48px; overflow-y: auto; }
+.start-title { font: 700 32px/1.2 var(--serif); color: var(--title); margin: 0 0 6px; }
+.start-lead { margin: 0 0 22px; color: var(--ink-2); font-size: 16px; max-width: 70ch; }
+.tpl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.tpl {
+  display: grid; align-content: start; gap: 8px; text-align: left; padding: 18px; border-radius: var(--r-lg); border: 1px solid var(--line);
+  background: var(--surface); cursor: pointer; font: inherit; color: var(--ink);
+  strong { font: 700 19px/1.25 var(--serif); color: var(--title); }
+  span:not(.tpl-art) { font-size: 14px; line-height: 1.45; color: var(--ink-2); }
+  &:hover { border-color: var(--accent); background: var(--accent-tint); }
+  &:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+}
+.tpl-art { display: flex; gap: 5px; align-items: flex-end; height: 64px; padding: 10px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); margin-bottom: 4px; }
+.tpl-art .pg { width: 34px; height: 44px; border-radius: 5px; background: var(--white); border: 1px solid var(--line-strong); }
+.tpl-art .pg.pic { background: linear-gradient(180deg, var(--accent-tint-2) 0 45%, var(--white) 45%); }
+.tpl-art .bar { width: 16px; height: 44px; border-radius: 4px; background: var(--accent-tint-2); }
+.tpl-art .bar:nth-child(odd) { height: 34px; background: var(--accent-tint); border: 1px solid var(--accent-tint-2); }
+.start-import { margin-top: 18px; }
+.tpl-art .pg.empty-pg { background: none; border-style: dashed; }
+
+// Step 1: the subjects, each in its own world's colours (as on the Lessons page cards).
+.subj-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 20px 16px; padding-bottom: 6px; }
+.st-medal {
+  position: relative; width: 56px; height: 56px; flex: none; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle at 50% 32%, #fff 0 45%, var(--tint) 100%);
+  box-shadow: 0 0 0 4px var(--hl), 0 4px 0 4px color-mix(in srgb, var(--hl) 48%, var(--deep)), 0 10px 16px -8px rgba(0, 0, 0, .4);
+  img { width: 34px; height: 34px; object-fit: contain; }
+  &.small { width: 38px; height: 38px; box-shadow: 0 0 0 3px var(--hl); img { width: 24px; height: 24px; } }
+}
+.subj-tile {
+  display: grid; justify-items: center; align-content: start; gap: 2px; padding: 0 0 16px; border: 0; border-radius: 18px; cursor: pointer;
+  text-align: center; font: inherit; background: var(--tint); overflow: hidden;
+  box-shadow: 0 0 0 3px var(--hl), 0 5px 0 3px color-mix(in srgb, var(--hl) 48%, var(--deep)), 0 16px 26px -16px rgba(20, 27, 24, .45);
+  transition: transform .2s cubic-bezier(.2, .8, .2, 1);
+  .st-band {
+    width: 100%; height: 58px;
+    background:
+      radial-gradient(120% 90% at 50% -20%, rgba(255, 255, 255, .16), transparent 60%),
+      repeating-linear-gradient(45deg, rgba(255, 255, 255, .06) 0 1px, transparent 1px 12px),
+      repeating-linear-gradient(-45deg, rgba(255, 255, 255, .06) 0 1px, transparent 1px 12px),
+      var(--deep);
+  }
+  .st-medal { margin-top: -28px; }
+  strong { margin-top: 12px; font: 700 17px/1.2 var(--serif); color: var(--deep); }
+  .st-world {
+    padding: 0 10px; font: 800 10.5px/1.35 var(--font); letter-spacing: .08em; text-transform: uppercase;
+    color: color-mix(in srgb, var(--deep) 86%, #fff);
+  }
+  &:hover { transform: translateY(-3px); }
+  &:focus-visible { outline: 3px solid var(--accent); outline-offset: 6px; }
+}
+// Step 2: the chosen subject, with a way back.
+.start-subject {
+  display: inline-flex; align-items: center; gap: 12px; margin-bottom: 18px; padding: 8px 8px 8px 9px; border-radius: 999px;
+  background: var(--tint); box-shadow: 0 0 0 2px var(--hl);
+}
+.ss-text { display: grid; line-height: 1.25; strong { font-size: 15px; color: var(--deep); } span { font-size: 12.5px; color: color-mix(in srgb, var(--deep) 86%, #fff); } }
+.ss-change {
+  margin-left: 6px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--white); cursor: pointer;
+  font: 700 13px var(--font); color: var(--ink-2);
+  &:hover { border-color: var(--accent); color: var(--accent); }
+  &:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+}
+
+@media (prefers-reduced-motion: reduce) { .subj-tile { transition: none; &:hover { transform: none; } } }
+// Phones: nothing a teacher needs to read under 12 px; "Change subject" gets a 44 px touch area.
+@media (max-width: 599px) {
+  .subj-tile .st-world { font-size: 12px; letter-spacing: .04em; }
+}
+@media (pointer: coarse) {
+  .ss-change { min-height: 44px; }
+}

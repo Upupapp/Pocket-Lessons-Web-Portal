@@ -9,6 +9,8 @@ let next = 0;
  */
 @Component({
   selector: 'pl-form-dialog',
+  // The heading comes in as "title", which the browser would also show as a hover tooltip on the whole pop-up.
+  host: { '[attr.title]': 'null' },
   template: `
     <dialog #dlg class="fd" [class.closing]="closing()" [attr.aria-labelledby]="titleId" (cancel)="$event.preventDefault(); close()" (pointerdown)="pressed($event)" (click)="backdrop($event)">
       <div class="panel" [class.wide]="wide()">
@@ -49,12 +51,14 @@ let next = 0;
     }
     .x:hover { color: var(--ink); border-color: var(--line-strong); }
     .x:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-    @media (max-width: 560px) {
-      .fd { padding: 10px 0; }
-      .panel, .panel.wide { width: calc(100% - 20px); padding: 20px 16px 0; border-radius: 16px; }
+    /* Phones: a sheet rising from the bottom of the screen, the whole width; its buttons stay at the bottom. */
+    @media (max-width: 599px) {
+      .fd { padding: 24px 0 0; }
+      .panel, .panel.wide { width: 100%; margin: auto 0 0; padding: 20px 16px 0; border-radius: 18px 18px 0 0; }
       .x { top: 12px; right: 12px; }
       h2 { font-size: 21px; }
     }
+    @media (pointer: coarse) { .x { width: 44px; height: 44px; } }
     @keyframes pop { from { opacity: 0; transform: translateY(14px) scale(.97); } to { opacity: 1; transform: none; } }
     @keyframes drop { to { opacity: 0; transform: translateY(10px) scale(.98); } }
     @keyframes fade { from { opacity: 0; } to { opacity: 1; } }

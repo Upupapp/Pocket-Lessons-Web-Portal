@@ -1,0 +1,246 @@
+// The child's phone screen in the preview, in phone points (--u: one point of the 360 x 760 phone, set on .screen),
+// so everything on it keeps the phone's proportions however big the phone is drawn (beside the editor it is often
+// 640 px tall, sometimes 530 px): words, buttons, the guide and every small label, as the phone app shows them.
+// Border widths stay in px, so lines stay crisp. A real phone shows no scroll bars: neither does the drawn one.
+.body, .start, .finish { scrollbar-width: none; }
+.body::-webkit-scrollbar, .start::-webkit-scrollbar, .finish::-webkit-scrollbar { display: none; }
+// Android status bar: clock left, punch-hole camera centred, airplane mode (offline) and battery right.
+.status {
+  flex: none; position: relative; display: flex; justify-content: space-between; align-items: center;
+  height: calc(var(--u) * 34); padding: 0 calc(var(--u) * 20) 0 calc(var(--u) * 22); font-size: max(10px, calc(var(--u) * 13)); font-weight: 700; color: var(--ink);
+}
+.status .cam { position: absolute; left: 50%; top: calc(var(--u) * 11); width: calc(var(--u) * 12); height: calc(var(--u) * 12); margin-left: calc(var(--u) * -6); border-radius: 50%; background: #111; box-shadow: inset 0 0 0 calc(var(--u) * 2) #2a2a2a; }
+.status .right { display: inline-flex; align-items: center; gap: calc(var(--u) * 4); font-size: max(10px, calc(var(--u) * 11.5)); }
+.plane { margin-right: calc(var(--u) * 2); }
+.batt { width: calc(var(--u) * 9); height: calc(var(--u) * 15); border-radius: calc(var(--u) * 2); background: color-mix(in srgb, var(--ink) 28%, transparent); position: relative; overflow: hidden; }
+.batt::before { content: ""; position: absolute; top: calc(var(--u) * -2); left: calc(var(--u) * 2.5); width: calc(var(--u) * 4); height: calc(var(--u) * 3); background: inherit; }
+.batt i { position: absolute; left: 0; right: 0; bottom: 0; height: 78%; background: var(--ink); }
+// Android gesture navigation handle, drawn over the app like on a real phone.
+.gesture { position: absolute; left: 50%; bottom: calc(var(--u) * 7); width: calc(var(--u) * 108); height: calc(var(--u) * 4); margin-left: calc(var(--u) * -54); border-radius: calc(var(--u) * 999); background: var(--ink); opacity: .75; z-index: 5; pointer-events: none; }
+
+// Chunky buttons that press down
+.cta {
+  width: 100%; min-height: calc(var(--u) * 54); border: 0; border-radius: calc(var(--u) * 16); cursor: pointer;
+  background: var(--c-teal); color: var(--c-on, #fff); font: 700 calc(var(--u) * 17) var(--font); letter-spacing: .08em;
+  box-shadow: 0 calc(var(--u) * 5) 0 var(--c-teal-d); transition: transform .06s, box-shadow .06s;
+  &:active:not(:disabled) { transform: translateY(calc(var(--u) * 4)); box-shadow: 0 calc(var(--u) * 1) 0 var(--c-teal-d); }
+  &:disabled { background: #e3dccb; color: #a59d8a; box-shadow: 0 calc(var(--u) * 5) 0 #cfc7b4; cursor: not-allowed; }
+}
+
+// ---------- Start ----------
+.start { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; padding: calc(var(--u) * 6) calc(var(--u) * 20) calc(var(--u) * 20); gap: calc(var(--u) * 10); }
+.unit-name {
+  align-self: stretch; text-align: center; padding: calc(var(--u) * 10); border-radius: calc(var(--u) * 16); background: var(--c-teal); color: var(--c-on, #fff);
+  font: 700 calc(var(--u) * 17) var(--c-title, var(--font)); box-shadow: 0 calc(var(--u) * 4) 0 var(--c-teal-d);
+}
+// The subject world the lesson lives in, as on the phone's home screen.
+.world {
+  align-self: stretch; display: flex; align-items: center; gap: calc(var(--u) * 10); padding: calc(var(--u) * 6) calc(var(--u) * 12) calc(var(--u) * 6) calc(var(--u) * 6); border-radius: calc(var(--u) * 16);
+  background: var(--c-soft, #fff); color: var(--c-deep, var(--ink));
+}
+.world img { width: calc(var(--u) * 38); height: calc(var(--u) * 38); object-fit: contain; filter: drop-shadow(0 calc(var(--u) * 3) calc(var(--u) * 4) rgba(0, 0, 0, .15)); }
+.world span { display: grid; line-height: 1.2; font-size: max(10px, calc(var(--u) * 12)); font-weight: 700; }
+.world b { font: 700 calc(var(--u) * 16) var(--c-title, var(--font)); }
+.trail { list-style: none; margin: calc(var(--u) * 4) 0 0; padding: 0; display: flex; flex-direction: column-reverse; align-items: center; gap: calc(var(--u) * 7); flex: 1; min-height: 0; justify-content: center; }
+.trail li { position: relative; transform: translateX(var(--x, 0)); }
+.node {
+  width: calc(var(--u) * 44); height: calc(var(--u) * 44); border-radius: 50%; display: grid; place-items: center;
+  background: #e3dccb; color: #b3aa95; box-shadow: 0 calc(var(--u) * 5) 0 #cfc7b4;
+}
+.trail .done .node { background: var(--c-teal); color: var(--c-on, #fff); box-shadow: 0 calc(var(--u) * 5) 0 var(--c-teal-d); }
+.trail .here .node {
+  width: calc(var(--u) * 58); height: calc(var(--u) * 58); background: var(--c-sun); color: var(--c-deep, var(--c-teal)); box-shadow: 0 calc(var(--u) * 6) 0 var(--c-sun-d), 0 0 0 calc(var(--u) * 7) rgba(246, 204, 89, .3);
+  animation: bob 1.6s ease-in-out infinite;
+}
+.trail .cp.locked .node { background: #f8ebc4; color: #d6b25a; box-shadow: 0 calc(var(--u) * 5) 0 #e8d397; }
+.tip {
+  position: absolute; top: 50%; left: calc(100% + calc(var(--u) * 14)); transform: translateY(-50%); white-space: nowrap; z-index: 1;
+  padding: calc(var(--u) * 5) calc(var(--u) * 10); border-radius: calc(var(--u) * 10); background: #fff; border: 2px solid var(--line); color: var(--c-deep, var(--c-teal)); font-size: max(10px, calc(var(--u) * 12)); font-weight: 700; letter-spacing: .06em;
+  &::after { content: ""; position: absolute; right: 100%; top: 50%; margin-top: calc(var(--u) * -6); border: 6px solid transparent; border-right-color: var(--line); }
+}
+.coach-row { display: flex; align-items: flex-end; gap: calc(var(--u) * 8); align-self: stretch; }
+.bubble {
+  position: relative; flex: 1; padding: calc(var(--u) * 10) calc(var(--u) * 14); border-radius: calc(var(--u) * 16); background: #fff; border: 2px solid var(--line);
+  font-weight: 700; font-size: calc(var(--u) * 15); line-height: 1.35;
+  &::before { content: ""; position: absolute; left: calc(var(--u) * -10); bottom: calc(var(--u) * 16); border: 8px solid transparent; border-right-color: var(--line); border-left: 0; }
+}
+.lesson-card { align-self: stretch; display: grid; gap: calc(var(--u) * 6); padding: calc(var(--u) * 10) calc(var(--u) * 14); border-radius: calc(var(--u) * 16); background: #fff; border: 2px solid var(--line); }
+.lesson-card strong { font: 700 calc(var(--u) * 17) var(--c-title, var(--font)); color: var(--c-deep, var(--ink)); }
+.chips { display: flex; gap: calc(var(--u) * 6); flex-wrap: wrap; }
+.chips span { display: inline-flex; align-items: center; gap: calc(var(--u) * 4); padding: calc(var(--u) * 3) calc(var(--u) * 9); border-radius: calc(var(--u) * 999); background: var(--cream-2); font-size: max(10px, calc(var(--u) * 12)); font-weight: 700; color: var(--muted); }
+
+// ---------- Steps ----------
+.topbar { display: flex; align-items: center; gap: calc(var(--u) * 12); padding: calc(var(--u) * 8) calc(var(--u) * 18) calc(var(--u) * 6); }
+.ghost-x { border: 0; background: none; font-size: calc(var(--u) * 20); color: #a59d8a; cursor: pointer; width: calc(var(--u) * 28); }
+.pbar { flex: 1; height: calc(var(--u) * 16); border-radius: calc(var(--u) * 999); background: #e8e1d1; overflow: hidden; }
+.pbar span {
+  display: block; height: 100%; border-radius: inherit; background: var(--c-teal); transition: width .35s ease;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, .35) 0 35%, transparent 35%);
+  min-width: calc(var(--u) * 16);
+}
+.sun {
+  width: calc(var(--u) * 26); height: calc(var(--u) * 26); border-radius: 50%; flex: none;
+  background: conic-gradient(var(--c-sun) var(--fill, 0%), #f3e7c4 0); box-shadow: 0 0 0 calc(var(--u) * 3) #fff, 0 0 0 calc(var(--u) * 5) var(--c-sun);
+}
+.body { flex: 1; display: flex; flex-direction: column; gap: calc(var(--u) * 14); padding: calc(var(--u) * 10) calc(var(--u) * 18) 0; min-height: 0; overflow-y: auto; }
+.foot { padding: calc(var(--u) * 12) calc(var(--u) * 18) calc(var(--u) * 26); display: flex; gap: calc(var(--u) * 10); }
+// BALIK, as on the phone: a white button as tall as TULOY, in the world's colour, with an arrow.
+.back {
+  flex: none; width: calc(var(--u) * 54); min-height: calc(var(--u) * 54); display: grid; place-items: center; border: 2px solid var(--c-teal); border-radius: calc(var(--u) * 16); cursor: pointer;
+  background: #fff; color: var(--c-deep); box-shadow: 0 calc(var(--u) * 5) 0 var(--c-soft, #e3dccb); transition: transform .06s, box-shadow .06s;
+  &:active { transform: translateY(calc(var(--u) * 4)); box-shadow: 0 calc(var(--u) * 1) 0 var(--c-soft, #e3dccb); }
+}
+.acts { display: flex; gap: calc(var(--u) * 10); }
+.foot.wait { opacity: .45; transition: opacity .15s; } // SURIIN while the guide has its moment
+.pic { display: block; position: relative; flex: none; height: calc(var(--u) * 96); border-radius: calc(var(--u) * 18); overflow: hidden; background: #f3ead6; }
+.pic pl-media-image { width: 100%; height: 100%; }
+.scene { width: 100%; height: 100%; display: block; }
+.pic.small { height: calc(var(--u) * 96); }
+.pic.big { height: calc(var(--u) * 150); margin-bottom: calc(var(--u) * 12); }
+.pic.strip { justify-self: stretch; align-self: stretch; height: calc(var(--u) * 56); border-radius: calc(var(--u) * 14); }
+
+// ---------- Display styles (mock-ups A1–A3) ----------
+// Storybook: a clean book page under the bigger picture, no lines, more room between words.
+.paper.book { border: 0; background: #fffdf7; box-shadow: 0 calc(var(--u) * 6) calc(var(--u) * 18) rgba(110, 75, 0, .1); padding: calc(var(--u) * 12) calc(var(--u) * 12) calc(var(--u) * 14); }
+.paper.book .pg-num { text-align: center; }
+.paper.book .words::before { display: none; }
+.paper.book .words { word-spacing: .28em; line-height: 1.7; }
+.pg-num { display: block; margin-top: calc(var(--u) * 8); text-align: right; font: 700 max(10px, calc(var(--u) * 12)) var(--font); color: var(--c-deep, var(--c-teal)); }
+// Focus Card: one sentence, big and centred on a card; tap it for the next one.
+.focus-card {
+  flex: none; display: grid; justify-items: center; align-content: start; gap: calc(var(--u) * 10); padding: calc(var(--u) * 12) calc(var(--u) * 14) calc(var(--u) * 14);
+  border-radius: calc(var(--u) * 24); background: #fff; border: 3px solid var(--c-sun); box-shadow: 0 calc(var(--u) * 6) 0 color-mix(in srgb, var(--c-sun) 55%, #c79a1c);
+  cursor: pointer; font: inherit; color: inherit;
+}
+.focus-card .words { text-align: center; }
+.focus-card .words::before { display: none; }
+.tap-hint { display: inline-flex; align-items: center; gap: calc(var(--u) * 6); max-width: 100%; white-space: nowrap; font: 700 max(9px, calc(var(--u) * 12)) var(--font); color: var(--c-deep, var(--c-teal)); }
+.pager { display: flex; align-items: center; gap: calc(var(--u) * 10); }
+.pg-arrow {
+  width: calc(var(--u) * 40); height: calc(var(--u) * 40); flex: none; border-radius: 50%; border: 2px solid var(--c-soft, var(--line)); background: #fff;
+  display: grid; place-items: center; color: var(--c-deep, var(--c-teal)); cursor: pointer;
+  &:disabled { opacity: .4; cursor: default; }
+}
+.dots { flex: 1; display: flex; justify-content: center; gap: calc(var(--u) * 6); }
+.dots i { width: calc(var(--u) * 8); height: calc(var(--u) * 8); border-radius: calc(var(--u) * 999); background: color-mix(in srgb, var(--c-teal) 25%, #fff); transition: width .2s; }
+.dots i.on { width: calc(var(--u) * 22); background: var(--c-sun); }
+.pg-count { flex: none; white-space: nowrap; font: 700 max(10px, calc(var(--u) * 13)) var(--font); color: var(--c-deep, var(--c-teal)); }
+
+// ---------- A part of the lesson routine opens with its own card ----------
+.part-open { align-items: center; justify-content: center; text-align: center; gap: calc(var(--u) * 10); }
+.po-count { padding: calc(var(--u) * 4) calc(var(--u) * 12); border-radius: calc(var(--u) * 999); background: #fff; border: 2px solid var(--c-soft, var(--line)); font: 700 max(10px, calc(var(--u) * 13)) var(--font); color: var(--c-deep, var(--c-teal)); }
+.po-icon {
+  width: calc(var(--u) * 76); height: calc(var(--u) * 76); border-radius: calc(var(--u) * 22); display: grid; place-items: center; background: #fff; color: var(--c-teal);
+  border: 2px solid var(--c-soft, var(--line));
+  svg path { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+}
+.part-open h3 { margin: calc(var(--u) * 4) 0 0; font: 700 calc(var(--u) * 28)/1.2 var(--c-title, var(--serif)); color: var(--c-deep, var(--c-teal)); }
+.part-open p { margin: 0; font: 700 calc(var(--u) * 17)/1.35 var(--font); color: var(--ink); }
+// With the To-Do List (as on the phone): the guide on top and smaller, no icon, and on a small screen the card scrolls
+// from its top.
+.part-open.with-todo { justify-content: safe center; padding-bottom: calc(var(--u) * 10); }
+.part-open.with-todo pl-guide { order: -1; }
+.part-open.with-todo .po-icon { display: none; }
+
+// ---------- A page built from blocks, as on the phone ----------
+.body.bk { gap: calc(var(--u) * 10); }
+.bk-head { align-items: flex-start; }
+.bk-count { font: 700 max(10px, calc(var(--u) * 12)) / 1.3 var(--font); color: var(--c-deep, var(--c-teal)); }
+.foot.bk-foot { align-items: center; }
+.rc.mk { min-width: calc(var(--u) * 60); }
+.rc.mk .disc { width: calc(var(--u) * 54); height: calc(var(--u) * 54); }
+.no-pic { position: absolute; right: calc(var(--u) * 10); bottom: calc(var(--u) * 10); padding: calc(var(--u) * 2) calc(var(--u) * 8); border-radius: calc(var(--u) * 999); background: rgba(255, 255, 255, .85); font-size: max(10px, calc(var(--u) * 11)); color: var(--muted); font-weight: 700; }
+// Story text as the phone draws it: the lesson font at the level's size (phone points scaled with the phone), on
+// pad-paper lines (top line, dotted middle line, base line) placed from the font's metrics: 1.55 line height,
+// base line 1.19 em below the top of each row, x-height .54 em, cap height .764 em.
+.paper { flex: none; padding: calc(var(--u) * 14); border-radius: calc(var(--u) * 22); background: #fff; border: 2px solid var(--c-soft, var(--line)); }
+.words {
+  --row: 1.55em;
+  position: relative; margin: 0; text-align: left; color: var(--ink);
+  font: 400 calc(var(--h, 760px) * var(--fs, 30) / 760) / var(--row) var(--c-title, var(--font));
+  word-spacing: .12em;
+}
+.words::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: color-mix(in srgb, var(--c-teal) 40%, #fff);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='155' viewBox='0 0 18 155' preserveAspectRatio='none'%3E%3Cg stroke='%23000' stroke-width='1.2' vector-effect='non-scaling-stroke'%3E%3Cline x1='0' x2='18' y1='42.6' y2='42.6' vector-effect='non-scaling-stroke'/%3E%3Cline x1='0' x2='8' y1='65' y2='65' vector-effect='non-scaling-stroke' stroke-opacity='.8'/%3E%3Cline x1='0' x2='18' y1='119' y2='119' vector-effect='non-scaling-stroke'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 18px var(--row) repeat;
+}
+.words span { position: relative; border-radius: calc(var(--u) * 8); padding: 0 .08em; white-space: nowrap; transition: background .12s; } // whole words, as on the phone
+.words .lit { background: var(--c-sun); }
+
+.kicker { font-size: max(10px, calc(var(--u) * 13)); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.cp .kicker { color: #a87a12; }
+.ask { display: flex; align-items: flex-end; gap: calc(var(--u) * 8); }
+.bubble.q { display: flex; gap: calc(var(--u) * 10); align-items: flex-start; font-size: calc(var(--u) * 16); }
+.mini-speaker {
+  flex: none; width: calc(var(--u) * 34); height: calc(var(--u) * 34); border-radius: calc(var(--u) * 10); border: 0; cursor: pointer; display: grid; place-items: center;
+  background: #8cc7e8; color: #0b3b5c; box-shadow: 0 calc(var(--u) * 3) 0 #5fa4cc;
+  &.on { animation: bob .8s ease-in-out infinite; }
+  &:disabled { background: #e3dccb; color: #b3aa95; box-shadow: 0 calc(var(--u) * 3) 0 #cfc7b4; }
+}
+.choices { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 10); padding-bottom: calc(var(--u) * 8); }
+.choices.wide { grid-template-columns: 1fr; }
+.choice {
+  display: flex; align-items: center; gap: calc(var(--u) * 10); min-height: calc(var(--u) * 58); padding: calc(var(--u) * 8) calc(var(--u) * 12); text-align: left;
+  border-radius: calc(var(--u) * 16); border: 2px solid var(--line); background: #fff; color: var(--ink); cursor: pointer;
+  font: 700 calc(var(--u) * 16)/1.25 var(--font); box-shadow: 0 calc(var(--u) * 4) 0 var(--line); transition: transform .06s;
+  &:active { transform: translateY(calc(var(--u) * 3)); box-shadow: 0 calc(var(--u) * 1) 0 var(--line); }
+  b { flex: none; width: calc(var(--u) * 28); height: calc(var(--u) * 28); border-radius: calc(var(--u) * 9); display: grid; place-items: center; border: 2px solid var(--line); font-size: max(10px, calc(var(--u) * 13)); color: var(--muted); }
+  &.picked { border-color: #8cc7e8; background: #eef7fc; box-shadow: 0 calc(var(--u) * 4) 0 #8cc7e8; b { border-color: #8cc7e8; color: #0b3b5c; } }
+  &.good { border-color: var(--c-teal); background: var(--mint); box-shadow: 0 calc(var(--u) * 4) 0 var(--c-teal); b { background: var(--c-teal); border-color: var(--c-teal); color: var(--c-on, #fff); } }
+  &.bad { border-color: #e9a99d; background: #fdf0ec; box-shadow: 0 calc(var(--u) * 4) 0 #e9a99d; animation: shake .35s; }
+  &.dim { opacity: .5; }
+}
+.choices:not(.wide) .choice { flex-direction: column; justify-content: center; text-align: center; min-height: calc(var(--u) * 92); font-size: calc(var(--u) * 18); }
+// Questions and answer words in the lesson font, as on the phone.
+.bubble.q > span, .choice > span { font-family: var(--c-title, var(--font)); }
+
+.sheet {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; padding: calc(var(--u) * 16) calc(var(--u) * 18) calc(var(--u) * 22); display: grid; gap: calc(var(--u) * 14);
+  border-radius: calc(var(--u) * 24) calc(var(--u) * 24) 0 0; animation: rise .22s ease-out;
+  &.good { background: #d9efd3; color: #0d4d45; }
+  &.retry { background: #fcefc7; color: #6b4b00; .cta { background: #d9a92c; box-shadow: 0 calc(var(--u) * 5) 0 #b1861b; } }
+  &.reveal { background: #fde3dc; color: #8f3326; .cta { background: #c85a49; box-shadow: 0 calc(var(--u) * 5) 0 #a24435; } }
+}
+.sheet-head { display: flex; gap: calc(var(--u) * 12); align-items: center; }
+.sheet-head div { display: grid; }
+.sheet-head strong { font-size: calc(var(--u) * 19); }
+.sheet-head span:not(.badge) { font-size: max(10px, calc(var(--u) * 14)); font-weight: 700; opacity: .85; }
+.badge { width: calc(var(--u) * 42); height: calc(var(--u) * 42); border-radius: 50%; flex: none; display: grid; place-items: center; background: #fff; font: 700 calc(var(--u) * 22) var(--font); }
+
+// A page with no picture yet shows the world's own pictures.
+.scene-world { position: absolute; inset: 0; background: var(--c-soft, #fdf3dc); display: grid; place-items: center; }
+.scene-world .hero { height: 72%; width: auto; aspect-ratio: 1; object-fit: contain; filter: drop-shadow(0 calc(var(--u) * 8) calc(var(--u) * 10) rgba(0, 0, 0, .15)); animation: bob 3s ease-in-out infinite; }
+.scene-world .f { position: absolute; height: 36%; width: auto; aspect-ratio: 1; object-fit: contain; }
+.scene-world .f1 { left: 14%; top: 18%; } .scene-world .f2 { right: 14%; top: 14%; } .scene-world .f3 { right: 22%; bottom: 12%; height: 30%; }
+
+// ---------- A reading page, as on the phone ----------
+.body.rd { gap: calc(var(--u) * 10); }
+// At the top: the part (small capitals) and the lesson's name, the guide beside them.
+.rd-head { flex: none; display: flex; align-items: flex-end; gap: calc(var(--u) * 8); }
+.rd-name { flex: 1; min-width: 0; display: grid; gap: calc(var(--u) * 2); }
+.rd-part { font: 700 max(10px, calc(var(--u) * 12)) / 1.2 var(--font); letter-spacing: .08em; text-transform: uppercase; color: var(--c-deep, var(--c-teal)); }
+.rd-title {
+  font: 700 calc(var(--u) * 21) / 1.2 var(--c-title, var(--font)); color: var(--c-deep, var(--c-teal));
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+// Under the words: Ulitin, Makinig / Ihinto (the big one) and Mabagal, each with one short word under it.
+.rd-ctrl { flex: none; display: flex; justify-content: space-evenly; align-items: flex-start; }
+.rc {
+  display: grid; justify-items: center; gap: calc(var(--u) * 4); min-width: calc(var(--u) * 72); padding: 0; white-space: nowrap; border: 0; background: none; cursor: pointer;
+  font: 700 max(10px, calc(var(--u) * 12)) / 1.2 var(--font); color: var(--c-deep, var(--c-teal)); text-align: center;
+}
+.rc .disc {
+  width: calc(var(--u) * 48); height: calc(var(--u) * 48); border-radius: 50%; display: grid; place-items: center;
+  background: #fff; border: 2.5px solid var(--c-teal); color: var(--c-deep, var(--c-teal)); transition: transform .06s;
+}
+.rc.big .disc { width: calc(var(--u) * 58); height: calc(var(--u) * 58); border: 0; background: var(--c-teal); color: var(--c-on, #fff); box-shadow: 0 calc(var(--u) * 4) 0 var(--c-teal-d); }
+.rc.on .disc { background: var(--c-soft, #fff); }
+.rc svg { width: calc(var(--u) * 24); height: calc(var(--u) * 24); fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.rc.big svg { width: calc(var(--u) * 30); height: calc(var(--u) * 30); }
+.rc svg .fill { fill: currentColor; stroke: none; }
+.rc:active:not(:disabled) .disc { transform: scale(.95); }
+.rc:focus-visible { outline: 3px solid var(--c-teal); outline-offset: 2px; border-radius: 12px; }
+// Not recorded yet: the buttons rest, and the middle one says so in the same small words.
+.rc:disabled { cursor: not-allowed; color: var(--muted); }
+.rc:disabled .disc { background: #f1ece1; border-color: #ddd5c3; color: #b3aa95; box-shadow: none; }

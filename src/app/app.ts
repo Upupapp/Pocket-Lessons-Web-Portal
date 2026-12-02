@@ -3,17 +3,20 @@ import { RouterOutlet } from '@angular/router';
 import { Splash } from './splash/splash';
 import { playsIntro } from './splash/intro-policy';
 import { ProcessingOverlay } from './shared/processing-overlay';
+import { ConfirmDialog } from './shared/confirm-dialog';
 import { AuthService } from './core/auth.service';
 import { session } from './core/storage';
 import { environment } from '../environments/environment';
 
 @Component({
   selector: 'pl-root',
-  imports: [RouterOutlet, Splash, ProcessingOverlay],
+  imports: [RouterOutlet, Splash, ProcessingOverlay, ConfirmDialog],
   template: `
     <router-outlet />
     <!-- One loader for everything people do: it stays up while the page changes underneath. -->
     <pl-processing />
+    <!-- The second check before deleting and other big actions (Cancel, or the action's own button). -->
+    <pl-confirm />
     @if (showSplash()) {
       <pl-splash (done)="splashDone()" />
     }

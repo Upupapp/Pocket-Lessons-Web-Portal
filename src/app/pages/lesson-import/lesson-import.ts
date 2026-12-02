@@ -11,13 +11,14 @@ import {
   planUnit,
   suggestedLessonCount,
 } from '../../core/lesson-import';
-import { AnswerType, BlockType, LANGUAGES, LEVELS, LEVEL_HINT, LessonPage, Level, PASS_MARK, Unit, plural } from '../../core/models';
+import { AnswerType, BlockType, LEVELS, LEVEL_HINT, LessonPage, Level, NUMERACY_HINT, NUMERACY_LEVELS, NumeracyLevel, PASS_MARK, Unit, plural } from '../../core/models';
 import { ANSWER_TYPES, MathLesson, setsOf } from '../../core/math-import';
 import { apiMode } from '../../core/api';
 import { Processing } from '../../core/processing';
-import { Coach } from '../../shared/coach';
+import { Guide } from '../../shared/guide';
 import { SubjectPicker } from '../../shared/subject-picker';
 import { SubjectKey, detectLanguage, subjectOf, suggestSubject } from '../../core/subjects';
+import { LanguageField } from '../../shared/language-field';
 
 /**
  * Import a lesson file (WEB-06 extension): the portal reads the story, questions and answer key,
@@ -25,7 +26,7 @@ import { SubjectKey, detectLanguage, subjectOf, suggestSubject } from '../../cor
  */
 @Component({
   selector: 'pl-lesson-import',
-  imports: [FormsModule, RouterLink, Coach, SubjectPicker, ImportDialog],
+  imports: [FormsModule, RouterLink, Guide, SubjectPicker, ImportDialog, LanguageField],
   templateUrl: './lesson-import.html',
   styleUrl: './lesson-import.scss',
 })
@@ -36,7 +37,6 @@ export class LessonImport {
 
   readonly levels = LEVELS;
   readonly levelHint = LEVEL_HINT;
-  readonly languages = LANGUAGES;
   readonly perLesson = WORDS_PER_LESSON;
   readonly passMark = PASS_MARK;
   readonly letters = 'ABCD';
@@ -58,7 +58,14 @@ export class LessonImport {
   readonly answerTypes = ANSWER_TYPES;
   readonly title = signal('');
   readonly level = signal<Level>('Story');
-  readonly language = signal<string>('Filipino');
+  /** AHA Math files: the lessons' numeracy level (optional; it can be set later in each lesson). */
+  readonly numeracyLevel = signal<NumeracyLevel | ''>('');
+  readonly numeracyLevels = NUMERACY_LEVELS;
+  readonly numeracyHint = computed(() => {
+    const lv = this.numeracyLevel();
+    return lv ? NUMERACY_HINT[lv] : "AHA's level for these Math lessons. You can also set it later in each lesson.";
+  });
+  readonly language = signal<string>('Tagalog');
   readonly count = signal(1);
   readonly suggested = signal(1);
   /** The subject world the teacher confirmed. Lessons can't be created until there is one. */
@@ -102,7 +109,8 @@ export class LessonImport {
       this.subject.set(d.subject);
       this.changing.set(false);
       this.level.set('Paragraph');
-      this.language.set('Filipino');
+      // AHA Math lessons explain in Tagalog and English together.
+      this.language.set('Tag-lish');
       return;
     }
     const parsed = d.parsed;
@@ -112,7 +120,7 @@ export class LessonImport {
     this.subject.set(d.subject);
     this.changing.set(false);
     const lang = detectLanguage(parsed.paragraphs.join(' '));
-    if (lang) this.language.set(lang);
+    if (lang) this.language.set(lang === 'English' ? 'English' : 'Tagalog');
     const n = suggestedLessonCount(parsed.paragraphs);
     this.suggested.set(n);
     this.count.set(n);
@@ -152,6 +160,7 @@ export class LessonImport {
             unit ??= this.data.createMathUnit(
               { title, level: this.level(), language: this.language(), sourceFile: this.fileName() || undefined, sourceLabel: math.label || undefined, subject },
               { ...math, parts: math.parts.map((p) => ({ ...p, title: p.title.replace(/^[^·]+·/, `${title} ·`) })) },
+              this.numeracyLevel() || undefined,
             );
           },
         },
@@ -174,6 +183,7 @@ export class LessonImport {
 
   /** What a page of the Math lesson is made of, in the teacher's words. */
   pageParts(page: LessonPage): string {
+    if (!page.blocks?.length) return 'Reading page';
     const names: Record<BlockType, string> = {
       text: 'Text',
       route: 'Lesson route',

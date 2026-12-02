@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { CHECK_LABELS, CheckKey, Issue } from '../../core/lesson-checks';
 
 /** One lesson of a story unit, for the "Whole unit" tab. */
@@ -14,224 +14,231 @@ export interface UnitRow {
 /** Where the lesson stands: everything done, can be published anyway, or something needed is still missing. */
 export type PublishState = 'ready' | 'anyway' | 'blocked' | 'published';
 
-const OPEN_KEY = 'pl-missing-open';
-
 /**
- * The lesson editor's "What's missing" button and panel.
- * A floating button with the number of missing parts opens a panel (a bottom sheet on phones) listing each one:
- * "Show me" jumps to the exact part, "Fix it" fixes what can be fixed in one tap, and the panel ends with
- * Publish, or Publish anyway when only parts that can be finished later remain.
- * It lives in the browser's top layer (a manual popover), so the portal's header and footer never cover it.
+ * The lesson editor's "What's missing" list, opened from the button beside the ribbon's tabs.
+ * It shows in the middle of the page over a dimmed background (a modal dialog in the browser's top layer) and lists
+ * each missing part: "Show me" closes the list and goes to the exact part, "Fix it" fixes what can be fixed in one
+ * tap, and the list ends with Publish, or Publish anyway when only parts that can be finished later remain.
+ * Esc, the ✕ or a click on the dimmed page closes it.
  */
 @Component({
   selector: 'pl-missing-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div #layer popover="manual" class="layer">
-      @if (open()) {
-        <section class="panel" role="dialog" aria-labelledby="mp-title" (keydown.escape)="toggle(false)">
-          <header class="head">
-            <div>
-              <h2 id="mp-title">{{ issues().length ? 'What’s missing' : 'Nothing is missing' }}</h2>
-              <p class="sub">
-                @if (issues().length) {
-                  {{ requiredCount() ? requiredCount() + ' needed before publishing · ' : '' }}{{ laterCount() }} can be finished later
-                } @else {
-                  This lesson is complete.
-                }
-              </p>
-            </div>
-            <button type="button" class="x" (click)="toggle(false)" aria-label="Close the list">✕</button>
-          </header>
+    <dialog #dlg class="mp" aria-labelledby="mp-title" (close)="closed()" (pointerdown)="pressed($event)" (click)="backdrop($event)">
+      <section class="panel">
+        <header class="head">
+          <span class="head-icon" [class.need]="requiredCount() > 0" [class.clear]="!issues().length" aria-hidden="true">
+            @if (issues().length) {
+              <svg width="22" height="22" viewBox="0 0 24 24"><path d="M5 6h10M5 11h10M5 16h6M18.5 13v3.5M18.5 19.5h.01" /></svg>
+            } @else {
+              <svg width="22" height="22" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+            }
+          </span>
+          <div class="head-text">
+            <h2 id="mp-title">{{ issues().length ? 'What’s missing' : 'Nothing is missing' }}</h2>
+            <p class="sub">
+              @if (issues().length) {
+                {{ requiredCount() ? requiredCount() + ' needed before publishing · ' : '' }}{{ laterCount() }} can be finished later
+              } @else {
+                This lesson is complete.
+              }
+            </p>
+          </div>
+          <button type="button" class="x" (click)="toggle(false)" aria-label="Close the list">
+            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </header>
 
-          @if (unit().length) {
-            <div class="tabs" role="tablist">
-              <button type="button" role="tab" [attr.aria-selected]="tab() === 'lesson'" [class.on]="tab() === 'lesson'" (click)="tab.set('lesson')">This lesson</button>
-              <button type="button" role="tab" [attr.aria-selected]="tab() === 'unit'" [class.on]="tab() === 'unit'" (click)="tab.set('unit')">Whole unit</button>
+        @if (unit().length) {
+          <div class="tabs" role="tablist">
+            <button type="button" role="tab" [attr.aria-selected]="tab() === 'lesson'" [class.on]="tab() === 'lesson'" (click)="tab.set('lesson')">This lesson</button>
+            <button type="button" role="tab" [attr.aria-selected]="tab() === 'unit'" [class.on]="tab() === 'unit'" (click)="tab.set('unit')">Whole unit</button>
+          </div>
+        }
+
+        <div class="body">
+          @if (undoText()) {
+            <div class="undo" role="status">
+              <span>{{ undoText() }}</span>
+              @if (canUndo()) { <button type="button" class="link" (click)="undo.emit()">Undo</button> }
             </div>
           }
 
-          <div class="body">
-            @if (undoText()) {
-              <div class="undo" role="status">{{ undoText() }} <button type="button" class="link" (click)="undo.emit()">Undo</button></div>
-            }
-
-            @if (tab() === 'lesson') {
-              @for (g of groups(); track g.required) {
-                <h3 class="group" [class.need]="g.required">{{ g.required ? 'Needed before publishing' : 'Can be finished later' }}</h3>
-                @for (c of g.checks; track c.key) {
-                  <div class="check">
-                    <div class="check-head">
-                      <strong>{{ c.label }}</strong>
-                      <span class="count">{{ c.items.length }}</span>
-                    </div>
-                    @if (c.key === 'voice') {
-                      <div class="group-actions">
-                        <button type="button" class="btn btn-primary btn-sm" (click)="fix.emit(c.items[0])">Record all pages ({{ c.items.length }})</button>
-                        @if (computerVoice()) {
-                          <button type="button" class="btn btn-ghost btn-sm" (click)="fixAll.emit('computer-voice')">Computer voice for these pages</button>
-                        }
-                      </div>
-                    }
-                    <ul>
-                      @for (i of c.items; track i.id) {
-                        <li>
-                          <span class="where"><strong>{{ i.where }}</strong><em>{{ i.what }}</em></span>
-                          <span class="acts">
-                            <button type="button" class="btn btn-ghost btn-xs" (click)="go(i)">Show me</button>
-                            @if (fixLabel(i); as f) {
-                              <button type="button" class="btn btn-soft btn-xs" [disabled]="f.disabled" (click)="fix.emit(i)">{{ f.text }}</button>
-                            }
-                            @if (i.check === 'voice' && computerVoice()) {
-                              <button type="button" class="btn btn-soft btn-xs" (click)="fixOne.emit({ issue: i, kind: 'computer-voice' })">Computer voice</button>
-                            }
-                          </span>
-                        </li>
-                      }
-                    </ul>
-                  </div>
-                }
-              } @empty {
-                <p class="done"><span aria-hidden="true">✓</span> Every check has passed.</p>
-              }
-            } @else {
-              @for (r of unit(); track r.id) {
-                <div class="check unit-row" [class.here]="r.current">
+          @if (tab() === 'lesson') {
+            @for (g of groups(); track g.required) {
+              <h3 class="group" [class.need]="g.required">{{ g.required ? 'Needed before publishing' : 'Can be finished later' }}</h3>
+              @for (c of g.checks; track c.key) {
+                <div class="check">
                   <div class="check-head">
-                    <strong>{{ r.label }}</strong>
-                    @if (r.issues.length) {
-                      <span class="count" [class.need]="hasRequired(r.issues)">{{ r.issues.length }}</span>
-                    } @else {
-                      <span class="ok">{{ r.published ? 'Published' : 'Ready' }}</span>
-                    }
+                    <strong>{{ c.label }}</strong>
+                    <span class="count" [class.need]="g.required">{{ c.items.length }}</span>
                   </div>
-                  @if (r.issues.length) {
-                    <ul>
-                      @for (i of r.issues.slice(0, 4); track i.id) {
-                        <li>
-                          <span class="where"><strong>{{ i.where }}</strong><em>{{ i.what }}</em></span>
-                          <span class="acts"><button type="button" class="btn btn-ghost btn-xs" (click)="goUnit(r, i)">Show me</button></span>
-                        </li>
-                      }
-                      @if (r.issues.length > 4) { <li class="more">and {{ r.issues.length - 4 }} more</li> }
-                    </ul>
+                  @if (c.key === 'voice') {
+                    <div class="group-actions">
+                      <button type="button" class="btn btn-primary btn-sm" (click)="doFix(c.items[0])">Record all reading pages ({{ c.items.length }})</button>
+                      <!-- A future feature: shown so teachers know it is coming, but it cannot be used yet. -->
+                      <button type="button" class="btn btn-ghost btn-sm soon" disabled aria-describedby="mp-cv-soon">
+                        Computer voice <span class="soon-tag">Coming soon</span>
+                      </button>
+                    </div>
+                    <p class="soon-note" id="mp-cv-soon">
+                      Coming soon: a computer voice that reads your pages aloud, word by word, so you can test the lesson before you record. For now, record your own voice.
+                    </p>
                   }
+                  <ul>
+                    @for (i of c.items; track i.id) {
+                      <li>
+                        <span class="where"><strong>{{ i.where }}</strong><em>{{ i.what }}</em></span>
+                        <span class="acts">
+                          <button type="button" class="btn btn-ghost btn-xs" (click)="go(i)">Show me</button>
+                          @if (fixLabel(i); as f) {
+                            <button type="button" class="btn btn-soft btn-xs" [disabled]="f.disabled" (click)="doFix(i)">{{ f.text }}</button>
+                          }
+                        </span>
+                      </li>
+                    }
+                  </ul>
                 </div>
               }
+            } @empty {
+              <p class="done"><span aria-hidden="true">✓</span> Every check has passed.</p>
             }
-          </div>
-
-          <footer class="foot">
-            @if (tab() === 'unit') {
-              <button type="button" class="btn btn-primary full" (click)="publishUnit.emit()">Publish whole unit</button>
-              <p class="hint">Publishes every part that has nothing needed missing, in order. Parts still missing something needed are listed.</p>
-            } @else {
-              @switch (state()) {
-                @case ('ready') { <button type="button" class="btn btn-primary full" (click)="publish.emit()">Publish lesson</button> }
-                @case ('anyway') {
-                  <button type="button" class="btn btn-primary full" (click)="publishAnyway.emit()">Publish anyway ({{ issues().length }} missing)</button>
-                  <p class="hint">You can finish the rest later and publish again.</p>
+          } @else {
+            @for (r of unit(); track r.id) {
+              <div class="check unit-row" [class.here]="r.current">
+                <div class="check-head">
+                  <strong>{{ r.label }}</strong>
+                  @if (r.issues.length) {
+                    <span class="count" [class.need]="hasRequired(r.issues)">{{ r.issues.length }}</span>
+                  } @else {
+                    <span class="ok">{{ r.published ? 'Published' : 'Ready' }}</span>
+                  }
+                </div>
+                @if (r.issues.length) {
+                  <ul>
+                    @for (i of r.issues.slice(0, 4); track i.id) {
+                      <li>
+                        <span class="where"><strong>{{ i.where }}</strong><em>{{ i.what }}</em></span>
+                        <span class="acts"><button type="button" class="btn btn-ghost btn-xs" (click)="goUnit(r, i)">Show me</button></span>
+                      </li>
+                    }
+                    @if (r.issues.length > 4) { <li class="more">and {{ r.issues.length - 4 }} more</li> }
+                  </ul>
                 }
-                @case ('blocked') { <p class="blocked">Fix the {{ requiredCount() }} needed {{ requiredCount() === 1 ? 'part' : 'parts' }} first.</p> }
-                @default { <p class="hint center">Published. Edit anything to start the next version.</p> }
-              }
+              </div>
             }
-          </footer>
-        </section>
-      }
+          }
+        </div>
 
-      <button
-        type="button"
-        class="fab"
-        [class.clear]="!issues().length"
-        [class.need]="requiredCount() > 0"
-        [attr.aria-expanded]="open()"
-        [attr.aria-label]="issues().length ? 'What’s missing, ' + issues().length + (issues().length === 1 ? ' item' : ' items') : 'Nothing is missing'"
-        (click)="toggle()"
-      >
-        @if (issues().length) {
-          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /><circle cx="4.5" cy="6" r="1.6" fill="currentColor" /><circle cx="4.5" cy="12" r="1.6" fill="currentColor" /><circle cx="4.5" cy="18" r="1.6" fill="currentColor" /></svg>
-          <span class="badge">{{ issues().length > 99 ? '99+' : issues().length }}</span>
-        } @else {
-          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
-        }
-        <span class="fab-text">{{ issues().length ? 'What’s missing' : 'All done' }}</span>
-      </button>
-    </div>
+        <footer class="foot">
+          @if (tab() === 'unit') {
+            <p class="hint">Publishes every part that has nothing needed missing, in order. Parts still missing something needed are listed.</p>
+            <button type="button" class="btn btn-primary" (click)="toggle(false); publishUnit.emit()">Publish whole unit</button>
+          } @else {
+            @switch (state()) {
+              @case ('ready') {
+                <p class="hint">Ready to send to your classes.</p>
+                <button type="button" class="btn btn-primary" (click)="toggle(false); publish.emit()">Publish lesson</button>
+              }
+              @case ('anyway') {
+                <p class="hint">You can finish the rest later and publish again.</p>
+                <button type="button" class="btn btn-primary" (click)="toggle(false); publishAnyway.emit()">Publish anyway ({{ issues().length }} missing)</button>
+              }
+              @case ('blocked') { <p class="blocked">Fix the {{ requiredCount() }} needed {{ requiredCount() === 1 ? 'part' : 'parts' }} first, then publish.</p> }
+              @default { <p class="hint">Published. Edit anything to start the next version.</p> }
+            }
+          }
+        </footer>
+      </section>
+    </dialog>
   `,
   styles: `
-    .layer {
-      /* A manual popover sits in the top layer; it is placed by hand at the bottom right. */
-      position: fixed; inset: auto 20px 20px auto; margin: 0; padding: 0; border: 0; background: transparent; overflow: visible;
-      display: flex; flex-direction: column; align-items: flex-end; gap: 12px; max-height: calc(100vh - 40px); pointer-events: none;
+    /* In the middle of the page, over a dimmed background. The dialog is only a frame; the panel is what shows. */
+    .mp {
+      padding: 0; border: 0; background: transparent; overflow: visible; color: var(--ink, #141b18);
+      width: min(640px, calc(100% - 32px)); max-width: none; max-height: none;
     }
-    .layer > * { pointer-events: auto; }
-    .fab {
-      display: inline-flex; align-items: center; gap: 10px; height: 54px; padding: 0 20px 0 16px; border: 0; border-radius: 999px; cursor: pointer;
-      background: #b4473a; color: #fff; font: 700 15px var(--font); position: relative;
-      box-shadow: 0 10px 28px -10px rgba(20, 27, 24, .55), 0 2px 6px rgba(20, 27, 24, .18); transition: transform .15s, background .2s;
-    }
-    .fab:not(.need) { background: #8a5a00; }
-    .fab.clear { background: var(--accent, #146b60); }
-    .fab:hover { transform: translateY(-1px); }
-    .fab:focus-visible { outline: 3px solid #f6cc59; outline-offset: 3px; }
-    .badge {
-      position: absolute; top: -6px; left: 30px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px;
-      background: #fff; color: #b4473a; font-size: 12px; display: grid; place-items: center; box-shadow: 0 1px 3px rgba(0, 0, 0, .25);
-    }
-    .fab:not(.need) .badge { color: #8a5a00; }
+    .mp::backdrop { background: rgba(20, 27, 24, .45); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+    .mp[open]::backdrop { animation: dim .18s ease-out both; }
     .panel {
-      width: 400px; max-height: calc(100vh - 120px); display: flex; flex-direction: column; background: #fff; color: var(--ink, #141b18);
-      border: 1px solid var(--line, #e3e7e2); border-radius: 18px; box-shadow: 0 24px 60px -20px rgba(20, 27, 24, .45);
-      animation: rise .18s ease-out both; overflow: hidden;
+      width: 100%; max-height: min(82vh, 760px); display: flex; flex-direction: column; background: #fff;
+      border: 1px solid var(--line, #e3e7e2); border-radius: 18px; box-shadow: 0 30px 80px -24px rgba(20, 27, 24, .55);
+      overflow: hidden; animation: rise .2s ease-out both;
     }
-    @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-    .head { display: flex; justify-content: space-between; gap: 12px; padding: 16px 18px 10px; border-bottom: 1px solid var(--line, #e3e7e2); }
-    .head h2 { font-family: var(--serif); font-size: 20px; margin: 0; color: var(--title, #0e3f36); }
-    .sub { margin: 2px 0 0; font-size: 13px; color: var(--muted, #5d6964); }
-    .x { border: 0; background: var(--surface-2, #f9faf8); width: 34px; height: 34px; border-radius: 50%; cursor: pointer; flex: none; }
-    .tabs { display: flex; gap: 6px; padding: 10px 18px 0; }
-    .tabs button { border: 1px solid var(--line, #e3e7e2); background: #fff; border-radius: 999px; padding: 6px 12px; font: 700 13px var(--font); cursor: pointer; color: var(--muted, #5d6964); }
+    @keyframes rise { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: none; } }
+    @keyframes dim { from { opacity: 0; } to { opacity: 1; } }
+    .head { display: flex; align-items: flex-start; gap: 12px; padding: 18px 20px 14px; border-bottom: 1px solid var(--line, #e3e7e2); }
+    .head-icon { width: 40px; height: 40px; flex: none; border-radius: 12px; display: grid; place-items: center; background: #fbf3dc; color: #8a5a00; }
+    .head-icon.need { background: #fbebe8; color: #a3352b; }
+    .head-icon.clear { background: var(--accent-tint, #edf5f0); color: var(--accent, #146b60); }
+    .head-icon svg path, .x svg path { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .head-text { flex: 1; min-width: 0; }
+    .head h2 { font-family: var(--serif); font-size: 22px; line-height: 1.2; margin: 0; color: var(--title, #0e3f36); }
+    .sub { margin: 3px 0 0; font-size: 13.5px; color: var(--muted, #5d6964); }
+    .x {
+      border: 1px solid transparent; background: var(--surface-2, #f9faf8); color: var(--ink-2, #3b4a44); width: 36px; height: 36px; border-radius: 50%;
+      cursor: pointer; flex: none; display: grid; place-items: center; padding: 0;
+    }
+    .x:hover { border-color: var(--line, #e3e7e2); color: var(--title, #0e3f36); }
+    .x:focus-visible { outline: 3px solid var(--accent, #146b60); outline-offset: 2px; }
+    .tabs { display: flex; gap: 6px; padding: 12px 20px 0; }
+    .tabs button { border: 1px solid var(--line, #e3e7e2); background: #fff; border-radius: 999px; padding: 6px 14px; font: 700 13px var(--font); cursor: pointer; color: var(--muted, #5d6964); }
     .tabs button.on { background: var(--accent-tint, #edf5f0); border-color: var(--accent-tint-2, #d6e7dd); color: var(--title, #0e3f36); }
-    .body { overflow: auto; padding: 6px 18px 12px; overscroll-behavior: contain; }
-    .group { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; margin: 14px 0 6px; color: #8a5a00; }
+    .body { overflow: auto; padding: 6px 20px 14px; overscroll-behavior: contain; }
+    .group { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; margin: 16px 0 8px; color: #8a5a00; }
     .group.need { color: #a3352b; }
-    .check { border: 1px solid var(--line, #e3e7e2); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
-    .check-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; }
+    .check { border: 1px solid var(--line, #e3e7e2); border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; }
+    .check-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14.5px; }
     .count { min-width: 24px; height: 22px; padding: 0 7px; border-radius: 999px; background: #fbf3dc; color: #7a5200; font-size: 12px; font-weight: 700; display: grid; place-items: center; }
     .count.need { background: #fbebe8; color: #a3352b; }
     .ok { font-size: 12px; font-weight: 700; color: var(--good, #1e6b45); }
     .group-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 2px; }
+    .soon:disabled { cursor: not-allowed; opacity: 1; color: var(--muted, #5d6964); background: var(--surface-2, #f9faf8); border-color: var(--line, #e3e7e2); }
+    .soon-tag {
+      margin-left: 6px; padding: 2px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+      background: var(--warn-bg, #fbf3dc); color: var(--warn, #7a5200);
+    }
+    .soon-note { margin: 4px 0 2px; font-size: 12.5px; line-height: 1.4; color: var(--muted, #5d6964); }
     ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 2px; }
-    li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px dashed var(--line, #e3e7e2); }
+    li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 7px 0; border-top: 1px dashed var(--line, #e3e7e2); }
     li:first-child { border-top: 0; }
     li.more { font-size: 12.5px; color: var(--muted, #5d6964); }
-    .where { display: grid; min-width: 0; font-size: 13px; }
+    .where { display: grid; min-width: 0; font-size: 13.5px; }
     .where strong { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .where em { font-style: normal; color: var(--muted, #5d6964); font-size: 12.5px; }
-    .acts { display: flex; gap: 4px; flex: none; }
-    :host ::ng-deep .btn-xs, .btn-xs { padding: 4px 9px; font-size: 12px; min-height: 28px; border-radius: 8px; }
+    .acts { display: flex; gap: 6px; flex: none; }
+    .btn-xs { padding: 4px 10px; font-size: 12px; min-height: 30px; border-radius: 8px; }
     .btn-soft { background: var(--accent-tint, #edf5f0); color: var(--title, #0e3f36); border: 1px solid var(--accent-tint-2, #d6e7dd); font-weight: 700; cursor: pointer; }
     .btn-soft:disabled { opacity: .6; cursor: default; }
     .unit-row.here { border-color: var(--accent, #146b60); }
-    .undo { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 8px 0; padding: 8px 12px; border-radius: 10px; background: #141b18; color: #fff; font-size: 13px; }
-    .undo .link { background: none; border: 0; color: #f6cc59; font-weight: 700; cursor: pointer; }
+    .undo { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 10px 0 4px; padding: 9px 14px; border-radius: 10px; background: #141b18; color: #fff; font-size: 13px; }
+    .undo .link { background: none; border: 0; color: #f6cc59; font-weight: 700; cursor: pointer; font-size: 13px; }
     .done { margin: 18px 0; color: var(--good, #1e6b45); font-weight: 700; }
-    .foot { padding: 12px 18px 16px; border-top: 1px solid var(--line, #e3e7e2); }
-    .full { width: 100%; }
-    .hint { margin: 6px 0 0; font-size: 12.5px; color: var(--muted, #5d6964); }
-    .center { text-align: center; }
-    .blocked { margin: 0; font-weight: 700; color: #a3352b; text-align: center; }
-    /* Phones: a bottom sheet across the screen, the button above it. */
-    @media (max-width: 760px) {
-      .layer { inset: auto 12px 12px 12px; align-items: stretch; }
-      .fab { align-self: flex-end; }
-      .fab-text { display: none; }
-      .fab { width: 56px; height: 56px; padding: 0; justify-content: center; }
-      .badge { left: auto; right: -4px; }
-      .panel { width: auto; max-height: 70vh; border-radius: 18px 18px 14px 14px; }
+    /* The way out at the bottom: a short note on the left, the publish button on the right. */
+    .foot { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; padding: 14px 20px 18px; border-top: 1px solid var(--line, #e3e7e2); }
+    .foot .hint { flex: 1 1 220px; margin: 0; font-size: 13px; color: var(--muted, #5d6964); }
+    .foot .btn { flex: none; margin-left: auto; }
+    .blocked { flex: 1; margin: 0; font-weight: 700; color: #a3352b; }
+    /* Phones: a sheet rising from the bottom of the screen, the whole width; the list scrolls inside it and the
+       publish button stays at the bottom. */
+    @media (max-width: 599px) {
+      .mp { width: 100%; margin: auto 0 0; }
+      .panel { max-height: calc(var(--screen-h, 100vh) - 24px); border-radius: 18px 18px 0 0; border-bottom: 0; }
+      .head, .foot { padding-left: 16px; padding-right: 16px; }
+      .foot { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+      .body { padding-left: 16px; padding-right: 16px; }
+      li { flex-wrap: wrap; }
+      .foot .btn { flex: 1 1 100%; }
+      .soon-tag { font-size: 12px; }
     }
-    @media (prefers-reduced-motion: reduce) { .panel { animation: none; } .fab { transition: none; } }
+    /* Touch screens: 44 px to tap. */
+    @media (pointer: coarse) {
+      .btn-xs, .tabs button { min-height: 44px; }
+      .x { width: 44px; height: 44px; }
+      .undo .link { min-height: 44px; }
+    }
+    @media (prefers-reduced-motion: reduce) { .panel, .mp[open]::backdrop { animation: none; } }
   `,
 })
 export class MissingPanel {
@@ -242,7 +249,9 @@ export class MissingPanel {
   readonly classRequestedAt = input<string | undefined>(undefined);
   readonly titleSuggestion = input('');
   readonly subjectSuggestion = input('');
+  /** A short message from the editor ("Page 3 removed."), with Undo when something can be put back. */
   readonly undoText = input('');
+  readonly canUndo = input(false);
 
   readonly show = output<Issue>();
   readonly fix = output<Issue>();
@@ -253,12 +262,14 @@ export class MissingPanel {
   readonly publishAnyway = output<void>();
   readonly publishUnit = output<void>();
   readonly undo = output<void>();
-  /** The panel opened or closed (the editor makes room for it on wide screens). */
+  /** The list opened or closed. */
   readonly openChange = output<boolean>();
 
-  readonly open = signal(readOpen());
+  readonly open = signal(false);
   readonly tab = signal<'lesson' | 'unit'>('lesson');
-  private readonly layer = viewChild.required<ElementRef<HTMLElement>>('layer');
+  private readonly dlg = viewChild.required<ElementRef<HTMLDialogElement>>('dlg');
+  /** A press that started on the dimmed page (not a text selection dragged out of the list). */
+  private downOnBackdrop = false;
 
   readonly requiredCount = computed(() => this.issues().filter((i) => i.required).length);
   readonly laterCount = computed(() => this.issues().length - this.requiredCount());
@@ -274,42 +285,60 @@ export class MissingPanel {
   });
 
   constructor() {
-    afterNextRender(() => {
-      this.layer().nativeElement.showPopover?.();
-      this.openChange.emit(this.open());
-    });
     inject(DestroyRef).onDestroy(() => {
-      const el = this.layer().nativeElement;
-      if (el.matches(':popover-open')) el.hidePopover();
+      const el = this.dlg().nativeElement;
+      if (el.open) el.close();
     });
   }
 
+  /** Opens or closes the list in the middle of the page. */
   toggle(force?: boolean): void {
     const next = force ?? !this.open();
+    if (next === this.open()) return;
+    const el = this.dlg().nativeElement;
     this.open.set(next);
+    if (next && !el.open) el.showModal();
+    if (!next && el.open) el.close();
     this.openChange.emit(next);
-    try {
-      sessionStorage.setItem(OPEN_KEY, next ? '1' : '0');
-    } catch {
-      /* private window: the panel just starts closed next time */
-    }
+  }
+
+  /** Esc closes the dialog by itself; the list follows. */
+  closed(): void {
+    if (!this.open()) return;
+    this.open.set(false);
+    this.openChange.emit(false);
+  }
+
+  pressed(e: PointerEvent): void {
+    this.downOnBackdrop = e.target === this.dlg().nativeElement;
+  }
+
+  /** A click on the dimmed page around the list closes it. */
+  backdrop(e: MouseEvent): void {
+    if (this.downOnBackdrop && e.target === this.dlg().nativeElement) this.toggle(false);
+    this.downOnBackdrop = false;
   }
 
   hasRequired(list: Issue[]): boolean {
     return list.some((i) => i.required);
   }
 
-  /** "Show me": on a phone the sheet closes first, so the part is not hidden under it. */
+  /** "Show me": the list closes first, so the part it goes to is in plain sight. */
   go(i: Issue): void {
-    if (matchMedia('(max-width: 760px)').matches) {
-      this.toggle(false);
-      setTimeout(() => this.show.emit(i), 180);
-    } else this.show.emit(i);
+    this.toggle(false);
+    this.show.emit(i);
   }
 
   goUnit(r: UnitRow, i: Issue): void {
-    if (r.current) this.go(i);
-    else this.openLesson.emit({ lessonId: r.id, issue: i });
+    if (r.current) return this.go(i);
+    this.toggle(false);
+    this.openLesson.emit({ lessonId: r.id, issue: i });
+  }
+
+  /** Fixes that open something else (recording, suggested questions to check) close the list first; quick fixes keep it open. */
+  doFix(i: Issue): void {
+    if (i.fix === 'record-all' || i.fix === 'suggest' || i.fix === 'timer') this.toggle(false);
+    this.fix.emit(i);
   }
 
   fixLabel(i: Issue): { text: string; disabled?: boolean } | null {
@@ -328,20 +357,14 @@ export class MissingPanel {
         return { text: 'Suggest questions' };
       case 'lighter':
         return { text: 'Make it lighter' };
+      case 'timer':
+        return { text: 'Change the timer' };
       case 'ask-admin': {
         const at = this.classRequestedAt();
         return at ? { text: `Asked on ${new Date(at).toLocaleDateString('en-PH', { day: 'numeric', month: 'short' })}`, disabled: true } : { text: 'Ask your administrator' };
       }
       default:
-        return null; // voice: "Record all pages" sits on the group
+        return null; // voice: "Record all reading pages" sits on the group
     }
-  }
-}
-
-function readOpen(): boolean {
-  try {
-    return sessionStorage.getItem(OPEN_KEY) === '1';
-  } catch {
-    return false;
   }
 }

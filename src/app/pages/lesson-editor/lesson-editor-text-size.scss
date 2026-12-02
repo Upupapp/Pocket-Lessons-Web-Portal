@@ -1,0 +1,13 @@
+// ---------- Text size: a reading page's or a song's words, smaller on the child's phone ----------
+
+// Beside the page's name: a short choice ("Normal · 30 pt", "80% · 24 pt"), like the Part choice next to it.
+.text-size .select { max-width: 150px; }
+
+// In the parts list: the page's size when it is not the reading level's ("· 80%").
+.olp-page .pg-size { font-weight: 600; color: var(--muted); white-space: nowrap; }
+
+// Phones: the page tools wrap under the page's name; the text size takes its own row, the Part choice the next.
+@container (max-width: 599px) {
+  .text-size { flex: 1 1 100%; margin-right: 0; }
+  .text-size .select { max-width: none; }
+}

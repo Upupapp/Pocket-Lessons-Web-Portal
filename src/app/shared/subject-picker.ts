@@ -49,6 +49,8 @@ import { SUBJECTS, SubjectKey, subjectIcon } from '../core/subjects';
       background: #fff; color: var(--deep); border: 1px solid color-mix(in srgb, var(--main) 45%, white);
     }
     .tick { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--main); color: #fff; }
+    /* Phones: nothing a teacher needs to read under 12 px. */
+    @media (max-width: 599px) { .world-name, .badge { font-size: 12px; } }
   `,
 })
 export class SubjectPicker {

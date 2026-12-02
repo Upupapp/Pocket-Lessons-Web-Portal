@@ -1,0 +1,44 @@
+// A Sing-Along Page on the preview phone, as the phone app shows it (lib/screens/child_reading.dart): the song's name,
+// a picture strip, one verse at a time on a card (the Chorus on a tinted card with its label), the line being sung lit and
+// its word marked, and the verses' dots underneath. Sizes in phone points (--u), as on the rest of the drawn phone.
+.sg-title {
+  flex: none; display: flex; align-items: center; gap: calc(var(--u) * 6);
+  font: 700 calc(var(--u) * 20) / 1.25 var(--c-title, var(--font)); color: var(--c-deep, var(--c-teal));
+}
+.sg-title svg { flex: none; width: calc(var(--u) * 20); height: calc(var(--u) * 20); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+// As on the phone, the buttons stay in view: a long verse scrolls inside its card (the line being sung kept in view).
+.body.sg { overflow-y: hidden; }
+.sg-card {
+  flex: 0 1 auto; min-height: calc(var(--u) * 90); overflow-y: auto; scrollbar-width: none;
+  display: grid; align-content: start; gap: calc(var(--u) * 2); padding: calc(var(--u) * 12) calc(var(--u) * 10);
+  border-radius: calc(var(--u) * 24); background: #fff; border: 3px solid var(--c-soft, var(--line));
+}
+.sg-card::-webkit-scrollbar { display: none; }
+.sg-card.koro { background: var(--c-tint, #fff9ed); border-color: var(--c-teal); }
+.sg-koro {
+  justify-self: center; margin-bottom: calc(var(--u) * 2); padding: 0 calc(var(--u) * 12); border-radius: 999px;
+  background: var(--c-teal); color: var(--c-on, #fff); font: 700 max(10px, calc(var(--u) * 12)) / 1.8 var(--font); letter-spacing: .12em;
+}
+.sg-line {
+  display: block; width: 100%; padding: calc(var(--u) * 3) calc(var(--u) * 8); border: 0; border-radius: calc(var(--u) * 14); background: none;
+  text-align: center; cursor: pointer; color: var(--ink); word-spacing: .12em;
+  font: 400 calc(var(--u) * var(--fs, 28)) / 1.45 var(--c-title, var(--font)); transition: background .15s;
+}
+.sg-line.on { background: color-mix(in srgb, var(--c-sun) 35%, transparent); }
+.sg-line span { position: relative; border-radius: calc(var(--u) * 8); padding: 0 .08em; white-space: nowrap; transition: background .12s; }
+.sg-line span.lit { background: var(--c-sun); }
+.sg-line:focus-visible { outline: 3px solid var(--c-teal); outline-offset: 2px; }
+.sg-dots { flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * 6); }
+.sg-dots button {
+  min-width: calc(var(--u) * 34); height: calc(var(--u) * 34); padding: 0 calc(var(--u) * 8); border-radius: 999px; cursor: pointer;
+  border: 2px solid var(--c-soft, var(--line)); background: #fff; color: var(--c-deep, var(--c-teal)); font: 700 max(10px, calc(var(--u) * 14)) var(--font);
+}
+.sg-dots button.k { background: var(--c-tint, #fff9ed); }
+.sg-dots button.on { background: var(--c-teal); border-color: var(--c-teal); color: var(--c-on, #fff); }
+.sg-empty {
+  flex: none; margin: 0; padding: calc(var(--u) * 16); border-radius: calc(var(--u) * 20); background: #fff; border: 2px dashed var(--c-soft, var(--line));
+  text-align: center; font: 700 calc(var(--u) * 16) / 1.4 var(--font); color: var(--muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sg-line, .sg-line span { transition: none; }
+}

@@ -16,7 +16,7 @@
     <div class="col">
       <section class="card found">
         <div class="found-head">
-          <pl-coach mood="cheer" [size]="76" />
+          <pl-guide pose="cheer" [size]="84" />
           <div>
             <p class="small muted">Math lesson found in {{ fileName() }}</p>
             <label class="sr-only" for="unit-title">Lesson title</label>
@@ -76,19 +76,25 @@
         <h2>Settings</h2>
         <div class="settings">
           <label class="field">
-            <span>Level</span>
+            <span>Numeracy level</span>
+            <select class="select" [ngModel]="numeracyLevel()" (ngModelChange)="numeracyLevel.set($event)">
+              <option value="">Not set yet</option>
+              @for (lv of numeracyLevels; track lv) { <option [value]="lv">{{ lv }}</option> }
+            </select>
+            <span class="hint">{{ numeracyHint() }}</span>
+          </label>
+          <label class="field">
+            <span>Reading level (word size)</span>
             <select class="select" [ngModel]="level()" (ngModelChange)="level.set($event)">
               @for (lv of levels; track lv) { <option [value]="lv">{{ lv }}</option> }
             </select>
             <span class="hint">Sets the size of the words on the phone: Beginner and Letter are biggest.</span>
           </label>
-          <label class="field">
-            <span>Language</span>
-            <select class="select" [ngModel]="language()" (ngModelChange)="language.set($event)">
-              @for (lang of languages; track lang) { <option [value]="lang">{{ lang }}</option> }
-            </select>
-            <span class="hint">The lesson mixes Filipino and English: choose the one used for the instructions.</span>
-          </label>
+          <pl-language-field
+            [value]="language()"
+            (changed)="language.set($event)"
+            hint="Tag-lish for lessons that mix Tagalog and English, as AHA Math lessons do. A label only: it does not translate the lesson."
+          />
         </div>
       </section>
 
@@ -145,7 +151,7 @@
       @if (m.leftOut.length) {
         <section class="card">
           <h2>Left out: for the classroom only</h2>
-          <p class="small muted">Timers and self-scoring lines stay on paper. On the phone there are no timers and the answers are checked automatically.</p>
+          <p class="small muted">Self-scoring lines stay on paper: the phone checks the answers itself. A timer line becomes that part's timer on the phone, which you can change or remove in the editor.</p>
           <ul class="left-out">
             @for (l of m.leftOut; track $index) { <li>{{ l }}</li> }
           </ul>
@@ -158,8 +164,8 @@
         <h2>What happens next</h2>
         <ol class="next">
           <li><b>1</b><span>The {{ m.parts.length }} lessons are saved as <strong>drafts</strong>. Nothing reaches families yet.</span></li>
-          <li><b>2</b><span>Check the pages and the answer keys in the editor. Recording your voice is optional.</span></li>
-          <li><b>3</b><span>Use <strong>Preview as the child</strong>, then publish.</span></li>
+          <li><b>2</b><span>Check each part's pages and answer keys in the editor, with <strong>Preview this Part</strong> and <strong>Preview this Activity</strong>. Recording your voice is optional.</span></li>
+          <li><b>3</b><span>Use <strong>Preview the Whole Lesson</strong>, then publish.</span></li>
         </ol>
         <button type="button" class="btn btn-primary full" (click)="createMath($event)" [disabled]="!canCreate()">Create {{ m.parts.length }} lessons</button>
         <button type="button" class="btn btn-ghost full" (click)="reset()">Choose another file</button>
@@ -174,7 +180,7 @@
       <div class="col">
         <section class="card found">
           <div class="found-head">
-            <pl-coach mood="cheer" [size]="76" />
+            <pl-guide pose="cheer" [size]="84" />
             <div>
               <p class="small muted">Found in {{ fileName() }}</p>
               <label class="sr-only" for="unit-title">Unit title</label>
@@ -225,12 +231,7 @@
               </select>
               <span class="hint">{{ levelHint[level()] }}</span>
             </label>
-            <label class="field">
-              <span>Language</span>
-              <select class="select" [ngModel]="language()" (ngModelChange)="language.set($event)">
-                @for (lang of languages; track lang) { <option [value]="lang">{{ lang }}</option> }
-              </select>
-            </label>
+            <pl-language-field [value]="language()" (changed)="language.set($event)" />
             <div class="field wide">
               <span class="label" id="count-label">Short lessons</span>
               <div class="seg" role="radiogroup" aria-labelledby="count-label">
@@ -308,7 +309,7 @@
             <li><b>1</b><span>The unit is saved as <strong>drafts</strong>. Nothing reaches families yet.</span></li>
             <li><b>2</b><span>Open each lesson and <strong>record your voice</strong> reading every page and question.</span></li>
             <li><b>3</b><span>Check the practice words and add pictures if you like.</span></li>
-            <li><b>4</b><span>Use <strong>Preview as the child</strong>, then publish.</span></li>
+            <li><b>4</b><span>Use <strong>Preview the Whole Lesson</strong>, then publish.</span></li>
           </ol>
           <button type="button" class="btn btn-primary full" (click)="create($event)" [disabled]="!canCreate()">
             Create {{ plan()?.lessons?.length }} {{ plan()?.lessons?.length === 1 ? 'lesson' : 'lessons' }} + checkpoint

@@ -1,307 +1,606 @@
 @if (notFound()) {
-  <div class="empty">
-    <h2>Lesson not found</h2>
-    <p>It may have been deleted. <a routerLink="/app/lessons">Back to lessons</a></p>
+  <header class="topbar">
+    <a routerLink="/app" class="tb-back"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>Dashboard</a>
+  </header>
+  <div class="empty nf">
+    @if (inTrash(); as t) {
+      <!-- Opened from an old link: the lesson is in the Trash, and can come back. -->
+      <h2>This lesson is in the Trash</h2>
+      <p>“{{ t.title || 'Untitled lesson' }}” is deleted for good {{ trashDaysLeft() > 0 ? 'in ' + plural(trashDaysLeft(), 'day') : 'today' }}. Restore it to edit it again.</p>
+      <div class="row-btns">
+        <button type="button" class="btn btn-primary" (click)="restoreHere()">Restore lesson</button>
+        <a class="btn btn-ghost" routerLink="/app/lessons">Back to lessons</a>
+      </div>
+    } @else {
+      <h2>Lesson not found</h2>
+      <p>It may have been deleted. <a routerLink="/app/lessons">Back to lessons</a></p>
+    }
   </div>
+} @else if (choosing()) {
+  <!-- A new lesson: first its subject world (as in the import), then a template. Nothing is saved until both are chosen. -->
+  <header class="topbar">
+    <a routerLink="/app" class="tb-back"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>Dashboard</a>
+    <a routerLink="/app/lessons" class="tb-link">Lessons</a>
+  </header>
+  <pl-new-lesson (start)="startFrom($event.template, { subject: $event.subject })" />
 } @else if (lesson(); as l) {
-  <div class="head">
-    <a routerLink="/app/lessons" class="back">← All lessons</a>
+  <!-- ================= TOP BAR: back to the dashboard, the lesson's name, play and publish ================= -->
+  <header class="topbar">
+    <!-- The portal's green wave essence, light: a sweep in from the top-right corner, behind the buttons. -->
+    <pl-wave-band variant="bar" />
+    <a routerLink="/app" class="tb-back" title="Back to the dashboard"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg><span class="tb-back-text">Dashboard</span></a>
+    <a routerLink="/app/lessons" class="tb-link">Lessons</a>
+    <span class="tb-rule" aria-hidden="true"></span>
+    <span class="tb-undo">
+      <button type="button" class="tb-icon" (click)="undoLast()" [disabled]="!history.canUndo()" title="Undo (Ctrl+Z)" aria-label="Undo">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg>
+      </button>
+      <button type="button" class="tb-icon" (click)="redoLast()" [disabled]="!history.canRedo()" title="Redo (Ctrl+Y)" aria-label="Redo">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></svg>
+      </button>
+    </span>
+    <input id="f-title" class="tb-title" [ngModel]="l.title" (ngModelChange)="patch({ title: $event })" placeholder="Name this lesson, e.g. Mga Bilang sa Palengke" aria-label="Lesson title" maxlength="80" />
+    <span class="tb-state">
+      @if (l.status === 'published') {
+        <span class="pill pill-teal">Published · v{{ l.version }}</span>
+      } @else if (l.publishedAt) {
+        <span class="pill pill-sun">Draft of v{{ l.version + 1 }}</span>
+      } @else {
+        <span class="pill pill-grey">Draft</span>
+      }
+      <span class="small muted saved" aria-live="polite">{{ savedText() }}</span>
+    </span>
     @if (unit(); as u) {
-      <nav class="unit-bar" aria-label="Lessons in this unit">
-        <div class="unit-name">
-          <strong>{{ u.title }}</strong>
-          <span class="small muted">Unit · {{ isCheckpoint() ? 'Checkpoint' : 'Part ' + (position() + 1) }} of {{ path().length - 1 }} + checkpoint</span>
-        </div>
-        <ol class="mini-path">
-          @for (x of path(); track x.id; let i = $index) {
-            <li>
-              <a [routerLink]="['/app/lessons', x.id]" [class.here]="x.id === l.id" [class.cp]="x.kind === 'checkpoint'" [class.done]="x.status === 'published'"
-                [attr.aria-current]="x.id === l.id ? 'page' : null" [attr.aria-label]="x.title">
-                @if (x.kind === 'checkpoint') { ★ } @else { {{ i + 1 }} }
-              </a>
-            </li>
-          }
-        </ol>
-        <div class="unit-nav">
-          @if (prevLesson(); as p) { <a class="btn btn-ghost btn-sm" [routerLink]="['/app/lessons', p.id]">‹ Previous</a> }
-          @if (nextLesson(); as n) { <a class="btn btn-ghost btn-sm" [routerLink]="['/app/lessons', n.id]">Next ›</a> }
-        </div>
+      <nav class="tb-unit" aria-label="Lessons in this unit">
+        <span class="small muted">{{ u.title }} ·</span>
+        @for (x of path(); track x.id; let i = $index) {
+          <a [routerLink]="['/edit', x.id]" [class.here]="x.id === l.id" [class.cp]="x.kind === 'checkpoint'" [attr.aria-current]="x.id === l.id ? 'page' : null" [attr.aria-label]="x.title">
+            @if (x.kind === 'checkpoint') { ★ } @else { {{ i + 1 }} }
+          </a>
+        }
       </nav>
     }
-    <div class="title-row">
-      <input
-        id="f-title"
-        class="title"
-        [ngModel]="l.title"
-        (ngModelChange)="patch({ title: $event })"
-        placeholder="Lesson title, e.g. Si Mimi"
-        aria-label="Lesson title"
-        maxlength="80"
+    <div class="tb-end">
+      <button type="button" class="btn btn-ghost btn-sm narrow-only" (click)="showOutline.set(!showOutline())" [attr.aria-expanded]="showOutline()">Pages</button>
+      <button type="button" class="btn btn-ghost btn-sm mid-only" (click)="showPhone.set(!showPhone())" [attr.aria-expanded]="showPhone()">Phone</button>
+      <button type="button" class="btn btn-ghost btn-sm" (click)="openPreview({ kind: 'lesson' })" [disabled]="!l.pages.length">
+        <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5l12 7.5-12 7.5z" fill="currentColor" /></svg>
+        Play from start
+      </button>
+      <button type="button" class="btn btn-primary btn-sm" (click)="publishNow($event)" [disabled]="publishState() === 'published'">{{ publishLabel() }}</button>
+      <!-- Phones: Pages, Phone, Play from start, Undo and Redo move into this sheet, so the top bar is one row. -->
+      <pl-top-more
+        [status]="(l.status === 'published' ? 'Published · v' + l.version : l.publishedAt ? 'Draft of v' + (l.version + 1) : 'Draft') + (savedText() ? ' · ' + savedText() : '')"
+        [canPlay]="!!l.pages.length"
+        [canUndo]="history.canUndo()"
+        [canRedo]="history.canRedo()"
+        (act)="onMore($event)"
       />
-      <div class="status">
-        @if (l.status === 'published') {
-          <span class="pill pill-teal">Published · v{{ l.version }}</span>
-        } @else if (l.publishedAt) {
-          <span class="pill pill-sun">Draft of v{{ l.version + 1 }} · v{{ l.version }} is live</span>
-        } @else {
-          <span class="pill pill-grey">Draft</span>
-        }
-        @if (l.status === 'published' && (l.skippedChecks ?? []).length) {
-          <button type="button" class="pill pill-sun pill-btn" (click)="openPanel()">{{ issues().length }} missing · finish later</button>
-        }
-        <span class="small muted" aria-live="polite">
-          {{ savedText() }}
-        </span>
-      </div>
     </div>
-  </div>
+  </header>
 
-  @if (isCheckpoint()) {
-    <div class="cp-banner">
-      <svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" fill="#C99B2E" /></svg>
-      <div>
-        <strong>Checkpoint · pass mark {{ passNeeded() }} of {{ l.activities.length }} right (80%, proposed)</strong>
-        <p class="small">Children reach this after the last part. Passing puts them on your "Ready to move up" list for an in-person reading check. It never changes their level by itself.</p>
+  <!-- ================= RIBBON ================= -->
+  <pl-ribbon [(tab)]="ribbonTab" [(collapsed)]="ribbonHidden" [state]="ribbonState()" (act)="onRibbon($event)" />
+
+  <div class="work" [class.show-outline]="showOutline()" [class.show-phone]="showPhone()">
+    <!-- The portal's soft green essence behind the page and the phone: the mint wash, waves in three corners. -->
+    <pl-wave-bg class="work-waves" />
+    <!-- ================= LEFT: the parts and their pages ================= -->
+    <nav class="outline-pane" aria-label="Parts and pages">
+      <!-- As in the portal's sidebar: a small wave in the top-left corner, on white. -->
+      <pl-wave-bg class="side-wave" corners="tl" [wash]="false" />
+      <div class="ol-head">
+        <strong>Parts and pages</strong>
+        <span class="small muted">{{ partCount() ? plural(partCount(), 'part') + ' · ' : '' }}{{ plural(l.pages.length, 'page') }}</span>
       </div>
-    </div>
-  }
-
-  <div class="grid">
-    <div class="col">
-      <!-- Lesson basics (WEB-06) -->
-      <section class="card">
-        <h2>Lesson basics</h2>
-        <div class="basics">
-          <label class="field">
-            <span>Reading level</span>
-            <select class="select" [ngModel]="l.level" (ngModelChange)="setLevel($event)">
-              @for (lv of levels; track lv) { <option [value]="lv">{{ lv }}</option> }
-            </select>
-            <span class="hint">{{ levelHint[l.level] }}</span>
-          </label>
-          <label class="field">
-            <span>Language</span>
-            <select class="select" [ngModel]="l.language" (ngModelChange)="patch({ language: $event })">
-              @for (lang of languages; track lang) { <option [value]="lang">{{ lang }}</option> }
-            </select>
-          </label>
-          <label class="field">
-            <span>Subject</span>
-            <select id="f-subject" class="select" [class.need]="!l.subject" [ngModel]="l.subject ?? ''" (ngModelChange)="setSubject($event)">
-              @if (!l.subject) { <option value="" disabled>Choose a subject</option> }
-              @for (s of subjects; track s.key) { <option [value]="s.key">{{ s.childEn }} · {{ s.world }}</option> }
-            </select>
-            <span class="hint">
-              @if (l.subject) {
-                <span class="world-chip" [style.--main]="theme().main" [style.--tint]="theme().tint" [style.--deep]="theme().deep"><img [src]="'subjects/' + theme().hero + '.webp'" alt="" width="16" height="16" />{{ theme().name }}</span>
-              } @else { Needed before publishing. }
-              @if (unit()) { Changes all {{ path().length }} lessons in this unit. }
+      @for (pt of parts(); track pt.from; let firstPt = $first, lastPt = $last) {
+        @let no = partNos().get(pt);
+        <!-- A part is a band with its number and name; its pages hang under it on a line, numbered through the lesson
+             (as "Page 4" above the page and "Page 4 of 7" beside the phone). Pages without a part name take no number. -->
+        <section class="ol-part" [class.here]="pt === curPart() && !onQuestions()" [class.unnamed]="!no">
+          <div class="olp-head">
+            <span class="olp-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24"><path [attr.d]="pt.icon" /></svg></span>
+            <button type="button" class="olp-name" (click)="openRenamePart(pt)" [title]="pt.section ? 'Rename this part' : 'Name this part'">
+              @if (no) { <span class="olp-no">Part {{ no }}</span> }
+              <strong>{{ pt.section ? pt.title : 'No part name' }}</strong>
+            </button>
+            <span class="olp-note">
+              @if (timerOf(pt); as tm) {
+                <!-- The part's timer, as a small chip; a click changes it. -->
+                <button type="button" class="olp-timer" [class.brk]="tm.kind === 'break'" (click)="openTimer(pt)" [title]="'Timer: ' + timerSummary(tm)" [attr.aria-label]="'Timer on ' + pt.title + ', ' + timerSummary(tm) + '. Change it'">
+                  <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11M6.5 20.5h11M8 3.5v3.3a4 4 0 0 0 1.6 3.2L12 12l2.4 2a4 4 0 0 1 1.6 3.2v3.3M16 3.5v3.3a4 4 0 0 1-1.6 3.2L12 12l-2.4 2A4 4 0 0 0 8 17.2v3.3" /></svg>{{ clock(tm.seconds) }}
+                </button>
+              }
+              {{ partNote(pt.section, l.partNotes) || (pt.section ? plural(pt.pages, 'page') : 'Name it to show a part card') }}
             </span>
-          </label>
-          <label class="field">
-            <span>Length</span>
-            <select class="select" [ngModel]="l.minutes" (ngModelChange)="patch({ minutes: +$event })">
-              @for (m of [5, 6, 7, 8, 9, 10]; track m) { <option [value]="m">{{ m }} minutes</option> }
-            </select>
-            <span class="hint">5 to 10 minutes fits cooler hours and short phone time.</span>
-          </label>
-          <label class="field wide">
-            <span>What the child will learn</span>
-            <input class="input" [ngModel]="l.objective" (ngModelChange)="patch({ objective: $event })" placeholder="e.g. Read and match simple words about a cat" maxlength="140" />
-          </label>
-        </div>
-      </section>
-
-      <!-- Pages: text, picture and the teacher's voice (WEB-07, WEB-08) -->
-      <section class="card">
-        <div class="section-head">
-          <div>
-            <h2>{{ isCheckpoint() ? 'Opening page' : 'Pages' }}</h2>
-            <p class="small muted">
-              @if (isCheckpoint()) {
-                Record a short opening line before the questions, for example "Natapos mo ang kuwento! Sagutin natin ang mga tanong."
-              } @else {
-                Type the words, add a picture, then read the page aloud. Children hear your voice and every word lights up.
+            <span class="olp-tools">
+              @if (pt.section && !timerOf(pt)) {
+                <!-- Once the part has a timer, its chip opens it (and the part's note keeps more room). -->
+                <button type="button" class="mini" (click)="openTimer(pt)" [attr.aria-label]="'Add a timer to ' + pt.title" title="Add a timer">
+                  <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11M6.5 20.5h11M8 3.5v3.3a4 4 0 0 0 1.6 3.2L12 12l2.4 2a4 4 0 0 1 1.6 3.2v3.3M16 3.5v3.3a4 4 0 0 1-1.6 3.2L12 12l-2.4 2A4 4 0 0 0 8 17.2v3.3" /></svg>
+                </button>
               }
-            </p>
+              <button type="button" class="mini" (click)="openPreview({ kind: 'part', from: pt.from, to: pt.to, title: pt.title })" [attr.aria-label]="'Play the part ' + pt.title">
+                <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5l12 7.5-12 7.5z" fill="currentColor" /></svg>
+              </button>
+              <button type="button" class="mini" (click)="movePart(pt, -1)" [disabled]="firstPt" [attr.aria-label]="'Move the part ' + pt.title + ' up'">
+                <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
+              </button>
+              <button type="button" class="mini" (click)="movePart(pt, 1)" [disabled]="lastPt" [attr.aria-label]="'Move the part ' + pt.title + ' down'">
+                <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6" /></svg>
+              </button>
+            </span>
           </div>
-          <span class="pill pill-grey">{{ recordedPages() }} of {{ l.pages.length }} recorded</span>
-        </div>
-        @if (pictureError()) { <p class="error-text" role="alert">{{ pictureError() }}</p> }
+          <ol class="olp-pages" [attr.start]="pt.from + 1">
+            @for (p of l.pages.slice(pt.from, pt.to + 1); track p.id; let j = $index) {
+              <li>
+                @let scale = shownScale(p);
+                <button type="button" class="olp-page" [class.on]="p === current()" [class.land]="landed() === p.id" (click)="select(p.id)" [attr.aria-current]="p === current() ? 'page' : null" [attr.aria-label]="'Page ' + (pt.from + j + 1) + ', ' + kindName(p) + (scale < 100 ? ', text ' + scale + '%' : '') + (pageLine(p) ? ': ' + pageLine(p) : '') + (needsWork().has('pg-' + p.id) ? ' (something is still missing)' : '')">
+                  <span class="pg-no" aria-hidden="true">{{ pt.from + j + 1 }}</span>
+                  <span class="pg-text"><b>{{ kindName(p) }}@if (scale < 100) {<span class="pg-size" title="Text size on the child's phone"> · {{ scale }}%</span>}</b><small>{{ pageLine(p) }}</small></span>
+                  @if (needsWork().has('pg-' + p.id)) { <i class="dot" title="Something is still missing on this page"></i> }
+                </button>
+              </li>
+            }
+          </ol>
+        </section>
+      }
+      @if (hasQuestions()) {
+        <button type="button" class="ol-questions" [class.on]="onQuestions()" (click)="select('questions')">
+          <span class="olp-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24"><path d="M4 4.5h16v11.5H9.5L5 20v-4H4zM9.8 8.6a2.2 2.2 0 1 1 2.9 2.1c-.4.2-.7.6-.7 1.1v.4M12 14.4h.01" /></svg></span>
+          <span class="pg-text"><b>{{ isCheckpoint() ? 'Checkpoint questions' : 'Questions at the end' }}</b><small>{{ plural(l.activities.length, 'question') }}</small></span>
+        </button>
+      }
+      @if (!l.pages.length) {
+        <p class="ol-none">No pages yet. Start with a part or a page.</p>
+      }
+      <button type="button" class="ol-add" (click)="openNewPart()">+ New Part</button>
+    </nav>
 
-        <ol class="pages">
-          @for (p of l.pages; track p.id; let i = $index, first = $first, last = $last) {
-            <li class="page" [id]="'pg-' + p.id">
-              <div class="page-top">
-                <span class="num">{{ i + 1 }}</span>
-                <div class="page-tools">
-                  <button type="button" class="icon" (click)="movePage(i, -1)" [disabled]="first" aria-label="Move page up">↑</button>
-                  <button type="button" class="icon" (click)="movePage(i, 1)" [disabled]="last" aria-label="Move page down">↓</button>
-                  <button type="button" class="icon danger" (click)="removePage(i)" [disabled]="l.pages.length === 1" aria-label="Delete page">✕</button>
-                </div>
-              </div>
-              @if (p.blocks?.length) {
-                <!-- A page built from blocks (AHA Math lessons): each part in its own box. Voice is optional. -->
-                <div class="page-main">
-                  @if (p.section) { <span class="pill pill-teal sec-pill">Section: {{ p.section }}</span> }
-                  <pl-block-editor [blocks]="p.blocks!" (changed)="patchBlocks(i, $event)" />
-                  <pl-voice-recorder [audioId]="p.audioId" label="Record this page (optional)" (recorded)="onRecorded(i, $event)" (removed)="onRecordingRemoved(i)" />
-                </div>
-              } @else {
-              <div class="page-body">
-                <div class="pic">
-                  @if (p.pictureId) {
-                    <pl-media-image [mediaId]="p.pictureId" alt="Page picture" />
-                    <button type="button" class="pic-remove" (click)="removePicture(i)" aria-label="Remove picture">✕</button>
-                  } @else {
-                    <label class="pic-add">
-                      <input type="file" accept="image/*" (change)="onPicture(i, $event)" class="sr-only" />
-                      <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.8" /><circle cx="9" cy="10" r="2" fill="currentColor" /><path d="M4 17l5-4 4 3 3-2 4 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /></svg>
-                      Add picture
-                    </label>
-                  }
-                </div>
-                <div class="page-main">
-                  <label class="sr-only" [attr.for]="'txt-' + p.id">Page {{ i + 1 }} text</label>
-                  <textarea
-                    class="textarea"
-                    [id]="'txt-' + p.id"
-                    rows="3"
-                    [ngModel]="p.text"
-                    (ngModelChange)="patchPage(i, { text: $event })"
-                    placeholder="Type what the child will read on this page"
-                    maxlength="400"
-                  ></textarea>
-                  @if (p.voice === 'computer') {
-                    <span class="pill pill-sun cv-pill">Computer voice · record yours to replace it</span>
-                  }
-                  <pl-voice-recorder [audioId]="p.audioId" (recorded)="onRecorded(i, $event)" (removed)="onRecordingRemoved(i)" />
-                  @if (p.audioBytes) {
-                    <span class="small muted">Voice: {{ p.audioSeconds }} s · {{ fmt(p.audioBytes) }}@if (p.pictureBytes) { · Picture: {{ fmt(p.pictureBytes) }} }</span>
-                  }
-                </div>
-              </div>
-              }
-            </li>
-          }
-        </ol>
-        <div class="row-btns">
-          <button type="button" class="btn btn-ghost" (click)="addPage()">+ Add page</button>
-          @if (l.pages.length > 1) {
-            <button type="button" class="btn btn-ghost" (click)="fix({ id: 'rec', check: 'voice', required: false, where: '', what: '', target: '', fix: 'record-all' })">● Record all pages</button>
-          }
-        </div>
-      </section>
-
-      <!-- Tap-only activities (WEB-10). Math lessons keep their numbered activities inside the pages above. -->
-      @if (!hasSets() || l.activities.length) {
-      <section class="card" id="sec-acts">
-        <div class="section-head">
-          <div>
-            <h2>{{ isCheckpoint() ? 'Checkpoint questions' : 'Activities' }}</h2>
-            <p class="small muted">Record yourself reading each question. The child answers by tapping one of 2 to 4 choices, never by typing.</p>
+    <!-- ================= MIDDLE: the page being edited ================= -->
+    <main class="center" id="sec-pages">
+      @if (onQuestions()) {
+        <div class="page-head">
+          <div class="ph-text">
+            <span class="ph-part">End of the lesson</span>
+            <h2>{{ isCheckpoint() ? 'Checkpoint questions' : 'Questions at the end' }}</h2>
+            <span class="ph-detail">The child answers by tapping one of 2 to 4 choices, never by typing. Record yourself reading each question.</span>
           </div>
           @if (l.activities.length) { <span class="pill pill-grey">{{ recordedQuestions() }} of {{ l.activities.length }} recorded</span> }
         </div>
-        @for (a of l.activities; track a.id; let i = $index, first = $first, last = $last) {
-          <div class="activity" [id]="'act-' + a.id">
-            <div class="act-head">
-              <strong>{{ isCheckpoint() ? 'Question' : 'Activity' }} {{ i + 1 }}</strong>
-              @if (a.auto) {
-                <span class="pill pill-sun">Suggested · please check</span>
-                <button type="button" class="btn btn-ghost btn-sm looks-right" (click)="patchActivity(i, { auto: false })">Looks right</button>
-              }
-              <div class="page-tools">
-                <button type="button" class="icon" (click)="moveActivity(i, -1)" [disabled]="first" aria-label="Move up">↑</button>
-                <button type="button" class="icon" (click)="moveActivity(i, 1)" [disabled]="last" aria-label="Move down">↓</button>
-                <button type="button" class="icon danger" (click)="removeActivity(i)" aria-label="Remove">✕</button>
-              </div>
+        @if (isCheckpoint()) {
+          <div class="cp-banner">
+            <svg width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" fill="#C99B2E" /></svg>
+            <div>
+              <strong>Pass mark {{ passNeeded() }} of {{ l.activities.length }} right (80%, proposed)</strong>
+              <p class="small">Passing puts the child on your "Ready to move up" list for an in-person reading check. It never changes their level by itself.</p>
             </div>
-            @if (a.prompt.includes('maririnig mo') && a.choices[a.answer]) {
-              <p class="say">When you record this question, say: <strong>“Tapikin ang salitang {{ a.choices[a.answer] }}.”</strong> The word isn't written in the question, so the child has to listen for it.</p>
+          </div>
+        }
+        <div id="sec-acts" class="acts">
+          @for (a of l.activities; track a.id; let i = $index, first = $first, last = $last) {
+            <div class="activity" [id]="'act-' + a.id" [class.land]="landed() === a.id">
+              <div class="act-head">
+                <strong>{{ isCheckpoint() ? 'Question' : 'Question' }} {{ i + 1 }}</strong>
+                @if (a.auto) {
+                  <span class="pill pill-sun">Suggested · please check</span>
+                  <button type="button" class="btn btn-ghost btn-sm looks-right" (click)="patchActivity(i, { auto: false })">Looks right</button>
+                }
+                <div class="page-tools">
+                  <button type="button" class="icon" (click)="moveActivity(i, -1)" [disabled]="first" aria-label="Move up">
+                    <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
+                  </button>
+                  <button type="button" class="icon" (click)="moveActivity(i, 1)" [disabled]="last" aria-label="Move down">
+                    <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6" /></svg>
+                  </button>
+                  <button type="button" class="icon danger" (click)="removeActivity(i)" aria-label="Remove">✕</button>
+                </div>
+              </div>
+              @if (a.prompt.includes('maririnig mo') && a.choices[a.answer]) {
+                <p class="say">When you record this question, say: <strong>“Tapikin ang salitang {{ a.choices[a.answer] }}.”</strong> The word isn't written in the question, so the child has to listen for it.</p>
+              }
+              <label class="field">
+                <span>Question the child hears and reads</span>
+                <input class="input" [ngModel]="a.prompt" (ngModelChange)="patchActivity(i, { prompt: $event, auto: false })" placeholder="e.g. Alin ang pusa?" maxlength="200" />
+              </label>
+              <pl-voice-recorder [audioId]="a.audioId" label="Record this question" (recorded)="onQuestionRecorded(i, $event)" (removed)="onQuestionRecordingRemoved(i)" />
+              <fieldset class="choices">
+                <legend class="label">Choices · tick the right one</legend>
+                @for (c of a.choices; track $index; let j = $index) {
+                  <div class="choice" [class.right]="a.answer === j">
+                    <span class="letter">{{ letters[j] }}</span>
+                    <input type="radio" [name]="'ans-' + a.id" [checked]="a.answer === j" (change)="patchActivity(i, { answer: j })" [attr.aria-label]="'Choice ' + letters[j] + ' is correct'" />
+                    <input class="input" [ngModel]="c" (ngModelChange)="setChoice(i, j, $event)" [placeholder]="'Choice ' + letters[j] + ', e.g. ' + ['pusa', 'aso', 'ibon', 'isda'][j]" maxlength="80" />
+                    <button type="button" class="icon" (click)="removeChoice(i, j)" [disabled]="a.choices.length <= minChoices" [attr.aria-label]="'Remove choice ' + letters[j]">✕</button>
+                  </div>
+                }
+                @if (a.choices.length < maxChoices) {
+                  <button type="button" class="link add-choice" (click)="addChoice(i)">+ Add choice {{ letters[a.choices.length] }}</button>
+                }
+              </fieldset>
+            </div>
+          } @empty {
+            <p class="small muted none">No questions yet. Add one with Tap Question on the Activities tab, or below.</p>
+          }
+          <div class="row-btns">
+            <button type="button" class="btn btn-ghost" (click)="addActivity()">+ Add a question</button>
+            @if (isCheckpoint()) {
+              <button type="button" class="btn btn-ghost" (click)="suggest()">✦ Suggest questions from the story</button>
             }
-            <label class="field">
-              <span>Question</span>
-              <input class="input" [ngModel]="a.prompt" (ngModelChange)="patchActivity(i, { prompt: $event, auto: false })" placeholder="e.g. Alin ang pusa?" maxlength="200" />
-            </label>
-            <pl-voice-recorder [audioId]="a.audioId" label="Record this question" (recorded)="onQuestionRecorded(i, $event)" (removed)="onQuestionRecordingRemoved(i)" />
-            <fieldset class="choices">
-              <legend class="label">Choices · tick the right one</legend>
-              @for (c of a.choices; track $index; let j = $index) {
-                <div class="choice" [class.right]="a.answer === j">
-                  <span class="letter">{{ letters[j] }}</span>
-                  <input type="radio" [name]="'ans-' + a.id" [checked]="a.answer === j" (change)="patchActivity(i, { answer: j })" [attr.aria-label]="'Choice ' + letters[j] + ' is correct'" />
-                  <input class="input" [ngModel]="c" (ngModelChange)="setChoice(i, j, $event)" [placeholder]="'Choice ' + letters[j]" maxlength="80" />
-                  <button type="button" class="icon" (click)="removeChoice(i, j)" [disabled]="a.choices.length <= minChoices" [attr.aria-label]="'Remove choice ' + letters[j]">✕</button>
+          </div>
+        </div>
+      } @else if (current(); as p) {
+        @let i = curIndex();
+        <div class="page-head" [class.land]="landed() === p.id">
+          <div class="ph-text">
+            <span class="ph-part">{{ curPart()?.section ? 'Part ' + (curPartNo() + 1) + ' · ' + curPart()!.title : 'No part name' }}@if (timerOf(curPart()); as tm) {<button type="button" class="ph-timer" (click)="openTimer()" [attr.aria-label]="'Timer ' + timerSummary(tm) + '. Change it'"> · Timer {{ timerSummary(tm) }}</button>}</span>
+            <h2>Page {{ i + 1 }} · {{ kindName(p) }}</h2>
+            <span class="ph-detail">{{ pageDetail(p) }}</span>
+          </div>
+          <div class="page-tools">
+            @if (sizePage() === p) {
+              <!-- The words of a reading page, a song or the Text, smaller on the child's phone (the phone beside shows it
+                   at once). On a page built from blocks only the Text changes; lists and cards keep their size. -->
+              <label class="move-to text-size" [title]="p.blocks?.length ? 'How big the Text on this page is on the child’s phone; lists and cards keep their size (Ctrl+[ and Ctrl+])' : 'How big this page’s words are on the child’s phone (Ctrl+[ and Ctrl+])'">
+                <span>Text size</span>
+                <select class="select" (change)="setTextScale(i, +$any($event.target).value)" aria-label="Text size of this page on the child's phone">
+                  @for (c of textChoices(); track c.scale) { <option [value]="c.scale" [selected]="c.scale === scaleOf(p)">{{ c.label }}</option> }
+                </select>
+              </label>
+            }
+            @if (partChoices().length > 1) {
+              <label class="move-to">
+                <span>Part</span>
+                <select class="select" (change)="movePageToPart(i, $any($event.target).value)" aria-label="Move this page to another part">
+                  @for (c of partChoices(); track c.key) { <option [value]="c.key" [selected]="c.key === (p.section ?? '')">{{ c.title }}</option> }
+                </select>
+              </label>
+            }
+            <button type="button" class="icon" (click)="movePage(i, -1)" [disabled]="!curPart() || i === curPart()!.from" aria-label="Move page up">
+              <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
+            </button>
+            <button type="button" class="icon" (click)="movePage(i, 1)" [disabled]="!curPart() || i === curPart()!.to" aria-label="Move page down">
+              <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6" /></svg>
+            </button>
+            <button type="button" class="icon danger" (click)="removePage(i)" [disabled]="l.pages.length === 1" aria-label="Delete page">
+              <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5" /></svg>
+            </button>
+          </div>
+        </div>
+        @if (pictureError()) { <p class="error-text" role="alert">{{ pictureError() }}</p> }
+
+        <article class="page" [id]="'pg-' + p.id" [class.land]="landed() === p.id">
+          @if (p.blocks?.length) {
+            <!-- Content and activities: added from the ribbon. Lists, cards and activities need no recording of the page;
+                 a recording made before stays playable here, so it can be removed. -->
+            <div class="page-main">
+              @if (isTextPage(p)) {
+                <!-- A Text Page shows its words on pad-paper lines only. As a reading page it gets a picture, the teacher's
+                     voice and the lesson's display style. -->
+                <div class="tp-note">
+                  <p><strong>Text Page:</strong> words on pad-paper lines. It has no picture or recorded voice, and the display style doesn’t change it.</p>
+                  <button type="button" class="btn btn-ghost btn-sm" (click)="makeReadingPage(i)">Make it a Reading Page</button>
                 </div>
               }
-              @if (a.choices.length < maxChoices) {
-                <button type="button" class="link add-choice" (click)="addChoice(i)">+ Add choice {{ letters[a.choices.length] }}</button>
+              <!-- One block editor per page: what it shows for a page (the answer-type notice, an open menu) stays with that page. -->
+              @for (pk of [p.id]; track pk) {
+                <pl-block-editor [blocks]="p.blocks!" [landing]="landBlock()?.page === p.id ? landBlock()!.index : null" [addMenu]="false" (changed)="patchBlocks(i, $event)" (removed)="onBlockRemoved($event)" (previewSet)="showPhone.set(true)" />
               }
-            </fieldset>
-          </div>
-        } @empty {
-          <p class="small muted none">No activities yet. Activities are optional but help children practise.</p>
-        }
-        <div class="row-btns">
-          <button type="button" class="btn btn-ghost" (click)="addActivity()">+ Add {{ isCheckpoint() ? 'question' : 'activity' }}</button>
-          @if (isCheckpoint()) {
-            <button type="button" class="btn btn-ghost" (click)="suggest()">✦ Suggest questions from the story</button>
+              @if (p.audioId) {
+                <pl-voice-recorder [audioId]="p.audioId" label="Recording on this page" hint="Not needed on this kind of page. Keep it, or remove it." (recorded)="onRecorded(i, $event)" (removed)="onRecordingRemoved(i)" />
+              }
+            </div>
+          } @else {
+            <!-- A reading page: its words, its picture and the teacher's voice, with the words lighting up on the phone. -->
+            <div class="page-body">
+              <div class="pic">
+                @if (p.pictureId) {
+                  <pl-media-image [mediaId]="p.pictureId" alt="Page picture" />
+                  <button type="button" class="pic-remove" (click)="removePicture(i)" aria-label="Remove picture">✕</button>
+                } @else {
+                  <label class="pic-add">
+                    <input type="file" accept="image/*" (change)="onPicture(i, $event)" class="sr-only" />
+                    <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.8" /><circle cx="9" cy="10" r="2" fill="currentColor" /><path d="M4 17l5-4 4 3 3-2 4 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /></svg>
+                    Add picture
+                  </label>
+                }
+              </div>
+              <div class="page-main">
+                @if (p.song) {
+                  <!-- A Sing-Along Page: the song's verses (the Chorus written once), then the teacher's singing. -->
+                  <pl-song-editor [song]="p.song" (changed)="patchSong(i, $event)" />
+                } @else {
+                  <label class="fl-l" [attr.for]="'txt-' + p.id">Words the child reads on this page</label>
+                  <textarea
+                    class="textarea"
+                    [id]="'txt-' + p.id"
+                    rows="5"
+                    [ngModel]="p.text"
+                    (ngModelChange)="patchPage(i, { text: $event })"
+                    placeholder="e.g. Si Ana ay may maliit na tindahan. Nagbibilang siya ng mga mangga tuwing umaga."
+                    maxlength="400"
+                  ></textarea>
+                }
+                @if (p.voice === 'computer') {
+                  <span class="pill pill-sun cv-pill">Computer voice · record yours to replace it</span>
+                }
+                <div class="rec-row">
+                  <pl-voice-recorder
+                    #pageRec
+                    [audioId]="p.audioId"
+                    [label]="p.song ? 'Record the song' : 'Record this page'"
+                    [hint]="p.song ? 'Sing it in your own voice, the chorus each time it comes.' : 'Read it aloud in your own voice.'"
+                    (recorded)="onRecorded(i, $event)"
+                    (removed)="onRecordingRemoved(i)"
+                  />
+                </div>
+                @if (p.text.trim()) {
+                  <!-- Word timing: the phone lights up each word exactly with the teacher's voice. -->
+                  <div class="timing-row" [class.set]="!!p.timings">
+                    <button type="button" class="btn btn-ghost btn-sm" (click)="timingFor.set(i)">{{ p.timings ? 'Change the word timing' : 'Set the word timing' }}</button>
+                    <span class="small" [class.muted]="!p.timings">
+                      @if (p.timings) { ✓ Words light up exactly with your voice. } @else { Without it, words light up evenly across your recording. }
+                    </span>
+                  </div>
+                }
+                @if (p.audioBytes) {
+                  <span class="small muted">Voice: {{ p.audioSeconds }} s · {{ fmt(p.audioBytes) }}@if (p.pictureBytes) { · Picture: {{ fmt(p.pictureBytes) }} }</span>
+                }
+              </div>
+            </div>
           }
+        </article>
+        <div class="center-nav">
+          <button type="button" class="btn btn-ghost btn-sm" (click)="stepPage(-1)" [disabled]="i === 0">‹ Previous page</button>
+          <span class="small muted">Add more with the ribbon: content goes on this page, a new page or activity comes right after it.</span>
+          <button type="button" class="btn btn-ghost btn-sm" (click)="stepPage(1)" [disabled]="i >= l.pages.length - 1 && !hasQuestions()">Next page ›</button>
         </div>
-      </section>
-      }
-
-      @if (!isCheckpoint() && !hasSets()) {
-        <!-- Spaced review words (UpUp proposal) -->
-        <section class="card">
-          <h2>Practice words</h2>
-          <p class="small muted">If the child misses one of these, it comes back in a short review after 1, 3 and 7 days.</p>
-          <div class="review">
-            @for (w of l.reviewWords ?? []; track w) {
-              <span class="rw">{{ w }} <button type="button" (click)="removeReviewWord(w)" [attr.aria-label]="'Remove ' + w">✕</button></span>
-            } @empty {
-              <span class="small muted">No practice words yet.</span>
-            }
+      } @else {
+        <!-- An empty lesson: the first steps, the same as the ribbon's. -->
+        <section class="start-empty" id="start-empty" aria-labelledby="se-title">
+          <h2 id="se-title">This lesson is empty</h2>
+          <p>Start with a part or a page. You can add, rename and move everything later, from here or from the ribbon above.</p>
+          <div class="se-grid">
+            <button type="button" class="se-btn" (click)="onRibbon({ kind: 'part' })">
+              <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l8.5 4.3L12 12 3.5 7.8zM3.5 12.2 12 16.5l8.5-4.3M3.5 16.2 12 20.5l8.5-4.3" /></svg>
+              <strong>New Part</strong><span>A named part, like Magic Word or Kuwento</span>
+            </button>
+            <button type="button" class="se-btn" (click)="onRibbon({ kind: 'reading' })">
+              <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5C5.5 5 8.5 5 12 7c3.5-2 6.5-2 9-.5V19c-2.5-1.5-5.5-1.5-9 .5-3.5-2-6.5-2-9-.5zM12 7v12.5" /></svg>
+              <strong>Reading Page</strong><span>Words to read, a picture and your voice</span>
+            </button>
+            <button type="button" class="se-btn" (click)="onRibbon({ kind: 'block', type: 'text' })">
+              <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 10h14M5 14h14M5 18h9" /></svg>
+              <strong>Text</strong><span>Words on pad-paper lines</span>
+            </button>
+            <button type="button" class="se-btn" (click)="onRibbon({ kind: 'block', type: 'terms' })">
+              <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8h11a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM7 5h12.5a1 1 0 0 1 1 1v9.5M6 12.5h6M6 15.5h4" /></svg>
+              <strong>Word Cards</strong><span>A word and its meaning on each card</span>
+            </button>
+            <button type="button" class="se-btn" (click)="ribbonHidden.set(false); ribbonTab.set('activities')">
+              <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" /></svg>
+              <strong>An Activity</strong><span>Count and Tap, Hear and Find… on the Activities tab</span>
+            </button>
           </div>
-          <form class="rw-add" (submit)="$event.preventDefault(); addReviewWord()">
-            <label class="sr-only" for="rw-new">New practice word</label>
-            <input id="rw-new" class="input" [ngModel]="newWord()" (ngModelChange)="newWord.set($event)" name="rw" placeholder="Add a word from the story" maxlength="30" />
-            <button type="submit" class="btn btn-ghost btn-sm">Add</button>
-          </form>
         </section>
       }
-    </div>
+    </main>
 
-    <!-- Pack check, assignment and publishing (WEB-12, WEB-13) -->
-    <aside class="col side">
-      <section class="card" id="sec-pack">
-        <h2>Pack check</h2>
-        <div class="size">
-          <div class="size-row">
-            <strong>{{ fmt(bytes()) }}</strong>
-            <span class="muted small">of 2 MB</span>
-          </div>
-          <div class="meter" [class.over]="bytes() > limit"><span [style.width.%]="percent()"></span></div>
-          <span class="small muted">{{ voiceSeconds() }} s of voice · light enough for older phones</span>
+    <!-- ================= RIGHT: the child's phone, live ================= -->
+    <aside class="phone-pane" aria-label="The child's phone">
+      <button type="button" class="pp-close mid-only" (click)="showPhone.set(false)" aria-label="Close the phone">✕</button>
+      <div class="pp-nav">
+        <button type="button" class="mini" (click)="stepPage(-1)" [disabled]="!onQuestions() && curIndex() <= 0" aria-label="Previous page">‹</button>
+        <span>{{ onQuestions() ? 'Questions at the end' : l.pages.length ? 'Page ' + (curIndex() + 1) + ' of ' + l.pages.length : 'No pages yet' }}</span>
+        <button type="button" class="mini" (click)="stepPage(1)" [disabled]="onQuestions() || (curIndex() >= l.pages.length - 1 && !hasQuestions())" aria-label="Next page">›</button>
+        <!-- Start over: the page on the phone from its start, every answer cleared (outside the child's screen). -->
+        <button type="button" class="pp-restart" (click)="livePhone()?.startOver()" [disabled]="!l.pages.length && !onQuestions()" title="Start this page over on the phone">
+          <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4.5v4h4" /></svg>
+          <span>Start over</span>
+        </button>
+      </div>
+      @if (l.pages.length || onQuestions()) {
+        <pl-lesson-preview #livePhone [inline]="true" [lesson]="l" [path]="path()" [unitTitle]="unit()?.title ?? ''" [scope]="liveScope()" (ended)="stepPage(1)" />
+      } @else {
+        <!-- Nothing to play yet: the phone waits, in the subject's colours. -->
+        <div class="pp-empty" [style.--deep]="theme().deep" [style.--hl]="theme().hl" [style.--tint]="theme().tint">
+          <span class="st-medal" aria-hidden="true"><img [src]="icon(theme().hero)" alt="" width="38" height="38" /></span>
+          <strong>Pages you add show here</strong>
+          <span>As the children see them, in {{ theme().world }}.</span>
         </div>
-        <ul class="checks">
-          @for (c of checks(); track c.label) {
-            <li [class.ok]="c.ok" [class.need]="!c.ok && c.required">
-              <span class="tick" aria-hidden="true">{{ c.ok ? '✓' : '!' }}</span>
-              <span>{{ c.label }}@if (!c.ok && c.required) { <b class="need-tag">Needed</b> }@if (c.detail) { <em>{{ c.detail }}</em> }</span>
-              <span class="sr-only">{{ c.ok ? 'done' : 'to do' }}</span>
-            </li>
-          }
-        </ul>
-        @if (issues().length) {
-          <button type="button" class="link see-missing" (click)="openPanel()">See what’s missing and fix it ›</button>
-        }
-      </section>
+      }
+      <p class="pp-note">What the child sees on this page, in {{ theme().childEn }} · {{ theme().world }}. It changes as you type. Use <b>Play from start</b> for the whole lesson.</p>
+    </aside>
+  </div>
 
-      <section class="card" id="sec-classes">
-        <h2>Send to classes</h2>
-        <p class="small muted">Only children in these classes get the lesson on their family phones.</p>
+  <!-- ================= POP-UPS ================= -->
+  @if (partDialog(); as pd) {
+    <pl-form-dialog #partDlg [title]="pd.mode === 'new' ? 'New part' : pd.from ? 'Rename this part' : 'Name this part'" lead="Parts group the pages of your lesson. The child sees each part's name, and your line under it, before its first page." [wide]="true" (closed)="partDialog.set(null)">
+      <div class="part-form">
+        <label class="field">
+          <span>Part name</span>
+          <input class="input" [value]="partForm().name" (input)="setPartForm('name', $any($event.target).value)" maxlength="60" placeholder="e.g. Magic Word, Kuwento, Pagsasanay" />
+          @if (partTouched() && partError()) { <span class="error-text">{{ partError() }}</span> }
+        </label>
+        <div class="field">
+          <span>Or use one of AHA's lesson parts</span>
+          <div class="quick">
+            @for (q of quickParts; track q.key) {
+              <button type="button" class="chip" [class.on]="partForm().name === q.key" (click)="pickQuickPart(q)">{{ q.title }}</button>
+            }
+          </div>
+        </div>
+        <label class="field">
+          <span>Line under the name for the child <small class="muted">(optional)</small></span>
+          <input class="input" [value]="partForm().note" (input)="setPartForm('note', $any($event.target).value)" maxlength="160" placeholder="e.g. Mga Bagong Salita at Kahulugan" />
+          <span class="hint">Shown on the part card on the phone, under the part's name.</span>
+        </label>
+        @if (pd.mode === 'new') {
+          <fieldset class="first">
+            <legend class="label">The part starts with</legend>
+            <label class="first-opt" [class.on]="partForm().first === 'reading'">
+              <input type="radio" name="first" [checked]="partForm().first === 'reading'" (change)="setPartForm('first', 'reading')" />
+              <span><b>A reading page</b><small>Words to read, a picture and your voice</small></span>
+            </label>
+            <label class="first-opt" [class.on]="partForm().first === 'content'">
+              <input type="radio" name="first" [checked]="partForm().first === 'content'" (change)="setPartForm('first', 'content')" />
+              <span><b>A content page</b><small>Text, then word cards, key points, steps or number cards from the ribbon</small></span>
+            </label>
+          </fieldset>
+        }
+      </div>
+      <div class="dlg-actions">
+        @if (pd.mode === 'rename' && curPart() && parts().length > 1) {
+          <button type="button" class="btn btn-ghost danger-text" (click)="partDlg.close(); removePart(curPart()!)">Remove this part</button>
+        }
+        <span class="grow"></span>
+        <button type="button" class="btn btn-ghost" (click)="partDlg.close()">Cancel</button>
+        <button type="button" class="btn btn-primary" (click)="savePart() && partDlg.close()">{{ pd.mode === 'new' ? 'Add the part' : 'Save' }}</button>
+      </div>
+    </pl-form-dialog>
+  }
+
+  @if (timerDialog(); as td) {
+    <!-- A timer on one part (core/part-timers.ts): how long, what kind, and what happens when the time is up. -->
+    <pl-form-dialog #timerDlg [title]="'Timer for “' + td.title + '”'" lead="A countdown on this part, on the child's phone. It never marks a child wrong: a calm timer shows the time left, and the child always gets to go on." [wide]="true" (closed)="timerDialog.set(null)">
+      <div class="part-form timer-form">
+        <fieldset class="first">
+          <legend class="label">What kind of timer</legend>
+          <label class="first-opt" [class.on]="timerForm().kind === 'answer'">
+            <input type="radio" name="tkind" [checked]="timerForm().kind === 'answer'" (change)="setTimerForm({ kind: 'answer' })" />
+            <span><b>Time to answer</b><small>Counts while the child answers this part's activities. Reading and your voice before them are not timed.</small></span>
+          </label>
+          <label class="first-opt" [class.on]="timerForm().kind === 'break'">
+            <input type="radio" name="tkind" [checked]="timerForm().kind === 'break'" (change)="setTimerForm({ kind: 'break' })" />
+            <span><b>Break</b><small>A countdown the child waits through, like a dance or a stretch. TULOY out of the part waits until it ends.</small></span>
+          </label>
+        </fieldset>
+        @if (timerForm().kind === 'answer' && !timerVoice().activities) {
+          <p class="t-note small">This part has no activity yet, so the timer counts on all its pages.</p>
+        }
+        <div class="field">
+          <span>How long</span>
+          <div class="quick">
+            @for (s of timerChoices; track s) {
+              <button type="button" class="chip" [class.on]="!timerForm().custom && timerForm().seconds === s" (click)="setTimerChoice(s)">{{ s / 60 }} min</button>
+            }
+            <button type="button" class="chip" [class.on]="timerForm().custom" (click)="setTimerChoice('custom')">Other time</button>
+          </div>
+          @if (timerForm().custom) {
+            <div class="t-custom">
+              <label><input class="input" type="number" min="0" max="60" [value]="timerForm().min" (input)="setTimerForm({ min: +$any($event.target).value })" aria-label="Minutes" /><span>min</span></label>
+              <label><input class="input" type="number" min="0" max="59" step="5" [value]="timerForm().sec" (input)="setTimerForm({ sec: +$any($event.target).value })" aria-label="Seconds" /><span>s</span></label>
+            </div>
+          }
+          @if (timerError()) { <span class="error-text">{{ timerError() }}</span> }
+        </div>
+        @if (timerForm().kind === 'answer') {
+          <fieldset class="first">
+            <legend class="label">When the time is up</legend>
+            <label class="first-opt" [class.on]="timerForm().timeUp === 'finish'">
+              <input type="radio" name="tup" [checked]="timerForm().timeUp === 'finish'" (change)="setTimerForm({ timeUp: 'finish' })" />
+              <span><b>Let the child finish</b><small>“Time's Up!” shows, then the child finishes the questions. You see that they finished after the time.</small></span>
+            </label>
+            <label class="first-opt" [class.on]="timerForm().timeUp === 'move-on'">
+              <input type="radio" name="tup" [checked]="timerForm().timeUp === 'move-on'" (change)="setTimerForm({ timeUp: 'move-on' })" />
+              <span><b>Move on to the next part</b><small>“Time's Up!” shows, then the lesson goes on, as in class. Questions not answered yet count as not answered.</small></span>
+            </label>
+          </fieldset>
+        }
+        @if (timerVoice().short) {
+          <p class="t-warn" role="status">Your voice on these pages is {{ clock(timerVoice().voice) }}, longer than {{ clock(timerSeconds()) }}: the time could run out while it still plays.</p>
+        }
+      </div>
+      <div class="dlg-actions">
+        @if (td.had) {
+          <button type="button" class="btn btn-ghost danger-text" (click)="removePartTimer(); timerDlg.close()">Remove the timer</button>
+        }
+        <span class="grow"></span>
+        <button type="button" class="btn btn-ghost" (click)="timerDlg.close()">Cancel</button>
+        <button type="button" class="btn btn-primary" (click)="savePartTimer() && timerDlg.close()">{{ td.had ? 'Save' : 'Add the timer' }}</button>
+      </div>
+    </pl-form-dialog>
+  }
+
+  @if (detailsOpen()) {
+    <pl-form-dialog #detailsDlg title="Lesson details" lead="What the lesson is, who it is for, and the world children find it in." [wide]="true" (closed)="detailsOpen.set(false)">
+      <div class="basics">
+        <label class="field wide">
+          <span>Lesson title</span>
+          <input class="input" [ngModel]="l.title" (ngModelChange)="patch({ title: $event })" placeholder="e.g. Mga Bilang sa Palengke" maxlength="80" />
+        </label>
+        <label class="field wide">
+          <span>What the child will learn</span>
+          <input class="input" [ngModel]="l.objective" (ngModelChange)="patch({ objective: $event })" placeholder="e.g. Read and write the numbers 10 to 50" maxlength="140" />
+        </label>
+        <label class="field">
+          <span>Subject</span>
+          <select id="f-subject" class="select" [class.need]="!l.subject" [ngModel]="l.subject ?? ''" (ngModelChange)="setSubject($event)">
+            @if (!l.subject) { <option value="" disabled>Choose a subject</option> }
+            @for (s of subjects; track s.key) { <option [value]="s.key">{{ s.childEn }} · {{ s.world }}</option> }
+          </select>
+          <span class="hint">
+            @if (l.subject) {
+              <span class="world-chip" [style.--main]="theme().main" [style.--tint]="theme().tint" [style.--deep]="theme().deep"><img [src]="'subjects/' + theme().hero + '.webp'" alt="" width="16" height="16" />{{ theme().name }}</span>
+            } @else { Needed before publishing. }
+            @if (unit()) { Changes all {{ path().length }} lessons in this unit. }
+          </span>
+        </label>
+        @if (isMath()) {
+          <label class="field">
+            <span>Numeracy level</span>
+            <select class="select" [class.need]="!l.numeracyLevel" [ngModel]="l.numeracyLevel ?? ''" (ngModelChange)="setNumeracyLevel($event)">
+              @if (!l.numeracyLevel) { <option value="" disabled>Choose a level</option> }
+              @for (lv of numeracyLevels; track lv) { <option [value]="lv">{{ lv }}</option> }
+            </select>
+            <span class="hint">{{ l.numeracyLevel ? numeracyHint[l.numeracyLevel] : "AHA's level for this Math lesson." }}</span>
+          </label>
+        }
+        <label class="field">
+          <span>{{ isMath() ? 'Reading level (word size)' : 'Reading level' }}</span>
+          <select class="select" [ngModel]="l.level" (ngModelChange)="setLevel($event)">
+            @for (lv of levels; track lv) { <option [value]="lv">{{ lv }}</option> }
+          </select>
+          <span class="hint">Sets the size of the words on the phone. {{ levelHint[l.level] }}.</span>
+        </label>
+        <pl-language-field [value]="l.language" (changed)="patch({ language: $event })" />
+        <label class="field">
+          <span>Length</span>
+          <select class="select" [ngModel]="l.minutes" (ngModelChange)="patch({ minutes: +$event })">
+            @for (m of [5, 6, 7, 8, 9, 10, 12, 15]; track m) { <option [value]="m">{{ m }} minutes</option> }
+          </select>
+          <span class="hint">5 to 10 minutes fits cooler hours and short phone time.</span>
+        </label>
+        @if (!isCheckpoint()) {
+          <!-- Spaced review words (UpUp proposal) -->
+          <div class="field wide">
+            <span>Practice words <small class="muted">(optional)</small></span>
+            <span class="hint">If the child misses one of these, it comes back in a short review after 1, 3 and 7 days.</span>
+            <div class="review">
+              @for (w of l.reviewWords ?? []; track w) {
+                <span class="rw">{{ w }} <button type="button" (click)="removeReviewWord(w)" [attr.aria-label]="'Remove ' + w">✕</button></span>
+              } @empty {
+                <span class="small muted">No practice words yet.</span>
+              }
+            </div>
+            <form class="rw-add" (submit)="$event.preventDefault(); addReviewWord()">
+              <label class="sr-only" for="rw-new">New practice word</label>
+              <input id="rw-new" class="input" [ngModel]="newWord()" (ngModelChange)="newWord.set($event)" name="rw" placeholder="e.g. tindahan" maxlength="30" />
+              <button type="submit" class="btn btn-ghost btn-sm">Add</button>
+            </form>
+          </div>
+        }
+      </div>
+      <div class="dlg-actions">
+        <span class="grow small muted">Changes save as you type.</span>
+        <button type="button" class="btn btn-primary" (click)="detailsDlg.close()">Done</button>
+      </div>
+    </pl-form-dialog>
+  }
+
+  @if (classesOpen()) {
+    <pl-form-dialog #classesDlg title="Send to classes" lead="Only children in these classes get the lesson on their family phones." (closed)="classesOpen.set(false)">
+      <div id="sec-classes">
         @if (sendable().length) {
           <div class="class-list">
             @for (c of sendable(); track c.id) {
@@ -325,31 +624,27 @@
         @for (c of othersOnLesson(); track c.id) {
           <p class="small muted">Also sent to {{ c.name }}{{ c.teacherName ? ' (' + c.teacherName + '’s class)' : '' }}.</p>
         }
-      </section>
-
-      <div class="actions">
-        <button type="button" class="btn btn-ghost" (click)="previewOpen.set(true)" [disabled]="!l.pages.length">Preview as the child</button>
-        @switch (publishState()) {
-          @case ('ready') {
-            <button type="button" class="btn btn-primary" (click)="publish($event)">{{ l.publishedAt ? 'Publish version ' + (l.version + 1) : 'Publish lesson' }}</button>
-          }
-          @case ('anyway') {
-            <button type="button" class="btn btn-primary" (click)="askPublishAnyway()">Publish anyway ({{ issues().length }} missing)</button>
-            <p class="small muted center">Or <button type="button" class="link" (click)="openPanel()">finish what’s missing</button> first.</p>
-          }
-          @case ('blocked') {
-            <button type="button" class="btn btn-primary" disabled>{{ l.publishedAt ? 'Publish version ' + (l.version + 1) : 'Publish lesson' }}</button>
-            <p class="small muted center">{{ requiredMissing() === 1 ? '1 needed part is' : requiredMissing() + ' needed parts are' }} missing. <button type="button" class="link" (click)="openPanel()">See what’s missing</button></p>
-          }
-          @default { <button type="button" class="btn btn-primary" disabled>Published</button> }
-        }
-        <button type="button" class="btn btn-danger btn-sm" (click)="deleteLesson($event)">Delete lesson</button>
       </div>
-    </aside>
-  </div>
+      <div class="dlg-actions">
+        <button type="button" class="btn btn-primary" (click)="classesDlg.close()">Done</button>
+      </div>
+    </pl-form-dialog>
+  }
 
   @if (previewOpen()) {
-    <pl-lesson-preview [lesson]="l" [path]="path()" [unitTitle]="unit()?.title ?? ''" (closed)="previewOpen.set(false)" />
+    <pl-lesson-preview
+      [lesson]="l"
+      [path]="path()"
+      [unitTitle]="unit()?.title ?? ''"
+      [scope]="previewScope()"
+      (useAnswer)="useAnswer($event)"
+      (useStyle)="useStyle($event)"
+      (closed)="previewOpen.set(false)"
+    />
+  }
+
+  @if (timingFor() !== null && l.pages[timingFor()!]; as tp) {
+    <pl-word-timing [page]="tp" (saved)="onTimingSaved(timingFor()!, $event)" (closed)="timingFor.set(null)" />
   }
 
   @if (recordAllOpen()) {
@@ -376,6 +671,38 @@
     </pl-form-dialog>
   }
 
+  @if (shortcutsOpen()) {
+    <pl-form-dialog
+      #keysDlg
+      title="Keyboard shortcuts"
+      eyebrow="Lesson editor"
+      [wide]="true"
+      lead="Inside a text box, keys keep their usual meaning: Ctrl+Z takes back your typing there, Ctrl+C and Ctrl+V copy and paste words. On a Mac, use Cmd for Ctrl."
+      (closed)="shortcutsOpen.set(false)"
+    >
+      <table class="keys">
+        <tbody>
+          @for (k of shortcutList; track k.does) {
+            <tr>
+              <td class="k">
+                @for (combo of k.keys; track $index; let lastCombo = $last) {
+                  @for (key of combo; track $index; let lastKey = $last) {
+                    <kbd>{{ key }}</kbd>@if (!lastKey) { <span class="plus">+</span> }
+                  }
+                  @if (!lastCombo) { <span class="or">or</span> }
+                }
+              </td>
+              <td>{{ k.does }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      <div class="dlg-actions">
+        <button type="button" class="btn btn-primary" (click)="keysDlg.close()">Done</button>
+      </div>
+    </pl-form-dialog>
+  }
+
   <pl-missing-panel
     [issues]="issues()"
     [unit]="unitRows()"
@@ -385,6 +712,7 @@
     [titleSuggestion]="titleSuggestion()"
     [subjectSuggestion]="subjectSuggestionName()"
     [undoText]="undoText()"
+    [canUndo]="canUndo()"
     (openChange)="panelOpen.set($event)"
     (show)="jumpTo($event)"
     (fix)="fix($event)"
@@ -396,4 +724,17 @@
     (publishUnit)="publishUnit()"
     (undo)="undo()"
   />
+
+  <!-- A short message (and Undo) at the bottom of the editor; while What's missing is open it shows inside that list. -->
+  <div class="toast-slot" role="status" aria-live="polite">
+    @if (undoText() && !panelOpen()) {
+      <div class="toast">
+        <span>{{ undoText() }}</span>
+        @if (canUndo()) { <button type="button" class="toast-undo" (click)="undo()">Undo</button> }
+        <button type="button" class="toast-x" (click)="dismissMessage()" aria-label="Close the message">
+          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </div>
+    }
+  </div>
 }

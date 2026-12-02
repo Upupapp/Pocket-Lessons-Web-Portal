@@ -91,13 +91,14 @@ h2 { font-family: var(--serif); font-size: 21px; margin-bottom: 6px; }
 .next b { width: 28px; height: 28px; border-radius: 50%; background: var(--accent-tint); border: 1px solid var(--accent-tint-2); color: var(--title); display: grid; place-items: center; }
 .full { width: 100%; margin-top: 8px; }
 
-@media (max-width: 1100px) {
+// The page's own room (beside the sidebar on a laptop): one column under 760 px of it.
+@container page (max-width: 760px) {
   .grid, .start { grid-template-columns: 1fr; }
   .side { position: static; }
 }
-@media (max-width: 640px) {
+@media (max-width: 599px) {
   .stats, .settings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .found-head pl-coach { display: none; }
+  .found-head pl-guide { display: none; }
 }
 
 .subject-now { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

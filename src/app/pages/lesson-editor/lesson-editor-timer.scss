@@ -1,0 +1,24 @@
+// ---------- Part timers (core/part-timers.ts): the chip in the outline, the page heading, and the timer pop-up ----------
+.olp-timer {
+  display: inline-flex; align-items: center; gap: 3px; margin-right: 5px; padding: 0 7px; height: 18px; vertical-align: 1px;
+  border-radius: 999px; border: 1px solid var(--accent-tint-2); background: var(--white); color: var(--title);
+  font: 700 10.5px/1 var(--font); font-variant-numeric: tabular-nums; cursor: pointer;
+  svg path { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  &.brk { border-style: dashed; }
+  &:hover { border-color: var(--accent); }
+  &:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+}
+.olp-tools .mini svg path { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.ph-timer {
+  margin-left: .3em; border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer;
+  &:hover { text-decoration: underline; text-underline-offset: 3px; }
+}
+.timer-form .t-note { margin: -8px 0 0; color: var(--muted); }
+.t-custom {
+  display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px;
+  label { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--ink-2); }
+  .input { width: 84px; }
+}
+.t-warn {
+  margin: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid #ecd28b; background: #fff8e3; color: #6b4f00; font-size: 13.5px; line-height: 1.45;
+}

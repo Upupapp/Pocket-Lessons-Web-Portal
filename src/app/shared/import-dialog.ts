@@ -111,6 +111,14 @@ import { SubjectPicker } from './subject-picker';
     .finds { line-height: 1.5; }
     @keyframes pop { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
     @media (prefers-reduced-motion: reduce) { .panel { animation: none; } }
+    /* Phones: a sheet rising from the bottom of the screen, the whole width (long steps scroll). */
+    @media (max-width: 599px) {
+      .dlg { place-items: end stretch; }
+      .panel, .panel.wide { width: 100%; margin: 24px 0 0; padding: 22px 16px calc(18px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; }
+      .x { top: 12px; right: 12px; }
+      h2 { font-size: 21px; }
+    }
+    @media (pointer: coarse) { .x { width: 44px; height: 44px; } .link { min-height: 44px; } }
   `,
 })
 export class ImportDialog {

@@ -1,0 +1,29 @@
+// The lesson editor's motion (kept apart from lesson-editor.scss, which is at its size budget).
+
+// The ribbon folds away or comes back: the child's phone beside the editor grows or shrinks with it.
+:host { transition: --phone-h .42s cubic-bezier(.2, .9, .25, 1); }
+
+// Something chosen from the ribbon lands on the page: it rises into place, then a soft ring fades around it.
+// The new page's name in the list of parts and pages slides in beside it.
+.page-head.land { animation: land-in .38s cubic-bezier(.2, .8, .2, 1) both; }
+.page.land, .activity.land { animation: land-in .46s cubic-bezier(.2, .8, .2, 1) .04s both, land-ring 1.3s ease-out .3s; }
+.olp-page.land { animation: land-slide .4s cubic-bezier(.2, .8, .2, 1) both, land-ring 1.3s ease-out .25s; }
+
+@keyframes land-in {
+  from { opacity: 0; transform: translateY(16px) scale(.985); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes land-slide {
+  from { opacity: 0; transform: translateX(-12px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes land-ring {
+  0% { box-shadow: 0 0 0 0 rgba(20, 107, 96, 0); }
+  20% { box-shadow: 0 0 0 4px rgba(20, 107, 96, .24); }
+  100% { box-shadow: 0 0 0 12px rgba(20, 107, 96, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :host { transition: none; }
+  .page-head.land, .page.land, .activity.land, .olp-page.land { animation: none; }
+}

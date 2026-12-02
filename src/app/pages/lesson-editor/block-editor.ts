@@ -1,8 +1,33 @@
-import { Component, input, output } from '@angular/core';
-import { ANSWER_TYPES } from '../../core/math-import';
-import { Block } from '../../core/models';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { ANSWER_TYPES, blocksText } from '../../core/math-import';
+import { answerTypeLabel } from '../../core/lesson-parts';
+import { BLOCK_INFO, BLOCK_TYPES, MAX_BLOCKS, emptyBlock, headingTarget, moveIntoHeading } from '../../core/math-builder';
+import { Block, BlockType, SetBlock, SetItem, SetKind } from '../../core/models';
+import { OBJECTS, buildItem, kindInfo, nextItem, unevenShare } from '../../core/number-activities';
+import { Confirm } from '../../core/confirm';
+import { MediaTrash } from '../../core/media-trash';
+import { subjectIcon } from '../../core/subjects';
+import { Recording, VoiceRecorder } from '../../shared/voice-recorder';
 
 type Loose = Record<string, unknown> & { items?: Record<string, unknown>[] };
+
+/** Whether the teacher has written anything in a block (removing an empty one needs no question). */
+export function blockHasContent(b: Block): boolean {
+  if (b.type === 'set') return !!(b.instruction.trim() || b.items.some((it) => it.prompt.trim() || it.answer.trim()));
+  return !!blocksText([b]).trim();
+}
+
+/** What one item of each kind of block is called, for the "… removed. Undo" message. */
+const ITEM_NAME: Record<BlockType, string> = {
+  text: 'Text',
+  route: 'To-do item',
+  terms: 'Word card',
+  bullets: 'Key point',
+  steps: 'Step',
+  numbers: 'Number card',
+  examples: 'Example',
+  set: 'Question',
+};
 
 /**
  * Editing a page built from blocks (AHA Math lessons): each block in its own box, labelled with how the phone
@@ -10,107 +35,302 @@ type Loose = Record<string, unknown> & { items?: Record<string, unknown>[] };
  */
 @Component({
   selector: 'pl-block-editor',
+  imports: [VoiceRecorder],
   template: `
-    @for (b of blocks(); track $index; let k = $index) {
-      <div class="block">
+    @for (b of blocks(); track $index; let k = $index, first = $first, last = $last) {
+      <div class="block" [class.land]="k === landing()">
+        @let info = blockInfo[b.type];
+        <div class="bh">
+          <i>{{ info.icon }}</i>{{ info.label }}<span class="hint">{{ info.hint }}</span>
+          @if (blocks().length > 1) {
+            <span class="tools">
+              <button type="button" class="tool" (click)="moveBlock(k, -1)" [disabled]="first" [attr.aria-label]="'Move ' + info.label + ' up'">
+                <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
+              </button>
+              <button type="button" class="tool" (click)="moveBlock(k, 1)" [disabled]="last" [attr.aria-label]="'Move ' + info.label + ' down'">
+                <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6" /></svg>
+              </button>
+              <button type="button" class="tool del" (click)="removeBlock(k)" [attr.aria-label]="'Remove ' + info.label">✕</button>
+            </span>
+          }
+        </div>
+        <!-- What the child does with it on the phone (the preview beside the editor works the same way). -->
+        @if (info.phone) {
+          <p class="on-phone">
+            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5" /><path d="M10.5 18.5h3" /></svg>
+            <span><b>On the phone:</b> {{ info.phone }}</span>
+          </p>
+        }
         @switch (b.type) {
           @case ('text') {
-            <div class="bh"><i>¶</i>Text<span class="hint">On pad-paper lines</span></div>
-            <textarea class="textarea" rows="2" [value]="b.text" (input)="set(k, 'text', val($event))" aria-label="Text"></textarea>
-          }
-          @case ('route') {
-            <div class="bh"><i>☑</i>Lesson route<span class="hint">The parts of the lesson, in order</span></div>
-            @for (r of b.items; track $index; let i = $index) {
-              <div class="row one"><input class="input" [value]="r" (input)="setItem(k, i, null, val($event))" [attr.aria-label]="'Route step ' + (i + 1)" /><button type="button" class="icon" (click)="remove(k, i)" aria-label="Remove">✕</button></div>
-            }
-            <button type="button" class="add" (click)="add(k, '')">+ Add a part</button>
-          }
-          @case ('terms') {
-            <div class="bh"><i>Aa</i>Term + meaning<span class="hint">Shown as word cards</span></div>
-            @for (t of b.items; track $index; let i = $index) {
-              <div class="row two">
-                <input class="input b" [value]="t.term" (input)="setItem(k, i, 'term', val($event))" aria-label="Term" />
-                <input class="input" [value]="t.meaning" (input)="setItem(k, i, 'meaning', val($event))" aria-label="Meaning" />
-                <button type="button" class="icon" (click)="remove(k, i)" aria-label="Remove term">✕</button>
+            <label class="fl">
+              <span class="fl-l">Words the child reads</span>
+              <textarea class="textarea" rows="2" [value]="b.text" (input)="set(k, 'text', val($event))" placeholder="e.g. Ang numero ay may pangalan. Basahin natin ang mga numero."></textarea>
+            </label>
+            <!-- A short line right above a list is usually its title: one click makes it the list's heading. -->
+            @if (headingFor(k); as list) {
+              <div class="as-head" role="note">
+                <span>This looks like a title. As the {{ list }} heading it stays on one line, above its cards.</span>
+                <button type="button" class="btn btn-ghost btn-sm" (click)="useAsHeading(k)">Use as the heading of the {{ list }} below</button>
               </div>
             }
-            <button type="button" class="add" (click)="add(k, { term: '', meaning: '' })">+ Add term</button>
+          }
+          @case ('route') {
+            <label class="fl">
+              <span class="fl-l">Heading <small>(optional)</small></span>
+              <input class="input ttl" [value]="b.title ?? ''" (input)="set(k, 'title', val($event) || undefined)" placeholder="e.g. Mga Gagawin Ngayon" />
+            </label>
+            <span class="fl-l">To-do items, in the order of the lesson</span>
+            @for (r of b.items; track $index; let i = $index) {
+              <div class="row one">
+                <input class="input" [value]="r" (input)="setItem(k, i, null, val($event))" [attr.aria-label]="'To-do item ' + (i + 1)" [placeholder]="i === 0 ? 'e.g. Magic Word' : 'e.g. Bata Break'" />
+                <button type="button" class="icon" (click)="remove(k, i)" [attr.aria-label]="'Remove to-do item ' + (i + 1)">✕</button>
+              </div>
+            }
+            <button type="button" class="add" (click)="add(k, '')">+ Add a to-do item</button>
+          }
+          @case ('terms') {
+            <label class="fl">
+              <span class="fl-l">Heading <small>(optional)</small></span>
+              <input class="input ttl" [value]="b.title ?? ''" (input)="set(k, 'title', val($event) || undefined)" placeholder="e.g. Mga Bagong Salita" />
+            </label>
+            <div class="row two heads" aria-hidden="true"><span class="fl-l">Word</span><span class="fl-l">Meaning</span></div>
+            @for (t of b.items; track $index; let i = $index) {
+              <div class="row two">
+                <input class="input b" [value]="t.term" (input)="setItem(k, i, 'term', val($event))" [attr.aria-label]="'Word ' + (i + 1)" placeholder="e.g. Number Form" />
+                <input class="input" [value]="t.meaning" (input)="setItem(k, i, 'meaning', val($event))" [attr.aria-label]="'Meaning of word ' + (i + 1)" placeholder="e.g. The symbol of a number, such as 25" />
+                <button type="button" class="icon" (click)="remove(k, i)" [attr.aria-label]="'Remove word ' + (i + 1)">✕</button>
+              </div>
+            }
+            <button type="button" class="add" (click)="add(k, { term: '', meaning: '' })">+ Add a word</button>
           }
           @case ('bullets') {
-            <div class="bh"><i>•</i>Bullet list<span class="hint">Shown as point cards</span></div>
-            <input class="input ttl" [value]="b.title ?? ''" (input)="set(k, 'title', val($event) || undefined)" placeholder="Heading (optional)" aria-label="Heading" />
+            <label class="fl">
+              <span class="fl-l">Heading <small>(optional)</small></span>
+              <input class="input ttl" [value]="b.title ?? ''" (input)="set(k, 'title', val($event) || undefined)" placeholder="e.g. Tandaan" />
+            </label>
+            <span class="fl-l">Key points</span>
             @for (t of b.items; track $index; let i = $index) {
-              <div class="row one"><b class="mark">•</b><input class="input" [value]="t" (input)="setItem(k, i, null, val($event))" aria-label="Bullet" /><button type="button" class="icon" (click)="remove(k, i)" aria-label="Remove bullet">✕</button></div>
+              <div class="row one">
+                <b class="mark">•</b>
+                <input class="input" [value]="t" (input)="setItem(k, i, null, val($event))" [attr.aria-label]="'Key point ' + (i + 1)" placeholder="e.g. Ang sampuan ay sampung isahan." />
+                <button type="button" class="icon" (click)="remove(k, i)" [attr.aria-label]="'Remove key point ' + (i + 1)">✕</button>
+              </div>
             }
-            <button type="button" class="add" (click)="add(k, '')">+ Add bullet</button>
+            <button type="button" class="add" (click)="add(k, '')">+ Add a key point</button>
           }
           @case ('steps') {
-            <div class="bh"><i>1.</i>Numbered steps<span class="hint">Shown as a step path · one step at a time</span></div>
-            <input class="input ttl" [value]="b.title ?? ''" (input)="set(k, 'title', val($event) || undefined)" placeholder="Heading (optional)" aria-label="Heading" />
+            <label class="fl">
+              <span class="fl-l">Heading <small>(optional)</small></span>
+              <input class="input ttl" [value]="b.title ?? ''" (input)="set(k, 'title', val($event) || undefined)" placeholder="e.g. Paano isulat ang numero" />
+            </label>
             @for (s of b.items; track $index; let i = $index) {
               <div class="step">
                 <b class="num">{{ i + 1 }}</b>
                 <div class="fields">
-                  <input class="input" [value]="s.text" (input)="setItem(k, i, 'text', val($event))" aria-label="Step" />
-                  <input class="input" [value]="s.note ?? ''" (input)="setItem(k, i, 'note', val($event) || undefined)" placeholder="Filipino line (optional)" aria-label="Filipino line" />
-                  <input class="input" [value]="(s.chips ?? []).join(', ')" (input)="setChips(k, i, val($event))" placeholder="Numbers to show, e.g. 10, 20, 30 (optional)" aria-label="Numbers" />
+                  <label class="fl">
+                    <span class="fl-l">Step {{ i + 1 }}</span>
+                    <input class="input" [value]="s.text" (input)="setItem(k, i, 'text', val($event))" placeholder="e.g. Count the tens first." />
+                  </label>
+                  <label class="fl">
+                    <span class="fl-l">Filipino line <small>(optional)</small></span>
+                    <input class="input" [value]="s.note ?? ''" (input)="setItem(k, i, 'note', val($event) || undefined)" placeholder="e.g. Bilangin muna ang sampuan." />
+                  </label>
+                  <label class="fl">
+                    <span class="fl-l">Numbers to show <small>(optional, separated by commas)</small></span>
+                    <input class="input" [value]="(s.chips ?? []).join(', ')" (input)="setChips(k, i, val($event))" placeholder="e.g. 10, 20, 30" />
+                  </label>
                 </div>
-                <button type="button" class="icon" (click)="remove(k, i)" aria-label="Remove step">✕</button>
+                <button type="button" class="icon" (click)="remove(k, i)" [attr.aria-label]="'Remove step ' + (i + 1)">✕</button>
               </div>
             }
-            <button type="button" class="add" (click)="add(k, { text: '' })">+ Add step</button>
+            <button type="button" class="add" (click)="add(k, { text: '' })">+ Add a step</button>
           }
           @case ('numbers') {
-            <div class="bh"><i>12</i>Number list<span class="hint">Shown as number cards</span></div>
-            <input class="input ttl" [value]="b.title ?? ''" (input)="set(k, 'title', val($event) || undefined)" placeholder="Heading (optional)" aria-label="Heading" />
+            <label class="fl">
+              <span class="fl-l">Heading <small>(optional)</small></span>
+              <input class="input ttl" [value]="b.title ?? ''" (input)="set(k, 'title', val($event) || undefined)" placeholder="e.g. Mga numero mula 10 hanggang 50" />
+            </label>
             <div class="pairs">
               @for (p of b.items; track $index; let i = $index) {
-                <span class="pair"><input class="input n" [value]="p.n" (input)="setItem(k, i, 'n', val($event))" aria-label="Number" /><input class="input" [value]="p.word" (input)="setItem(k, i, 'word', val($event))" aria-label="Word" /><button type="button" class="icon" (click)="remove(k, i)" aria-label="Remove">✕</button></span>
+                <span class="pair">
+                  <label class="fl"><span class="fl-l">Number</span><input class="input n" [value]="p.n" (input)="setItem(k, i, 'n', val($event))" placeholder="40" /></label>
+                  <label class="fl"><span class="fl-l">Its name</span><input class="input" [value]="p.word" (input)="setItem(k, i, 'word', val($event))" placeholder="e.g. forty" /></label>
+                  <button type="button" class="icon" (click)="remove(k, i)" [attr.aria-label]="'Remove number ' + (i + 1)">✕</button>
+                </span>
               }
             </div>
-            <button type="button" class="add" (click)="add(k, { n: '', word: '' })">+ Add number</button>
+            <button type="button" class="add" (click)="add(k, { n: '', word: '' })">+ Add a number</button>
           }
           @case ('examples') {
-            <div class="bh"><i>→</i>Worked examples<span class="hint">Number → word form</span></div>
-            <input class="input ttl" [value]="b.title ?? ''" (input)="set(k, 'title', val($event) || undefined)" placeholder="Heading (optional)" aria-label="Heading" />
+            <label class="fl">
+              <span class="fl-l">Heading <small>(optional)</small></span>
+              <input class="input ttl" [value]="b.title ?? ''" (input)="set(k, 'title', val($event) || undefined)" placeholder="e.g. Halimbawa" />
+            </label>
             <div class="pairs">
               @for (p of b.items; track $index; let i = $index) {
-                <span class="pair"><input class="input n" [value]="p.n" (input)="setItem(k, i, 'n', val($event))" aria-label="Number" /><input class="input" [value]="p.word" (input)="setItem(k, i, 'word', val($event))" aria-label="Word form" /><button type="button" class="icon" (click)="remove(k, i)" aria-label="Remove">✕</button></span>
+                <span class="pair">
+                  <label class="fl"><span class="fl-l">Number</span><input class="input n" [value]="p.n" (input)="setItem(k, i, 'n', val($event))" placeholder="25" /></label>
+                  <label class="fl"><span class="fl-l">Word form</span><input class="input" [value]="p.word" (input)="setItem(k, i, 'word', val($event))" placeholder="e.g. twenty-five" /></label>
+                  <button type="button" class="icon" (click)="remove(k, i)" [attr.aria-label]="'Remove example ' + (i + 1)">✕</button>
+                </span>
               }
             </div>
-            <button type="button" class="add" (click)="add(k, { n: '', word: '' })">+ Add example</button>
+            <button type="button" class="add" (click)="add(k, { n: '', word: '' })">+ Add an example</button>
           }
           @case ('set') {
             @let s = b;
-            <div class="bh"><i>✎</i>Numbered activity<span class="hint">Checked on the phone against your key</span></div>
+            @let kd = s.kind ?? 'practice';
             <div class="set-head">
-              <input class="input b" [value]="s.title" (input)="set(k, 'title', val($event))" aria-label="Activity name" />
-              <label class="ans">Child answers with
-                <select class="select" [value]="s.answer" (change)="set(k, 'answer', val($event))">
-                  @for (a of answerTypes; track a.key) { <option [value]="a.key">{{ a.label }}</option> }
-                </select>
+              <label class="fl grow">
+                <span class="fl-l">Activity name <small>(the child sees it)</small></span>
+                <input class="input b" [value]="s.title" (input)="set(k, 'title', val($event))" placeholder="e.g. Isulat ang Numero" />
               </label>
+              @if (kd === 'practice') {
+                <label class="fl">
+                  <span class="fl-l">Child answers with</span>
+                  <select class="select" [value]="s.answer" (change)="setAnswer(k, val($event))">
+                    @for (a of answerTypes; track a.key) { <option [value]="a.key">{{ a.label }}</option> }
+                  </select>
+                </label>
+              } @else {
+                <!-- A number activity: how the child answers comes with the kind. -->
+                <span class="kind-chip"><img [src]="icon(kinfo(kd).icon)" alt="" width="20" height="20" />{{ kinfo(kd).label }}<small>{{ kinfo(kd).levels }}</small></span>
+              }
             </div>
-            <input class="input" [value]="s.instruction" (input)="set(k, 'instruction', val($event))" placeholder="Instruction, e.g. Write the word form of the numbers:" aria-label="Instruction" />
-            <input class="input" [value]="s.cheer ?? ''" (input)="set(k, 'cheer', val($event) || undefined)" placeholder="Encouragement shown at the start (optional)" aria-label="Encouragement" />
+            @if (noticeAt() === k) {
+              <!-- A new way of answering changes what the child does: offer a look at it straight away. -->
+              <div class="notice" role="status">
+                <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8" /><path d="M10.5 18.5h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+                <p>Answer type changed to <b>{{ label(s.answer) }}</b>. See how the child will answer it on the phone.</p>
+                <button type="button" class="btn btn-primary btn-sm" (click)="noticeAt.set(null); previewSet.emit()">Preview this Activity</button>
+                <button type="button" class="dismiss" (click)="noticeAt.set(null)" aria-label="Dismiss">
+                  <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" /></svg>
+                </button>
+              </div>
+            }
+            <label class="fl">
+              <span class="fl-l">Instruction <small>(shown at the top of the activity)</small></span>
+              <input class="input instr" [value]="s.instruction" (input)="set(k, 'instruction', val($event))" placeholder="e.g. Isulat ang word form ng mga numero." />
+            </label>
+            <label class="fl">
+              <span class="fl-l">Encouragement <small>(optional, shown before the first question)</small></span>
+              <input class="input" [value]="s.cheer ?? ''" (input)="set(k, 'cheer', val($event) || undefined)" placeholder="e.g. Kaya mo ’yan! Sagutin natin isa-isa." />
+            </label>
+            @if (kd !== 'practice') {
+              <!-- The questions of a number activity: the teacher types the numbers; the words and 3 choices are made from them. -->
+              <div class="kitems">
+                @for (it of s.items; track $index; let i = $index) {
+                  <div class="kitem" [class.warn]="kd === 'share' && uneven(it)">
+                    <span class="kn">{{ it.n }}.</span>
+                    <div class="kfields">
+                      @switch (kd) {
+                        @case ('count') {
+                          <label>Object to count
+                            <select class="select sm" (change)="setKindItem(k, i, { icon: val($event) })">
+                              @for (o of objects; track o.key) { <option [value]="o.key" [selected]="o.key === it.icon">{{ o.fil }} · {{ o.en }}</option> }
+                            </select>
+                          </label>
+                          <label>How many (1 to 20) <input class="input sm n" type="number" min="1" max="20" [value]="it.count" (change)="setKindItem(k, i, { count: num($event) })" placeholder="7" /></label>
+                        }
+                        @case ('hear') {
+                          <label>Number the child hears (0 to 1000) <input class="input sm n" type="number" min="0" max="1000" [value]="it.answer" (change)="setKindItem(k, i, { answer: val($event) })" placeholder="34" /></label>
+                          <label class="grow">Words the child sees (Filipino, then English)
+                            <textarea class="textarea sm" rows="2" [value]="it.prompt" (input)="setKindItem(k, i, { prompt: val($event) }, false)" placeholder="tatlumpu't apat&#10;thirty-four"></textarea>
+                          </label>
+                        }
+                        @case ('bundles') {
+                          <label>Number shown as sticks (1 to 99) <input class="input sm n" type="number" min="1" max="99" [value]="it.answer" (change)="setKindItem(k, i, { answer: val($event) })" placeholder="34" /></label>
+                          <span class="shown">{{ tensOf(it) }} bundles of ten and {{ onesOf(it) }} loose sticks</span>
+                        }
+                        @case ('between') {
+                          <label>Missing number <input class="input sm n" type="number" min="0" max="999" [value]="it.answer" (change)="setKindItem(k, i, { answer: val($event) })" placeholder="6" /></label>
+                          <label>Where the number is missing
+                            <select class="select sm" (change)="setKindItem(k, i, { ask: askOf(val($event)) })">
+                              <option value="between" [selected]="(it.ask ?? 'between') === 'between'">Between (pagitan)</option>
+                              <option value="before" [selected]="it.ask === 'before'">Before (bago)</option>
+                              <option value="after" [selected]="it.ask === 'after'">After (pagkatapos)</option>
+                            </select>
+                          </label>
+                          <span class="shown">Question shown: “{{ it.prompt }}”</span>
+                        }
+                        @case ('takeaway') {
+                          <label>Object in the story
+                            <select class="select sm" (change)="setKindItem(k, i, { icon: val($event) })">
+                              @for (o of objects; track o.key) { <option [value]="o.key" [selected]="o.key === it.icon">{{ o.fil }} · {{ o.en }}</option> }
+                            </select>
+                          </label>
+                          <label>How many at the start <input class="input sm n" type="number" min="1" max="20" [value]="it.total" (change)="setKindItem(k, i, { total: num($event) })" placeholder="9" /></label>
+                          <label>How many leave <input class="input sm n" type="number" min="0" max="20" [value]="it.take" (change)="setKindItem(k, i, { take: num($event) })" placeholder="3" /></label>
+                          <label class="grow">Story the child reads <input class="input sm" [value]="it.prompt" (input)="setKindItem(k, i, { prompt: val($event) }, false)" placeholder="e.g. May 9 na ibon. Lumipad ang 3." /></label>
+                          <span class="ans-chip">Answer: {{ it.answer }}</span>
+                        }
+                        @case ('share') {
+                          <label>Object to share
+                            <select class="select sm" (change)="setKindItem(k, i, { icon: val($event) })">
+                              @for (o of objects; track o.key) { <option [value]="o.key" [selected]="o.key === it.icon">{{ o.fil }} · {{ o.en }}</option> }
+                            </select>
+                          </label>
+                          <label>How many things <input class="input sm n" type="number" min="2" max="30" [value]="it.total" (change)="setKindItem(k, i, { total: num($event) })" placeholder="12" /></label>
+                          <label>How many plates (2 to 6) <input class="input sm n" type="number" min="2" max="6" [value]="it.groups" (change)="setKindItem(k, i, { groups: num($event) })" placeholder="3" /></label>
+                          <label class="grow">Story the child reads <input class="input sm" [value]="it.prompt" (input)="setKindItem(k, i, { prompt: val($event) }, false)" placeholder="e.g. Hatiin ang 12 kendi sa 3 plato." /></label>
+                          <span class="ans-chip">Each gets: {{ it.answer }}</span>
+                        }
+                        @case ('story') {
+                          <label class="grow">Word problem the child reads
+                            <textarea class="textarea sm" rows="3" [value]="it.prompt" (input)="setKindItem(k, i, { prompt: val($event) }, false)" placeholder="e.g. May 5 mangga si Ana. Binigyan siya ni Lola ng 4 pa. Ilan lahat ang mangga ni Ana?"></textarea>
+                          </label>
+                          <label>Correct answer <input class="input sm n" inputmode="numeric" [value]="it.answer" (input)="setKindItem(k, i, { answer: val($event) }, false)" placeholder="9" /></label>
+                        }
+                      }
+                      @if (it.choices?.length) { <span class="choices-chip">Choices: {{ it.choices!.join(' · ') }}</span> }
+                      @if (kd === 'share' && uneven(it)) { <span class="warn-text">{{ it.total }} does not share evenly onto {{ it.groups }} plates.</span> }
+                      @if (kd === 'hear' || kd === 'story') {
+                        <pl-voice-recorder class="krec" [audioId]="it.audioId" [label]="kd === 'hear' ? 'Record the number (optional)' : 'Read the story aloud (optional)'" hint="" (recorded)="onItemRecorded(k, i, $event)" (removed)="onItemRecordingRemoved(k, i)" />
+                      }
+                    </div>
+                    <button type="button" class="icon" (click)="removeItem(k, i)" [disabled]="s.items.length < 2" [attr.aria-label]="'Remove question ' + it.n">✕</button>
+                  </div>
+                }
+              </div>
+              <button type="button" class="add" (click)="addKindItem(k)">+ Add a question</button>
+            } @else {
             <table class="keys">
-              <thead><tr><th>No.</th><th>Shown to the child</th><th>Correct answer</th><th>Also accept (separate with ;)</th><th></th></tr></thead>
+              <thead><tr><th>No.</th><th>Question shown to the child</th><th>Correct answer</th><th>Also accept <small>(optional, separate with ;)</small></th><th></th></tr></thead>
               <tbody>
                 @for (it of s.items; track $index; let i = $index) {
                   <tr [class.empty]="!it.answer.trim()">
                     <td class="n">{{ it.n }}.</td>
-                    <td><input class="input b" [value]="it.prompt" (input)="setItem(k, i, 'prompt', val($event))" [attr.aria-label]="'Item ' + it.n" /></td>
-                    <td><input class="input" [value]="it.answer" (input)="setItem(k, i, 'answer', val($event))" [attr.aria-label]="'Answer to item ' + it.n" placeholder="Answer" /></td>
-                    <td><input class="input" [value]="(it.accept ?? []).join('; ')" (input)="setAccept(k, i, val($event))" [attr.aria-label]="'Other answers for item ' + it.n" placeholder="—" /></td>
+                    <td><input class="input b" [value]="it.prompt" (input)="setItem(k, i, 'prompt', val($event))" [attr.aria-label]="'Question ' + it.n" placeholder="e.g. 538" /></td>
+                    <td><input class="input" [value]="it.answer" (input)="setItem(k, i, 'answer', val($event))" [attr.aria-label]="'Correct answer to question ' + it.n" placeholder="e.g. five hundred thirty-eight" /></td>
+                    <td><input class="input" [value]="(it.accept ?? []).join('; ')" (input)="setAccept(k, i, val($event))" [attr.aria-label]="'Other answers for question ' + it.n" placeholder="e.g. five hundred and thirty-eight" /></td>
                     <td><button type="button" class="icon" (click)="remove(k, i)" [attr.aria-label]="'Remove item ' + it.n">✕</button></td>
                   </tr>
                 }
               </tbody>
             </table>
-            <button type="button" class="add" (click)="addItem(k)">+ Add item</button>
+            <button type="button" class="add" (click)="addItem(k)">+ Add a question</button>
+            }
           }
         }
       </div>
+    }
+    @if (adding()) {
+      <!-- What can go on this page: one activity per page, so a page with one offers the rest. -->
+      <div class="add-menu" role="group" aria-label="Add to this page">
+        <p class="am-title">Add to this page</p>
+        <div class="am-grid">
+          @for (t of addable(); track t) {
+            <button type="button" class="am-item" (click)="addBlock(t)">
+              <i aria-hidden="true">{{ blockInfo[t].icon }}</i>
+              <span><b>{{ blockInfo[t].label }}</b><small>{{ blockInfo[t].hint }}</small></span>
+            </button>
+          }
+        </div>
+        <button type="button" class="am-cancel" (click)="adding.set(false)">Cancel</button>
+      </div>
+    } @else if (addMenu() && blocks().length < maxBlocks) {
+      <button type="button" class="add add-block" (click)="adding.set(true)">+ Add to this page</button>
     }
   `,
   styles: `
@@ -119,6 +339,9 @@ type Loose = Record<string, unknown> & { items?: Record<string, unknown>[] };
     .bh { display: flex; align-items: center; gap: 8px; font: 700 11.5px var(--font); letter-spacing: .07em; text-transform: uppercase; color: var(--icon); }
     .bh i { font-style: normal; text-transform: none; letter-spacing: 0; color: var(--accent); font-size: 13px; min-width: 18px; }
     .bh .hint { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--muted); font-size: 12px; }
+    .on-phone { display: flex; gap: 7px; align-items: flex-start; margin: -2px 0 2px; font-size: 12.5px; line-height: 1.4; color: var(--ink-2); }
+    .on-phone svg { flex: none; margin-top: 2px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; }
+    .on-phone b { color: var(--title); font-weight: 700; }
     .input { min-height: 36px; padding: 6px 10px; font-size: 14px; }
     .input.b { font-weight: 700; }
     .ttl { font-weight: 700; }
@@ -146,12 +369,243 @@ type Loose = Record<string, unknown> & { items?: Record<string, unknown>[] };
     .keys td { padding: 3px 6px; }
     .keys td.n { width: 36px; font-weight: 700; color: var(--title); }
     .keys tr.empty .input:not(.b) { border-color: #e0b04d; background: var(--warn-bg); }
+    .notice {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 8px 8px 12px; border-radius: 10px;
+      background: var(--accent-tint); border: 1px solid var(--accent-tint-2); color: var(--title); animation: notice-in .2s ease-out;
+    }
+    .notice svg { flex: none; color: var(--accent); }
+    .notice p { flex: 1 1 220px; margin: 0; font-size: 13.5px; line-height: 1.4; color: var(--ink-2); }
+    .notice b { color: var(--title); }
+    .dismiss { width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; display: grid; place-items: center; }
+    .dismiss:hover { background: rgba(20, 27, 24, .06); color: var(--ink); }
+    @keyframes notice-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+    @media (prefers-reduced-motion: reduce) { .notice { animation: none; } }
+    /* A block chosen from the ribbon lands in its place: it rises in, then a soft ring fades around it. */
+    .block.land { animation: blk-land .44s cubic-bezier(.2, .8, .2, 1) both, blk-ring 1.3s ease-out .3s; }
+    @keyframes blk-land { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
+    @keyframes blk-ring {
+      0% { box-shadow: 0 0 0 0 rgba(20, 107, 96, 0); }
+      20% { box-shadow: 0 0 0 4px rgba(20, 107, 96, .24); }
+      100% { box-shadow: 0 0 0 12px rgba(20, 107, 96, 0); }
+    }
+    @media (prefers-reduced-motion: reduce) { .block.land { animation: none; } }
+    /* Phones: a block's name keeps its line (its hint goes under it), and nothing to read under 12 px. */
+    @media (max-width: 599px) {
+      .bh { flex-wrap: wrap; font-size: 12px; }
+      .bh .hint { order: 3; flex-basis: 100%; margin-left: 0; }
+    }
+    /* Touch screens: fields and buttons 44 px to tap (small buttons keep their look, with a wider touch area). */
+    @media (pointer: coarse) {
+      .input, .ans .select { min-height: 44px; }
+      .icon, .add, .tool, .dismiss { position: relative; }
+      .icon::after, .dismiss::after { content: ""; position: absolute; inset: -7px; }
+      .tool::after { content: ""; position: absolute; inset: -9px -4px; }
+      .add::after { content: ""; position: absolute; inset: -12px -6px; }
+    }
+    .tools { display: inline-flex; gap: 4px; margin-left: 10px; }
+    .tool {
+      width: 26px; height: 26px; border-radius: 7px; border: 1px solid var(--line); background: #fff; color: var(--muted); font-size: 12px;
+      cursor: pointer; letter-spacing: 0; display: inline-grid; place-items: center; padding: 0;
+    }
+    .tool svg path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+    .tool:hover:not(:disabled) { color: var(--title); border-color: var(--line-2, #c9d3cf); }
+    .tool.del:hover { color: var(--bad); border-color: var(--bad); }
+    .tool:disabled { opacity: .4; cursor: default; }
+    .add-block { padding: 4px 0; }
+    .add-menu { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 8px; background: #fff; display: grid; gap: 8px; }
+    .am-title { margin: 0; font: 700 13px var(--font); color: var(--title); }
+    .am-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px; }
+    .am-item {
+      display: flex; gap: 10px; align-items: flex-start; text-align: left; padding: 8px 10px; border-radius: 10px;
+      border: 1px solid var(--line); background: var(--surface-2); cursor: pointer; font: inherit; color: var(--ink);
+    }
+    .am-item:hover, .am-item:focus-visible { border-color: var(--accent); background: var(--accent-tint); }
+    .am-item i { font-style: normal; color: var(--accent); font-weight: 700; min-width: 20px; }
+    .am-item span { display: grid; gap: 1px; }
+    .am-item b { font-size: 13.5px; color: var(--title); }
+    .am-item small { font-size: 12px; color: var(--muted); line-height: 1.35; }
+    .am-cancel {
+      justify-self: start; padding: 2px 0; border: 0; background: none; cursor: pointer; font: 700 13px var(--font);
+      color: var(--accent); text-decoration: underline; text-underline-offset: 3px;
+    }
+    /* ---- Number activities ---- */
+    /* Examples in empty fields are light, so they never look like typed answers. */
+    .input::placeholder, .textarea::placeholder { font-weight: 400; color: #9aa59f; opacity: 1; }
+    /* Every field has a formal label above it. */
+    .fl { display: grid; gap: 4px; min-width: 0; }
+    .fl.grow { flex: 1 1 240px; }
+    .fl-l { font-size: 12.5px; font-weight: 700; color: var(--ink-2); }
+    .fl-l small, .keys th small { font-weight: 400; color: var(--muted); }
+    .row.two.heads { margin-bottom: -4px; }
+    .set-head { align-items: flex-end; }
+    .pair { align-items: end; }
+    .kind-chip {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 6px; border-radius: 999px; background: #fff;
+      border: 1px solid var(--line); font-size: 13px; font-weight: 700; color: var(--title);
+    }
+    .kind-chip small { margin-left: 4px; font-weight: 400; color: var(--muted); }
+    .kitems { display: grid; gap: 8px; }
+    .kitem { display: grid; grid-template-columns: 30px minmax(0, 1fr) 32px; gap: 8px; align-items: start; padding: 8px 8px 8px 10px; border-radius: 10px; background: #fff; border: 1px solid var(--line); }
+    .kitem.warn { border-color: #e0b04d; background: var(--warn-bg); }
+    .kn { font-weight: 700; color: var(--title); padding-top: 8px; }
+    .kfields { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; }
+    .kfields label { display: grid; gap: 3px; font-size: 12px; font-weight: 700; color: var(--muted); }
+    .kfields label.grow { flex: 1 1 240px; }
+    .input.sm, .select.sm { min-height: 34px; padding: 4px 8px; font-size: 14px; }
+    .input.sm.n { width: 84px; text-align: center; font-weight: 700; }
+    .textarea.sm { min-height: 0; padding: 6px 8px; font-size: 14px; }
+    .shown { font-size: 13px; color: var(--ink-2); padding-bottom: 8px; }
+    .ans-chip, .choices-chip { padding: 4px 10px; border-radius: 999px; background: var(--accent-tint); color: var(--title); font-size: 12.5px; font-weight: 700; margin-bottom: 5px; }
+    .choices-chip { background: var(--surface-2); border: 1px solid var(--line); font-weight: 400; color: var(--ink-2); }
+    .warn-text { flex-basis: 100%; font-size: 12.5px; color: var(--warn, #8a5a00); }
+    /* "This looks like a title": the one-click way to make it the list's heading. */
+    .as-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; margin-top: 8px; padding: 8px 10px 8px 12px;
+      border-radius: 10px; background: var(--accent-tint, #edf5f0); border: 1px solid var(--accent-tint-2, #d6e7dd); font-size: 13px; color: var(--title, #0e3f36);
+    }
+    .krec { flex-basis: 100%; }
   `,
 })
 export class BlockEditor {
   readonly blocks = input.required<Block[]>();
+  /** "+ Add to this page" under the blocks (off when the editor's ribbon adds them). */
+  readonly addMenu = input(true);
+  /** The place of a block just chosen from the ribbon: it animates into place. */
+  readonly landing = input<number | null>(null);
   readonly changed = output<Block[]>();
+  /** Something was removed (after `changed`): the editor shows the message with Undo. */
+  readonly removed = output<string>();
+  /** "Preview this Activity" from the notice after the way of answering changed. */
+  readonly previewSet = output<void>();
+  private readonly confirm = inject(Confirm);
+  private readonly trash = inject(MediaTrash);
   readonly answerTypes = ANSWER_TYPES;
+  readonly label = answerTypeLabel;
+  readonly blockInfo = BLOCK_INFO;
+  readonly maxBlocks = MAX_BLOCKS;
+  /** The activity whose way of answering was just changed (it shows the notice). */
+  readonly noticeAt = signal<number | null>(null);
+  /** "+ Add to this page" is open. */
+  readonly adding = signal(false);
+  /** What can be added: one activity per page (a second one goes on a page of its own). */
+  readonly addable = computed(() => BLOCK_TYPES.filter((t) => t !== 'set' || !this.blocks().some((b) => b.type === 'set')));
+
+  addBlock(type: BlockType): void {
+    this.adding.set(false);
+    this.changed.emit([...this.blocks(), emptyBlock(type)]);
+  }
+
+  /** A Text block that looks like the title of the list below it: that list's name ("Number Cards"), or null. */
+  headingFor(k: number): string | null {
+    const next = headingTarget(this.blocks(), k);
+    return next ? BLOCK_INFO[next.type].label : null;
+  }
+
+  /** One click: the title becomes the list's heading (Undo puts it back). */
+  useAsHeading(k: number): void {
+    const b = this.blocks()[k];
+    const next = headingTarget(this.blocks(), k);
+    if (!next || b?.type !== 'text') return;
+    this.noticeAt.set(null);
+    this.changed.emit(moveIntoHeading(this.blocks(), k));
+    this.removed.emit(`“${b.text.trim()}” is now the heading of the ${BLOCK_INFO[next.type].label}.`);
+  }
+
+  // ---------- Number activities ----------
+  readonly objects = OBJECTS;
+  readonly kinfo = kindInfo;
+  readonly icon = subjectIcon;
+  readonly uneven = unevenShare;
+
+  num(e: Event): number {
+    return Number((e.target as HTMLInputElement).value);
+  }
+
+  askOf(v: string): SetItem['ask'] {
+    return v === 'before' || v === 'after' ? v : 'between';
+  }
+
+  tensOf(it: SetItem): number {
+    return Math.floor((Number(it.answer) || 0) / 10);
+  }
+
+  onesOf(it: SetItem): number {
+    return (Number(it.answer) || 0) % 10;
+  }
+
+  /** A question changed: its words, answer and choices are made again from its numbers (not when only the words were typed). */
+  setKindItem(k: number, i: number, patch: Partial<SetItem>, rebuild = true): void {
+    this.update(k, (b) => {
+      const s = b as unknown as SetBlock;
+      const merged = { ...s.items[i], ...patch };
+      s.items[i] = rebuild ? buildItem((s.kind ?? 'practice') as SetKind, merged) : merged;
+    });
+  }
+
+  addKindItem(k: number): void {
+    this.update(k, (b) => {
+      const s = b as unknown as SetBlock;
+      s.items.push(nextItem(s));
+    });
+  }
+
+  /** Removes a question, with its recording (kept until the editor closes, so Undo can bring it back). */
+  removeItem(k: number, i: number): void {
+    const set = this.blocks()[k];
+    void this.trash.drop(set.type === 'set' ? set.items[i]?.audioId : undefined);
+    this.remove(k, i);
+  }
+
+  onItemRecorded(k: number, i: number, rec: Recording): void {
+    this.setKindItem(k, i, { audioId: rec.audioId, audioBytes: rec.audioBytes, audioSeconds: rec.audioSeconds }, false);
+  }
+
+  onItemRecordingRemoved(k: number, i: number): void {
+    this.update(k, (b) => {
+      const it = (b as unknown as SetBlock).items[i];
+      delete it.audioId;
+      delete it.audioBytes;
+      delete it.audioSeconds;
+    });
+    this.removed.emit('Recording deleted.');
+  }
+
+  moveBlock(k: number, delta: -1 | 1): void {
+    const next = [...this.blocks()];
+    const to = k + delta;
+    if (to < 0 || to >= next.length) return;
+    [next[k], next[to]] = [next[to], next[k]];
+    this.noticeAt.set(null);
+    this.changed.emit(next);
+  }
+
+  /**
+   * A page keeps at least one block (the page itself is removed with its own button). A block with something
+   * written in it asks first; an empty one goes at once. Either way, Undo can bring it back.
+   */
+  async removeBlock(k: number): Promise<void> {
+    const b = this.blocks()[k];
+    if (!b || this.blocks().length < 2) return;
+    const label = BLOCK_INFO[b.type].label;
+    if (blockHasContent(b)) {
+      const ok = await this.confirm.ask({
+        title: `Remove the ${label} from this page?`,
+        detail: 'What you wrote in it is removed with it. Right after, Undo (Ctrl+Z) can bring it back.',
+        action: `Remove ${label}`,
+      });
+      if (!ok) return;
+    }
+    const at = this.blocks().indexOf(b);
+    if (at < 0) return;
+    this.noticeAt.set(null);
+    this.changed.emit(this.blocks().filter((_, i) => i !== at));
+    this.removed.emit(`${label} removed from the page.`);
+  }
+
+  setAnswer(k: number, value: string): void {
+    this.set(k, 'answer', value);
+    this.noticeAt.set(k);
+  }
 
   val(e: Event): string {
     return (e.target as HTMLInputElement).value;
@@ -206,7 +660,10 @@ export class BlockEditor {
     });
   }
 
+  /** One item (a to-do line, word card, step, question …): no question first, Undo right after. */
   remove(k: number, i: number): void {
+    const type = this.blocks()[k]?.type;
     this.update(k, (b) => (b.items as unknown[]).splice(i, 1));
+    if (type) this.removed.emit(`${ITEM_NAME[type]} removed.`);
   }
 }

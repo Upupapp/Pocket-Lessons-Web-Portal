@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { LessonPage } from '../../core/models';
+import { needsVoice } from '../../core/lesson-parts';
 import { FormDialog } from '../../shared/form-dialog';
 import { Recording, VoiceRecorder } from '../../shared/voice-recorder';
 
@@ -13,16 +14,17 @@ import { Recording, VoiceRecorder } from '../../shared/voice-recorder';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormDialog, VoiceRecorder],
   template: `
-    <pl-form-dialog #dlg title="Record all pages" [eyebrow]="'Page ' + (page() + 1) + ' of ' + pages().length" [lead]="lead()" [wide]="true" (closed)="closed.emit()">
-      @if (pages()[page()]; as p) {
+    <pl-form-dialog #dlg title="Record all reading pages" [eyebrow]="'Page ' + ((order()[page()]?.i ?? 0) + 1) + ' · ' + (page() + 1) + ' of ' + order().length" [lead]="lead()" [wide]="true" (closed)="closed.emit()">
+      @if (order()[page()]; as cur) {
+        @let p = cur.p;
         <div class="ra">
           <p class="words" [class.long]="p.text.length > 160">{{ p.text || '(This page has no words yet.)' }}</p>
           @if (p.voice === 'computer') { <p class="cv">Now: computer voice. Record yours to replace it.</p> }
-          <pl-voice-recorder [audioId]="p.voice === 'computer' ? undefined : p.audioId" label="Record this page" (recorded)="onRecorded($event)" (removed)="removed.emit(page())" />
-          <ol class="dots" aria-label="Pages">
-            @for (x of pages(); track x.id; let i = $index) {
+          <pl-voice-recorder [audioId]="p.voice === 'computer' ? undefined : p.audioId" label="Record this page" (recorded)="onRecorded($event)" (removed)="removed.emit(cur.i)" />
+          <ol class="dots" aria-label="Reading pages">
+            @for (x of order(); track x.p.id; let k = $index) {
               <li>
-                <button type="button" [class.here]="i === page()" [class.done]="!!x.audioId && x.voice !== 'computer'" (click)="page.set(i)" [attr.aria-label]="'Page ' + (i + 1) + (x.audioId ? ', recorded' : ', needs your voice')">{{ i + 1 }}</button>
+                <button type="button" [class.here]="k === page()" [class.done]="!!x.p.audioId && x.p.voice !== 'computer'" (click)="page.set(k)" [attr.aria-label]="'Page ' + (x.i + 1) + (x.p.audioId ? ', recorded' : ', needs your voice')">{{ x.i + 1 }}</button>
               </li>
             }
           </ol>
@@ -31,7 +33,7 @@ import { Recording, VoiceRecorder } from '../../shared/voice-recorder';
       <div class="dlg-actions">
         <button type="button" class="btn btn-ghost" (click)="step(-1)" [disabled]="page() === 0">‹ Previous</button>
         @if (left() === 0) {
-          <button type="button" class="btn btn-primary" (click)="dlg.close()">Done · all pages recorded</button>
+          <button type="button" class="btn btn-primary" (click)="dlg.close()">Done · all reading pages recorded</button>
         } @else {
           <button type="button" class="btn btn-primary" (click)="next()">{{ isLast() ? 'Done' : 'Next page ›' }}</button>
         }
@@ -57,30 +59,41 @@ export class RecordAll {
   readonly removed = output<number>();
   readonly closed = output<void>();
 
+  /** The reading pages, with their place in the lesson (lists, cards and activities need no recording). */
+  readonly order = computed(() =>
+    this.pages()
+      .map((p, i) => ({ p, i }))
+      .filter((x) => needsVoice(x.p)),
+  );
+  /** Where we are among the reading pages. */
   readonly page = signal(0);
-  readonly left = computed(() => this.pages().filter((p) => !p.audioId || p.voice === 'computer').length);
-  readonly isLast = computed(() => this.page() >= this.pages().length - 1);
+  readonly left = computed(() => this.order().filter((x) => !x.p.audioId || x.p.voice === 'computer').length);
+  readonly isLast = computed(() => this.page() >= this.order().length - 1);
   readonly lead = computed(() =>
-    this.left() ? `${this.left()} ${this.left() === 1 ? 'page needs' : 'pages need'} your voice. Each take is saved as you go.` : 'Every page has your voice.',
+    this.left()
+      ? `${this.left()} reading ${this.left() === 1 ? 'page needs' : 'pages need'} your voice. Each take is saved as you go.`
+      : 'Every reading page has your voice.',
   );
 
   ngOnInit(): void {
-    this.page.set(Math.min(Math.max(0, this.start()), this.pages().length - 1));
+    const at = this.order().findIndex((x) => x.i >= this.start());
+    this.page.set(Math.max(0, at));
   }
 
   onRecorded(rec: Recording): void {
-    this.recorded.emit({ index: this.page(), rec });
+    const cur = this.order()[this.page()];
+    if (cur) this.recorded.emit({ index: cur.i, rec });
   }
 
   step(d: -1 | 1): void {
-    this.page.update((p) => Math.min(Math.max(0, p + d), this.pages().length - 1));
+    this.page.update((p) => Math.min(Math.max(0, p + d), this.order().length - 1));
   }
 
-  /** Next page that still needs a voice, or simply the next page. */
+  /** Next reading page that still needs a voice, or simply the next one. */
   next(): void {
-    const ps = this.pages();
-    for (let i = this.page() + 1; i < ps.length; i++) {
-      if (!ps[i].audioId || ps[i].voice === 'computer') return this.page.set(i);
+    const ps = this.order();
+    for (let k = this.page() + 1; k < ps.length; k++) {
+      if (!ps[k].p.audioId || ps[k].p.voice === 'computer') return this.page.set(k);
     }
     if (!this.isLast()) this.step(1);
   }

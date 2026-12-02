@@ -1,0 +1,32 @@
+// The end of the lesson on the preview's phone, in phone points like the rest of its screen (lesson-preview-screen.scss).
+// ---------- Finish ----------
+.finish { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 12); padding: 0 calc(var(--u) * 20) calc(var(--u) * 22); position: relative; text-align: center; }
+.confetti { position: absolute; top: 0; left: 0; width: 100%; height: calc(var(--u) * 120); animation: fall 1.2s ease-out both; }
+.finish pl-guide { margin-top: calc(var(--u) * 26); }
+.finish h3 { font-family: var(--c-title, var(--serif)); font-size: calc(var(--u) * 24); color: var(--c-deep, var(--c-teal)); }
+.part-end { justify-content: center; }
+.part-end .finish-actions { margin-top: calc(var(--u) * 18); }
+// Two result cards, one above the other, so the learning-day card has room for its short explanation.
+.tiles { display: grid; gap: calc(var(--u) * 10); align-self: stretch; }
+.tile { border-radius: calc(var(--u) * 16); overflow: hidden; border: 2px solid; display: grid; grid-template-rows: auto 1fr; }
+.tile > span { display: grid; place-items: center; min-height: calc(var(--u) * 30); font-size: max(10px, calc(var(--u) * 11)); line-height: 1.15; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: calc(var(--u) * 4) calc(var(--u) * 8); color: #fff; }
+.tv { background: #fff; padding: calc(var(--u) * 8) calc(var(--u) * 12) calc(var(--u) * 10); display: grid; justify-items: center; gap: calc(var(--u) * 2); }
+.tv strong { font-size: calc(var(--u) * 22); line-height: 1.2; display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 8); }
+.tv strong.none { font-size: calc(var(--u) * 17); }
+.tv small { font-size: max(10px, calc(var(--u) * 12.5)); line-height: 1.35; color: var(--ink-2); max-width: 34ch; }
+.tile.teal { border-color: var(--c-teal); > span { background: var(--c-teal); color: var(--c-on, #fff); } strong { color: var(--c-deep, var(--c-teal)); } }
+.tile.day { border-color: var(--c-sun); > span { background: var(--c-sun); color: #5a4300; } strong { color: #8a5a00; } }
+.sun-ic { width: calc(var(--u) * 20); height: calc(var(--u) * 20); border-radius: 50%; background: var(--c-sun); box-shadow: 0 0 0 calc(var(--u) * 3) #fff, 0 0 0 calc(var(--u) * 5) var(--c-sun); }
+.review { align-self: stretch; display: grid; gap: calc(var(--u) * 6); padding: calc(var(--u) * 10) calc(var(--u) * 12); border-radius: calc(var(--u) * 16); background: #fff; border: 2px dashed var(--line); text-align: left; }
+.review > span { font-size: max(10px, calc(var(--u) * 12)); font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.review div { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 6); }
+.review b { padding: calc(var(--u) * 4) calc(var(--u) * 10); border-radius: calc(var(--u) * 999); background: var(--sun-soft); color: #5a4300; font-size: max(10px, calc(var(--u) * 14)); }
+.ring {
+  --p: 0%; width: calc(var(--u) * 138); height: calc(var(--u) * 138); border-radius: 50%; display: grid; place-content: center;
+  background: radial-gradient(closest-side, #fff 76%, transparent 77%), conic-gradient(#d9a92c var(--p), #f3e7c4 0);
+  strong { font-size: calc(var(--u) * 34); line-height: 1; } span { font-weight: 700; color: var(--muted); }
+  &.pass { background: radial-gradient(closest-side, #fff 76%, transparent 77%), conic-gradient(var(--c-teal) var(--p), #e8e1d1 0); strong { color: var(--c-teal); } }
+}
+.msg { font-weight: 700; font-size: calc(var(--u) * 15); color: var(--ink-2); }
+.finish-actions { margin-top: auto; align-self: stretch; display: grid; gap: calc(var(--u) * 8); }
+.again { border: 0; background: none; font: 700 calc(var(--u) * 15) var(--font); color: var(--c-teal); cursor: pointer; padding: calc(var(--u) * 8); }

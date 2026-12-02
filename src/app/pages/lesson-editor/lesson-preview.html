@@ -1,18 +1,29 @@
-<!-- A native modal dialog sits in the browser's top layer: above the portal's header, footer and sidebar,
-     whatever stacking the page uses (the wave background gives the content area its own layer). -->
-<dialog #dlg class="pv" aria-label="Child view preview" (cancel)="$event.preventDefault(); closed.emit()" (click)="outside($event)">
-<div class="dialog">
-  <header class="bar">
-    <div>
-      <strong>{{ lesson().title || 'Untitled lesson' }}</strong>
-      <p class="small muted">Preview as the child</p>
-    </div>
-    <button type="button" class="x" (click)="closed.emit()" aria-label="Close preview">✕</button>
-  </header>
+<!-- BALIK on the child's screen, as on the phone: beside TULOY (or SURIIN), when there is a screen before this one. -->
+<ng-template #balik>
+  <button type="button" class="back" (click)="back()" aria-label="Balik">
+    <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+  </button>
+</ng-template>
 
-  <div class="stage">
-    <!-- ================= PHONE ================= -->
-    <!-- An Android phone, as in the Subject Themes walkthrough: punch-hole camera, 3:02 status bar, gesture handle. -->
+<!-- A reading page's picture: the teacher's, or the world's own pictures with "No picture yet" (for the teacher). -->
+<ng-template #pictureTpl let-p let-kind="kind">
+  <span class="pic" [class]="'pic ' + kind">
+    @if (p.pictureId) {
+      <pl-media-image [mediaId]="p.pictureId" alt="" />
+    } @else {
+      <span class="scene-world" aria-hidden="true">
+        <img class="f f1" [src]="icon(theme().icons[0])" alt="" />
+        <img class="f f2" [src]="icon(theme().icons[1])" alt="" />
+        <img class="f f3" [src]="icon(theme().icons[2])" alt="" />
+        <img class="hero" [src]="icon(theme().hero)" alt="" />
+      </span>
+      <span class="no-pic">No picture yet</span>
+    }
+  </span>
+</ng-template>
+
+<!-- The phone, drawn once: in the pop-up beside the teacher notes, or inline beside the editor (live). -->
+<ng-template #phoneTpl>
     <div class="phone" role="group" aria-label="Android phone showing the child's screen">
       <span class="key power" aria-hidden="true"></span>
       <span class="key volume" aria-hidden="true"></span>
@@ -56,7 +67,7 @@
                 }
               </ol>
               <div class="coach-row">
-                <pl-coach [mood]="'happy'" [size]="66" />
+                <pl-guide [pose]="guidePose()" [size]="92" height="calc(var(--u) * 92)" />
                 <p class="bubble">{{ isCheckpoint() ? 'Kaya mo ’yan! Sagutin natin ang mga tanong.' : 'Handa ka na? Tara, magbasa tayo!' }}</p>
               </div>
               <div class="lesson-card">
@@ -64,7 +75,7 @@
                 <div class="chips">
                   <span><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="2.4" /><path d="M12 9v4l2.5 2M9 2.5h6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none" /></svg>{{ lesson().minutes }} min</span>
                   <span>{{ lesson().pages.length }} pahina</span>
-                  @if (questionCount() + setQuestions()) { <span>{{ questionCount() + setQuestions() }} tanong</span> }
+                  @if (questionCount()) { <span>{{ questionCount() }} tanong</span> }
                 </div>
               </div>
               <button type="button" class="cta" (click)="begin()">SIMULAN</button>
@@ -76,63 +87,230 @@
             <div class="topbar">
               <button type="button" class="ghost-x" (click)="restart()" aria-label="Leave lesson">✕</button>
               <div class="pbar" role="progressbar" [attr.aria-valuenow]="progress()" aria-valuemin="0" aria-valuemax="100"><span [style.width.%]="progress()"></span></div>
+              @if (liveTimer(); as lt) {
+                <!-- The part's timer: a calm ring and the time left (never red); it gives a little hop each second at the end. -->
+                <span class="tmr" [class.low]="lt.left <= 10 && !lt.up" [class.up]="lt.up" [class.brk]="lt.kind === 'break'" role="timer" [attr.aria-label]="lt.up ? 'Oras na' : clock(lt.left) + ' pa'">
+                  <svg viewBox="0 0 36 36" aria-hidden="true"><circle class="trk" cx="18" cy="18" r="14" /><circle class="arc" cx="18" cy="18" r="14" [style.stroke-dashoffset]="87.96 * (1 - lt.left / lt.timer.seconds)" /></svg>
+                  <b>{{ lt.up ? 'Oras na' : clock(lt.left) }}</b>
+                </span>
+              }
               <span class="sun" [style.--fill.%]="progress()" aria-hidden="true"></span>
             </div>
 
-            @if (onPage(); as p) {
-             @if (p.blocks?.length) {
-              <!-- A page built from blocks (AHA Math lessons), as on the phone. Re-created for every page. -->
-              @for (pid of [p.id]; track pid) {
-                @if (setOf(p); as s) {
-                  <pl-child-set [block]="s" [hero]="icon(theme().hero)" (finished)="next()" />
-                } @else {
-                  <div class="body"><pl-child-page [page]="p" [size]="textSize()" /></div>
-                  <div class="foot"><button type="button" class="cta" (click)="next()">TULOY</button></div>
+            @if (onPart(); as pc) {
+              <!-- A part of the lesson routine opens with its own card. When the lesson's To-Do List names its parts,
+                   the list shows here too, the part just finished ready to tick (as on the phone). -->
+              <div class="body part-open" [class.with-todo]="!!cardTodo()">
+                <span class="po-count">Bahagi {{ pc.n }} ng {{ pc.total }}</span>
+                <span class="po-icon" aria-hidden="true"><svg width="40" height="40" viewBox="0 0 24 24"><path [attr.d]="pc.icon" /></svg></span>
+                <h3>{{ pc.title }}</h3>
+                @if (pc.fil) { <p>{{ pc.fil }}</p> }
+                @if (partTimerHere(); as ph) {
+                  <!-- The part has a timer: how long, before the child starts it. -->
+                  <span class="po-timer" [class.brk]="ph.kind === 'break'">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11M6.5 20.5h11M8 3.5v3.3a4 4 0 0 0 1.6 3.2L12 12l2.4 2a4 4 0 0 1 1.6 3.2v3.3M16 3.5v3.3a4 4 0 0 1-1.6 3.2L12 12l-2.4 2A4 4 0 0 0 8 17.2v3.3" /></svg>
+                    {{ ph.kind === 'break' ? 'Pahinga · ' + timerFil(ph.timer.seconds) : timerFil(ph.timer.seconds) + ' para sagutan' }}
+                  </span>
                 }
-              }
-             } @else {
-              <div class="body">
-                <div class="pic" [class.small]="words().length > 20">
-                  @if (p.pictureId) {
-                    <pl-media-image [mediaId]="p.pictureId" alt="" />
-                  } @else {
-                    <div class="scene-world" aria-hidden="true">
-                      <img class="f f1" [src]="icon(theme().icons[0])" alt="" />
-                      <img class="f f2" [src]="icon(theme().icons[1])" alt="" />
-                      <img class="f f3" [src]="icon(theme().icons[2])" alt="" />
-                      <img class="hero" [src]="icon(theme().hero)" alt="" />
-                    </div>
-                    <span class="no-pic">No picture yet</span>
+                @if (cardTodo(); as ct) {
+                  @for (k of [pc.section + ':' + index() + ':' + run()]; track k) {
+                    <pl-part-todo [lines]="ct.lines" [title]="ct.title" [run]="ct.run" [ready]="ct.ready" [now]="ct.now" (toggle)="onCardTick($event)" />
                   }
+                }
+                <pl-guide [pose]="guidePose()" [size]="cardTodo() ? 84 : 118" [height]="cardTodo() ? 'calc(var(--u) * 84)' : 'calc(var(--u) * 118)'" />
+              </div>
+              <div class="foot">@if (canBack()) { <ng-container [ngTemplateOutlet]="balik" /> }<button type="button" class="cta" (click)="next()">TULOY</button></div>
+            } @else if (onPage(); as p) {
+             @if (songPage()) {
+              <!-- A Sing-Along Page, as on the phone: the song verse by verse in the order it is sung (the Chorus again after
+                   every verse below it), the line being sung lit word by word. A tap on a line sings it again. -->
+              <div class="body rd sg">
+                <div class="rd-head">
+                  <div class="rd-name">
+                    @if (p.section) { <span class="rd-part">{{ p.section }}</span> }
+                    <strong class="rd-title">{{ lesson().title || 'Aralin' }}</strong>
+                  </div>
+                  <pl-guide [pose]="guidePose()" height="calc(var(--u) * 56)" />
                 </div>
-                <!-- As on the phone: the lesson font on pad-paper lines, at the level's fixed size, all in full ink. -->
-                <div class="paper">
-                  <p class="words" lang="fil" [style.--fs]="textSize()">
-                    @for (w of words(); track $index) {
-                      <span [class.lit]="$index === litWord()">{{ w }}</span>{{ ' ' }}
+                @if (p.song?.title) {
+                  <p class="sg-title" plFit="line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM9 18.5V6l11-2.5V16M20 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z" /></svg>{{ p.song?.title }}</p>
+                }
+                <ng-container [ngTemplateOutlet]="pictureTpl" [ngTemplateOutletContext]="{ $implicit: p, kind: 'strip' }" />
+                @if (songVerse(); as sv) {
+                  <div class="sg-card" [class.koro]="sv.verse.koro" [style.--fs]="songSize()">
+                    @if (sv.verse.koro) { <span class="sg-koro">CHORUS</span> }
+                    @for (ln of sv.lines; track $index) {
+                      <button type="button" class="sg-line" [class.on]="isLit(ln)" (click)="singFrom(ln.first)" [attr.aria-label]="'Kantahin mula rito: ' + ln.text">
+                        @for (w of ln.words; track $index; let k = $index) { <span [class.lit]="ln.first + k === litWord()">{{ w }}</span>{{ ' ' }} }
+                      </button>
                     }
-                  </p>
-                </div>
-                <div class="listen">
-                  <button type="button" class="speaker" (click)="playPage()" [disabled]="!p.audioId" [attr.aria-label]="playing() === 'page' ? 'Playing' : 'Play teacher voice'">
-                    @if (playing() === 'page') {
-                      <span class="eq"><i></i><i></i><i></i></span>
-                    } @else {
-                      <svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg>
-                    }
+                  </div>
+                  @if (songView().length > 1) {
+                    <div class="sg-dots" role="group" aria-label="Verses of the song">
+                      @for (o of songOrder(); track $index; let j = $index) {
+                        <button type="button" [class.on]="j === screenAt()" [class.k]="o === 'Chorus'" (click)="goVerse(j)" [attr.aria-label]="o === 'Chorus' ? 'Chorus' : 'Verse ' + o" [attr.aria-current]="j === screenAt() ? 'true' : null">{{ o === 'Chorus' ? 'C' : o }}</button>
+                      }
+                    </div>
+                  }
+                } @else {
+                  <p class="sg-empty">Wala pang awit sa pahinang ito.</p>
+                }
+                <!-- The teacher's singing, as on the phone: Ulitin, Kantahin / Ihinto, Mabagal. -->
+                <div class="rd-ctrl">
+                  <button type="button" class="rc" (click)="replay()" [disabled]="!p.audioId">
+                    <span class="disc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v4h4" /></svg></span>
+                    <span>Ulitin</span>
                   </button>
-                  <span>{{ p.audioId ? 'Pakinggan si Teacher' : 'Wala pang boses ang pahinang ito' }}</span>
+                  <button type="button" class="rc big" (click)="listen()" [disabled]="!p.audioId" [attr.aria-label]="p.audioId ? null : 'Wala pang boses ang awit na ito'">
+                    <span class="disc">
+                      @if (playing() === 'page') {
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.5v13M15.5 5.5v13" /></svg>
+                      } @else {
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M8 5.5l11 6.5-11 6.5z" /></svg>
+                      }
+                    </span>
+                    <span>{{ !p.audioId ? 'Wala pang boses' : playing() === 'page' ? 'Ihinto' : 'Kantahin' }}</span>
+                  </button>
+                  <button type="button" class="rc" [class.on]="slow()" (click)="toggleSlow()" [disabled]="!p.audioId" [attr.aria-pressed]="slow()">
+                    <span class="disc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 1 1-6 2.5" stroke-dasharray="2.4 2.6" /><path class="fill" d="M10 8.5l5.5 3.5-5.5 3.5z" /></svg></span>
+                    <span>{{ slow() ? 'Normal' : 'Mabagal' }}</span>
+                  </button>
                 </div>
               </div>
               <div class="foot">
+                @if (canBack()) { <ng-container [ngTemplateOutlet]="balik" /> }
+                <button type="button" class="cta" (click)="next()">TULOY</button>
+              </div>
+             } @else if (p.blocks?.length) {
+              <!-- A page built from blocks (AHA Math lessons), as on the phone. Re-created for every page, and for
+                   every way of answering tried in an activity preview. -->
+              @for (key of [p.id + ':' + (shownSet()?.answer ?? '') + ':' + run()]; track key) {
+                @if (shownSet(); as s) {
+                  <pl-child-set
+                    [block]="s"
+                    [hero]="icon(theme().hero)"
+                    [saved]="setProgress()[p.id] ?? null"
+                    [canBack]="canBack()"
+                    (back)="back()"
+                    (progress)="onSetProgress(p, $event)"
+                    (answered)="onSetAnswered(p, $event)"
+                    (finished)="next()"
+                  />
+                } @else {
+                  <div class="body bk">
+                    <!-- As on the phone: the part, the lesson's name on its first page, the page number, and the guide. -->
+                    <div class="rd-head bk-head">
+                      <div class="rd-name">
+                        @if (p.section) { <span class="rd-part">{{ p.section }}</span> }
+                        @if (pageNo() === 1) { <strong class="rd-title">{{ lesson().title || 'Aralin' }}</strong> }
+                        @if (lesson().pages.length > 1) { <span class="bk-count">Pahina {{ pageNo() }} sa {{ lesson().pages.length }}</span> }
+                      </div>
+                      <pl-guide [pose]="guidePose()" [size]="50" height="calc(var(--u) * 50)" />
+                    </div>
+                    <!-- The lists answer the child's taps; what the child did stays when they come back to the page. -->
+                    <pl-child-page [page]="p" [size]="blockSize()" [saved]="blockSaved(p)" (progress)="onBlockProgress(p, $event)" />
+                  </div>
+                  <div class="foot bk-foot">
+                    @if (canBack()) { <ng-container [ngTemplateOutlet]="balik" /> }
+                    <!-- A recording made before lists stopped taking one still plays, as on the phone. -->
+                    @if (p.audioId) {
+                      <button type="button" class="rc mk" [class.on]="playing() === 'page'" (click)="replay()">
+                        <span class="disc"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" /></svg></span>
+                        <span>Makinig</span>
+                      </button>
+                    }
+                    <button type="button" class="cta" (click)="next()">TULOY</button>
+                  </div>
+                }
+              }
+             } @else {
+              <!-- A reading page in the lesson's display style (Pad Paper, Storybook or Focus Card). The text size is
+                   fixed by the reading level, so a long page takes more screens instead of smaller words. -->
+              @let st = shownStyle();
+              <div [class]="'body rd ' + st">
+                <!-- As on the phone: the part and the lesson's name at the top, the guide beside them. -->
+                <div class="rd-head">
+                  <div class="rd-name">
+                    @if (p.section) { <span class="rd-part">{{ p.section }}</span> }
+                    <strong class="rd-title">{{ lesson().title || 'Aralin' }}</strong>
+                  </div>
+                  <pl-guide [pose]="guidePose()" height="calc(var(--u) * 56)" />
+                </div>
+                <!-- As on the phone: Pad Paper has the picture strip above the ruled paper; Storybook puts a bigger picture
+                     at the top of its book page; Focus Card has a small strip at the top of its card. -->
+                @if (st === 'focus') {
+                  <button type="button" class="focus-card" (click)="goScreen(screenAt() + 1)" [attr.aria-label]="'Card ' + (screenAt() + 1) + ' of ' + screens().length">
+                    <ng-container [ngTemplateOutlet]="pictureTpl" [ngTemplateOutletContext]="{ $implicit: p, kind: 'strip' }" />
+                    <p class="words" lang="fil" plFit="words" [style.--fs]="readSize()">
+                      @for (x of screenWords(); track x.i) { <span [class.lit]="x.i === litWord()">{{ x.w }}</span>{{ ' ' }} }
+                    </p>
+                    @if (screens().length > 1 && screenAt() < screens().length - 1) {
+                      <span class="tap-hint"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V11m0-.5a1.5 1.5 0 0 1 3 0v3.5a6 6 0 0 1-6 6h-.6a6 6 0 0 1-4.6-2.2L4.6 15a1.5 1.5 0 0 1 2.3-1.9L9 15.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>Pindutin ang card para sa susunod</span>
+                    }
+                  </button>
+                  @if (screens().length > 1) {
+                    <div class="pager">
+                      <button type="button" class="pg-arrow" (click)="goScreen(screenAt() - 1)" [disabled]="screenAt() === 0" aria-label="Previous card">
+                        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                      </button>
+                      <span class="dots" aria-hidden="true">@for (s of screens(); track $index) { <i [class.on]="$index === screenAt()"></i> }</span>
+                      <span class="pg-count">{{ screenAt() + 1 }} ng {{ screens().length }}</span>
+                      <button type="button" class="pg-arrow" (click)="goScreen(screenAt() + 1)" [disabled]="screenAt() >= screens().length - 1" aria-label="Next card">
+                        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                      </button>
+                    </div>
+                  }
+                } @else if (st === 'storybook') {
+                  <div class="paper book">
+                    <ng-container [ngTemplateOutlet]="pictureTpl" [ngTemplateOutletContext]="{ $implicit: p, kind: 'big' }" />
+                    <p class="words" lang="fil" plFit="words" [style.--fs]="readSize()">
+                      @for (x of screenWords(); track x.i) { <span [class.lit]="x.i === litWord()">{{ x.w }}</span>{{ ' ' }} }
+                    </p>
+                    @if (screens().length > 1) { <span class="pg-num">Pahina {{ screenAt() + 1 }} ng {{ screens().length }}</span> }
+                  </div>
+                } @else {
+                  <ng-container [ngTemplateOutlet]="pictureTpl" [ngTemplateOutletContext]="{ $implicit: p, kind: 'small' }" />
+                  <div class="paper">
+                    <p class="words" lang="fil" plFit="words" [style.--fs]="readSize()">
+                      @for (x of screenWords(); track x.i) { <span [class.lit]="x.i === litWord()">{{ x.w }}</span>{{ ' ' }} }
+                    </p>
+                    @if (screens().length > 1) { <span class="pg-num">Pahina {{ screenAt() + 1 }} ng {{ screens().length }}</span> }
+                  </div>
+                }
+                <!-- The teacher's voice, as on the phone: Ulitin (from the start), Makinig / Ihinto, Mabagal (slower).
+                     A page not recorded yet says so under the middle button, in the same small words as the others. -->
+                <div class="rd-ctrl">
+                  <button type="button" class="rc" (click)="replay()" [disabled]="!p.audioId">
+                    <span class="disc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v4h4" /></svg></span>
+                    <span>Ulitin</span>
+                  </button>
+                  <button type="button" class="rc big" (click)="listen()" [disabled]="!p.audioId" [attr.aria-label]="p.audioId ? null : 'Wala pang boses ang pahinang ito'">
+                    <span class="disc">
+                      @if (playing() === 'page') {
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.5v13M15.5 5.5v13" /></svg>
+                      } @else {
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M8 5.5l11 6.5-11 6.5z" /></svg>
+                      }
+                    </span>
+                    <span>{{ !p.audioId ? 'Wala pang boses' : playing() === 'page' ? 'Ihinto' : 'Makinig' }}</span>
+                  </button>
+                  <button type="button" class="rc" [class.on]="slow()" (click)="toggleSlow()" [disabled]="!p.audioId" [attr.aria-pressed]="slow()">
+                    <span class="disc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 1 1-6 2.5" stroke-dasharray="2.4 2.6" /><path class="fill" d="M10 8.5l5.5 3.5-5.5 3.5z" /></svg></span>
+                    <span>{{ slow() ? 'Normal' : 'Mabagal' }}</span>
+                  </button>
+                </div>
+              </div>
+              <div class="foot">
+                @if (canBack()) { <ng-container [ngTemplateOutlet]="balik" /> }
                 <button type="button" class="cta" (click)="next()">TULOY</button>
               </div>
              }
             } @else if (onActivity(); as a) {
-              <div class="body">
+              <!-- While the guide has its moment after SURIIN (guide-moment.ts) taps wait, and the sheet comes after. -->
+              <div class="body" [attr.inert]="moment() ? '' : null">
                 <p class="kicker">{{ isCheckpoint() ? 'Tanong ' + (step()!.n + 1) + ' ng ' + questionCount() : 'Pakinggan at piliin' }}</p>
                 <div class="ask">
-                  <pl-coach [mood]="coachMood()" [size]="64" />
+                  <pl-guide [pose]="guidePose()" [size]="76" height="calc(var(--u) * 76)" [hops]="false" [style.visibility]="flying() ? 'hidden' : null" />
                   <div class="bubble q">
                     <button type="button" class="mini-speaker" (click)="playQuestion()" [disabled]="!a.audioId" [class.on]="playing() === 'question'" aria-label="Play question">
                       <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg>
@@ -148,18 +326,20 @@
                   }
                 </div>
               </div>
-              <div class="foot">
-                <button type="button" class="cta" (click)="check()" [disabled]="picked() === null || feedback() !== null">SURIIN</button>
+              <div class="foot" [class.wait]="!!moment()" [attr.inert]="moment() ? '' : null">
+@if (canBack()) { <ng-container [ngTemplateOutlet]="balik" /> }
+                <button type="button" class="cta" (click)="check()" [disabled]="picked() === null || (feedback() !== null && !moment())">SURIIN</button>
               </div>
+              @if (flying()) { <pl-guide-moment [plan]="moment()!" /> }
 
-              @if (feedback(); as fb) {
+              @if (shownFeedback(); as fb) {
                 <div class="sheet" [class]="fb" role="status">
                   @if (fb === 'good') {
                     <div class="sheet-head">
                       <span class="badge"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
                       <div><strong>Magaling!</strong><span>Tama ang sagot mo.</span></div>
                     </div>
-                    <button type="button" class="cta" (click)="next()">TULOY</button>
+                    <div class="acts">@if (canBack()) { <ng-container [ngTemplateOutlet]="balik" /> }<button type="button" class="cta" (click)="next()">TULOY</button></div>
                   } @else if (fb === 'retry') {
                     <div class="sheet-head">
                       <span class="badge">?</span>
@@ -171,22 +351,59 @@
                       <span class="badge">!</span>
                       <div><strong>Ang tamang sagot:</strong><span>{{ letters[a.answer] }}) {{ a.choices[a.answer] }} · babalikan natin ito</span></div>
                     </div>
-                    <button type="button" class="cta" (click)="next()">TULOY</button>
+                    <div class="acts">@if (canBack()) { <ng-container [ngTemplateOutlet]="balik" /> }<button type="button" class="cta" (click)="next()">TULOY</button></div>
                   }
                 </div>
               }
+            }
+            @if (timerCard(); as tc) {
+              <!-- The part timer's moment (as on the phone): "Time's Up!" with TULOY, or a break the child waits out. -->
+              <div class="tu-wrap" role="alertdialog" aria-modal="true" [attr.aria-label]="tc.kind === 'wait' ? 'Sandali lang' : 'Time’s Up'">
+                <div class="tu" [class.wait]="tc.kind === 'wait'">
+                  @if (tc.kind === 'wait') {
+                    <pl-guide pose="celebrate" [size]="96" height="calc(var(--u) * 96)" />
+                    <h3>Sandali lang!</h3>
+                    <p>Pahinga pa tayo. Tuloy tayo pagkatapos ng oras.</p>
+                    <span class="tu-clock" role="timer">
+                      <svg viewBox="0 0 36 36" aria-hidden="true"><circle class="trk" cx="18" cy="18" r="14" /><circle class="arc" cx="18" cy="18" r="14" [style.stroke-dashoffset]="87.96 * (1 - (liveTimer()?.left ?? 0) / (liveTimer()?.timer?.seconds || 1))" /></svg>
+                      <b>{{ clock(liveTimer()?.left ?? 0) }}</b>
+                    </span>
+                  } @else {
+                    @let brk = partTimerHere()?.kind === 'break';
+                    @let moveOn = partTimerHere()?.timer?.timeUp === 'move-on';
+                    <pl-guide [pose]="brk ? 'celebrate' : moveOn ? 'cheer' : 'encourage'" [size]="104" height="calc(var(--u) * 104)" />
+                    <h3>Time’s Up!</h3>
+                    <p>{{ brk ? 'Tapos na ang pahinga. Tuloy na tayo!' : moveOn ? 'Magaling! Tara na sa susunod na bahagi.' : 'Tapusin mo na ang iyong sagot.' }}</p>
+                    <button type="button" class="cta" (click)="timerGo()">TULOY</button>
+                  }
+                </div>
+              </div>
             }
           }
 
           <!-- ---------- FINISH ---------- -->
           @case ('finish') {
+           @if (!whole()) {
+            <!-- A part, page or activity previewed on its own ends here; on the phone the lesson carries on. -->
+            <div class="finish part-end">
+              <pl-guide pose="cheer" [size]="130" height="calc(var(--u) * 130)" />
+              <h3>{{ scope().kind === 'activity' ? 'Tapos na ang gawain!' : scope().kind === 'page' ? 'Tapos na ang pahina!' : 'Tapos na ang bahaging ito!' }}</h3>
+              @if (questionCount()) {
+                <p class="msg">{{ firstTryRight() }} sa {{ questionCount() }} na tanong ang tama sa unang subok.</p>
+              }
+              <div class="finish-actions">
+                <button type="button" class="cta" (click)="restart()">ULITIN</button>
+                <button type="button" class="again" (click)="closed.emit()">Isara ang preview</button>
+              </div>
+            </div>
+           } @else {
             <div class="finish">
               <svg class="confetti" viewBox="0 0 300 120" aria-hidden="true">
                 <g><rect x="30" y="20" width="10" height="5" rx="2" fill="#F6CC59" transform="rotate(20 35 22)" /><rect x="250" y="30" width="10" height="5" rx="2" fill="#146B60" transform="rotate(-25 255 32)" />
                 <circle cx="80" cy="60" r="4" fill="#E9806F" /><circle cx="220" cy="70" r="4" fill="#F6CC59" /><rect x="120" y="14" width="8" height="4" rx="2" fill="#8CC7E8" transform="rotate(35 124 16)" />
                 <rect x="180" y="18" width="9" height="4" rx="2" fill="#E9806F" transform="rotate(-15 184 20)" /><circle cx="40" cy="96" r="3" fill="#146B60" /><circle cx="270" cy="96" r="3" fill="#8CC7E8" /></g>
               </svg>
-              <pl-coach [mood]="coachMood()" [size]="104" />
+              <pl-guide [pose]="guidePose()" [size]="132" height="calc(var(--u) * 132)" />
 
               @if (isCheckpoint()) {
                 <h3>{{ passed() ? 'Pumasa ka!' : 'Konting practice pa!' }}</h3>
@@ -200,12 +417,23 @@
                 <h3>Natapos mo ang aralin!</h3>
                 <div class="tiles">
                   <div class="tile teal">
-                    <span>Tama agad</span>
-                    <strong>{{ questionCount() ? firstTryRight() + '/' + questionCount() : '—' }}</strong>
+                    <span>Tama sa Unang Subok</span>
+                    <div class="tv">
+                      @if (questionCount()) {
+                        <strong>{{ firstTryRight() }} sa {{ questionCount() }}</strong>
+                        <small>na tanong</small>
+                      } @else {
+                        <strong class="none">Walang tanong</strong>
+                        <small>sa araling ito</small>
+                      }
+                    </div>
                   </div>
                   <div class="tile day">
-                    <span>Araw ng pag-aaral</span>
-                    <strong><i class="sun-ic"></i> +1</strong>
+                    <span>Araw ng Pag-aaral</span>
+                    <div class="tv">
+                      <strong><i class="sun-ic"></i> +1</strong>
+                      <small>Naitala ang pag-aaral mo ngayong araw. Nakikita ito ng magulang mo at ni Teacher.</small>
+                    </div>
                   </div>
                 </div>
                 @if ((lesson().reviewWords ?? []).length) {
@@ -222,35 +450,166 @@
                 <button type="button" class="again" (click)="restart()">Ulitin</button>
               </div>
             </div>
+           }
           }
         }
       </div>
     </div>
+</ng-template>
+
+@if (inline()) {
+  <!-- Beside the editor: the child's phone on the page being edited, updating as the teacher types. -->
+  <div class="pv-inline">
+    <ng-container [ngTemplateOutlet]="phoneTpl" />
+  </div>
+} @else {
+<!-- A native modal dialog sits in the browser's top layer: above the portal's header, footer and sidebar,
+     whatever stacking the page uses (the wave background gives the content area its own layer). -->
+<dialog #dlg class="pv" [attr.aria-label]="scopeTitle()" (cancel)="$event.preventDefault(); closed.emit()" (click)="outside($event)">
+<div class="dialog">
+  <header class="bar">
+    <div>
+      <strong>{{ scopeTitle() }}</strong>
+      <p class="small muted">{{ scopeDetail() }}</p>
+    </div>
+    <button type="button" class="x" (click)="closed.emit()" aria-label="Close preview">✕</button>
+  </header>
+
+  <div class="stage">
+    <!-- Narrow screens: the phone comes first, with where the child is and Start over just above it. -->
+    <div class="mini-bar">
+      <span class="mini-step">{{ screen() === 'step' ? counter() : explain().tag }}</span>
+      <button type="button" class="btn btn-ghost btn-sm" (click)="startOver()">
+        <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4.5v4h4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        Start over
+      </button>
+    </div>
+    <ng-container [ngTemplateOutlet]="phoneTpl" />
 
     <!-- ================= TEACHER NOTES ================= -->
-    <aside class="explain" aria-live="polite">
-      <span class="tag">{{ explain().tag }}</span>
-      <h3>{{ explain().title }}</h3>
-      <p>{{ explain().body }}</p>
+    <aside class="explain" [class.closed]="!notesOpen()">
+      <!-- Narrow screens: the notes and options open below the phone on a tap. -->
+      <button type="button" class="notes-toggle" (click)="notesOpen.set(!notesOpen())" [attr.aria-expanded]="notesOpen()">
+        Teacher notes and options
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="notesOpen() ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+      </button>
+      <div class="explain-text" aria-live="polite">
+        <span class="tag">{{ explain().tag }}</span>
+        <h3>{{ explain().title }}</h3>
+        <p>{{ explain().body }}</p>
+      </div>
 
-      <ol class="flow">
-        <li [class.on]="screen() === 'start'">Start the circle</li>
-        <li [class.on]="screen() === 'step' && !!onPage()">Read along with your voice</li>
-        <li [class.on]="screen() === 'step' && !!onActivity()">{{ isCheckpoint() ? 'Answer the story questions' : 'Tap practice' }}</li>
-        <li [class.on]="screen() === 'finish'">{{ isCheckpoint() ? 'Pass or practise more' : 'Finish and review words' }}</li>
-      </ol>
+      @if (activitySet(); as s) {
+       @if (!s.kind || s.kind === 'practice') {
+        <!-- Activity preview: try each way of answering on the phone, then keep the one that fits.
+             (A number activity answers in its own way, so it has no switch.) -->
+        <div class="answer-switch">
+          <p class="as-label" id="as-label">Child answers with</p>
+          <div class="seg" role="group" aria-labelledby="as-label">
+            @for (a of answerTypes; track a.key) {
+              <button type="button" [class.on]="shownAnswer() === a.key" [attr.aria-pressed]="shownAnswer() === a.key" (click)="tryAnswer(a.key)">{{ a.label }}</button>
+            }
+          </div>
+          @if (shownAnswer() !== s.answer) {
+            <div class="as-use">
+              <button type="button" class="btn btn-primary btn-sm" (click)="useThis()">Use this one</button>
+              <span class="small muted">Children still get {{ answerLabel(s.answer) }} until you choose this.</span>
+            </div>
+          } @else {
+            <p class="small as-now" role="status">{{ usedNote() || 'This is how children answer it now.' }}</p>
+          }
+        </div>
+       }
+      }
+
+      @if (readingPage() && screen() === 'step') {
+        <!-- Reading pages: try each display style on the phone, then keep the one that fits (mock-up A4). -->
+        <div class="style-switch">
+          <p class="as-label" id="ds-label">Display style</p>
+          <div class="seg" role="group" aria-labelledby="ds-label">
+            @for (s of styleCounts(); track s.key) {
+              <button type="button" [class.on]="shownStyle() === s.key" [attr.aria-pressed]="shownStyle() === s.key" (click)="tryStyle(s.key)">{{ s.label }}</button>
+            }
+          </div>
+          <p class="small style-hint">{{ styleHint() }}</p>
+          <div class="style-cards">
+            @for (s of styleCounts(); track s.key) {
+              <div class="sc-card" [class.on]="shownStyle() === s.key"><b>{{ s.label }}</b><span>This page: {{ plural(s.count, s.key === 'focus' ? 'card' : 'screen') }}</span></div>
+            }
+          </div>
+          <div class="sizes">
+            <p class="sz-title">Text size follows the reading level</p>
+            <p class="small muted">
+              This lesson is for {{ lesson().level }} readers, so the words are {{ textSize() }} pt in all three styles.
+              @if (readScale() < 100) {
+                This page is set to {{ readScale() }}%, so its words are {{ readSize() }} pt.
+              } @else {
+                To fit more words on a screen, set this page's Text size smaller in the editor.
+              }
+              Children cannot make the text bigger or smaller.
+            </p>
+            <div class="sz-row">
+              @for (z of sizes; track z.size) { <span [class.on]="z.size === textSize()">{{ z.levels }} · {{ z.size }} pt</span> }
+            </div>
+          </div>
+          @if (styleOverride()) {
+            <div class="as-use">
+              <button type="button" class="btn btn-primary btn-sm" (click)="useThisStyle()">Use this one</button>
+              <span class="small muted">This lesson uses {{ styleLabel(lesson().displayStyle) }} now.</span>
+            </div>
+          } @else {
+            <p class="small as-now" role="status">{{ styleNote() || 'This lesson uses ' + styleLabel(lesson().displayStyle) + ' now.' }}</p>
+          }
+        </div>
+      }
+
+      @if (partTimerHere(); as ph) {
+        <!-- A timer on this part: what it does, and "Skip to Time's Up" so the teacher does not wait it out. -->
+        <div class="timer-note">
+          <p class="as-label">Timer on this part</p>
+          <p class="small">{{ timerNote() }} {{ liveTimer() ? (liveTimer()!.up ? 'The time is up.' : clock(liveTimer()!.left) + ' left.') : ph.kind === 'break' ? '' : 'It starts on the part’s activity pages.' }}</p>
+          <div class="as-use">
+            <button type="button" class="btn btn-ghost btn-sm" (click)="skipToTimeUp()" [disabled]="!liveTimer() || liveTimer()!.up">Skip to Time’s Up</button>
+          </div>
+        </div>
+      }
+
+      @if (shuffles()) {
+        <div class="shuffle-again">
+          <p class="small muted">Shuffle is on: the activities in each part come in a new order every time the lesson is played.</p>
+          <button type="button" class="btn btn-ghost btn-sm" (click)="shuffleAgain()">Shuffle again</button>
+        </div>
+      }
+
+      @if (whole()) {
+        <ol class="flow">
+          <li [class.on]="screen() === 'start'">Start the circle</li>
+          <li [class.on]="screen() === 'step' && !!onPage()">Read along with your voice</li>
+          <li [class.on]="screen() === 'step' && !!onActivity()">{{ isCheckpoint() ? 'Answer the story questions' : 'Tap practice' }}</li>
+          <li [class.on]="screen() === 'finish'">{{ isCheckpoint() ? 'Pass or practise more' : 'Finish and review words' }}</li>
+        </ol>
+      }
 
       @if (screen() === 'step') {
         <div class="jump">
           <span class="small muted">{{ counter() }}</span>
           <div>
             <button type="button" class="btn btn-ghost btn-sm" (click)="back()">‹ Back</button>
-            <button type="button" class="btn btn-ghost btn-sm" (click)="next()">Skip ›</button>
+            <button type="button" class="btn btn-ghost btn-sm" (click)="next(true)">Skip ›</button>
           </div>
         </div>
       }
-      <p class="note">Child screens are in Filipino. Words light up evenly in this preview; exact word timing comes with the read-along editor.</p>
+      <!-- Start over: outside the phone, so the child's screen stays as the child sees it. -->
+      <div class="restart-row">
+        <button type="button" class="btn btn-ghost btn-sm" (click)="startOver()">
+          <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4.5v4h4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          Start over
+        </button>
+        <span class="small muted">From the start, with every answer cleared{{ shuffles() ? ' and the activities in a new order' : '' }}.</span>
+      </div>
+      <p class="note">Child screens are in Filipino. Words light up at the word timing you set for a page; without one, evenly across the recording.</p>
     </aside>
   </div>
 </div>
 </dialog>
+}

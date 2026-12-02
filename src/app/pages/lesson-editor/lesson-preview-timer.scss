@@ -1,0 +1,57 @@
+// ---------- Part timers on the child's screen (core/part-timers.ts), as on the phone ----------
+// A calm ring with the time left, never red: the world's colour, warming to its highlight in the last 10 seconds, when
+// the timer gives a little hop each second.
+.tmr {
+  flex: none; display: inline-flex; align-items: center; gap: calc(var(--u) * 5); padding: calc(var(--u) * 3) calc(var(--u) * 10) calc(var(--u) * 3) calc(var(--u) * 3);
+  border-radius: calc(var(--u) * 999); background: #fff; border: 2px solid var(--c-soft, var(--line)); color: var(--c-deep, var(--c-teal));
+  svg { width: calc(var(--u) * 26); height: calc(var(--u) * 26); transform: rotate(-90deg); }
+  b { font: 700 max(10px, calc(var(--u) * 14))/1 var(--font); font-variant-numeric: tabular-nums; }
+  &.low { border-color: var(--c-sun); animation: tmr-hop 1s ease-in-out infinite; }
+  &.low .arc { stroke: var(--c-sun-d, var(--c-sun)); }
+  &.up { background: var(--c-soft, #fff); }
+  &.brk { border-style: dashed; }
+}
+.tmr, .tu-clock {
+  .trk { fill: none; stroke: color-mix(in srgb, var(--c-teal) 16%, #fff); stroke-width: 5; }
+  .arc { fill: none; stroke: var(--c-teal); stroke-width: 5; stroke-linecap: round; stroke-dasharray: 87.96; transition: stroke-dashoffset .25s linear; }
+}
+@keyframes tmr-hop { 0%, 55%, 100% { transform: translateY(0); } 25% { transform: translateY(calc(var(--u) * -4)); } }
+
+// The part card says how long the part's timer is.
+.po-timer {
+  display: inline-flex; align-items: center; gap: calc(var(--u) * 6); padding: calc(var(--u) * 5) calc(var(--u) * 12); border-radius: calc(var(--u) * 999);
+  background: #fff; border: 2px solid var(--c-sun); color: var(--c-deep, var(--c-teal)); font: 700 max(10px, calc(var(--u) * 14)) var(--font);
+  svg { width: calc(var(--u) * 16); height: calc(var(--u) * 16); }
+  svg path { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  &.brk { border-style: dashed; }
+}
+
+// "Time's Up!" and a break being waited out: a card over the child's screen.
+.tu-wrap {
+  position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; padding: calc(var(--u) * 18);
+  background: color-mix(in srgb, var(--c-deep, #0d4d45) 32%, transparent);
+}
+.tu {
+  width: 100%; display: grid; justify-items: center; gap: calc(var(--u) * 8); padding: calc(var(--u) * 16) calc(var(--u) * 18) calc(var(--u) * 18);
+  border-radius: calc(var(--u) * 28); background: #fff; border: 3px solid var(--c-sun); text-align: center;
+  box-shadow: 0 calc(var(--u) * 6) 0 color-mix(in srgb, var(--c-sun) 55%, #c79a1c);
+  animation: tu-in .32s cubic-bezier(.2, .8, .2, 1.2) both;
+  h3 { margin: 0; font: 700 calc(var(--u) * 28)/1.15 var(--c-title, var(--serif)); color: var(--c-deep, var(--c-teal)); }
+  p { margin: 0; font: 700 calc(var(--u) * 17)/1.35 var(--font); color: var(--ink); }
+  .cta { width: 100%; margin-top: calc(var(--u) * 6); }
+}
+.tu-clock {
+  position: relative; display: grid; place-items: center; width: calc(var(--u) * 96); height: calc(var(--u) * 96); margin-top: calc(var(--u) * 4);
+  svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+  b { position: relative; font: 700 calc(var(--u) * 24)/1 var(--font); font-variant-numeric: tabular-nums; color: var(--c-deep, var(--c-teal)); }
+}
+@keyframes tu-in { from { transform: scale(.86); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+// Teacher notes: the timer on this part, with "Skip to Time's Up".
+.timer-note { display: grid; gap: 6px; padding: 12px 0 2px; border-top: 1px solid var(--line); }
+.timer-note p { margin: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tmr.low, .tu { animation: none; }
+  .tmr .arc, .tu-clock .arc { transition: none; }
+}

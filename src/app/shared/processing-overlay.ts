@@ -198,14 +198,14 @@ function readSource(el: Element): Source | null {
   `,
   styles: `
     :host { display: contents; }
-    .dlg { border: 0; padding: 0; margin: 0; background: transparent; width: 100vw; height: 100vh; max-width: none; max-height: none; overflow: hidden; color: var(--ink); }
+    .dlg { border: 0; padding: 0; margin: 0; background: transparent; width: 100vw; height: var(--screen-h, 100vh); max-width: none; max-height: none; overflow: hidden; color: var(--ink); }
     .dlg::backdrop { background: transparent; }
     .dlg:not([open]) { display: none; }
     .scrim { position: fixed; inset: 0; background: rgba(14, 42, 37, .34); -webkit-backdrop-filter: blur(6px) saturate(.85); backdrop-filter: blur(6px) saturate(.85); }
 
     .panel {
       position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
-      width: min(448px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: hidden;
+      width: min(448px, calc(100vw - 32px)); max-height: calc(var(--screen-h, 100vh) - 32px); overflow: hidden;
       background: #fff; border: 1px solid #e3e7e2; border-radius: 24px; box-shadow: 0 40px 90px -30px rgba(14, 63, 54, .55), 0 2px 6px rgba(14, 63, 54, .08);
     }
     .panel.compact { width: min(400px, calc(100vw - 32px)); }
