@@ -4,18 +4,25 @@
  * Keep the keys and the required list in step with the server (src/teaching/pack-checks.ts).
  */
 import { Activity, Lesson, MAX_CHOICES, MIN_CHOICES, PACK_LIMIT_BYTES, uid } from './models';
+import { needsVoice, partName } from './lesson-parts';
+import { clock, shortTimers } from './part-timers';
 import type { SubjectKey } from './subjects';
 
-export type CheckKey = 'title' | 'subject' | 'text' | 'voice' | 'activities' | 'checkpoint' | 'review' | 'class' | 'size';
+export type CheckKey = 'pages' | 'title' | 'subject' | 'text' | 'voice' | 'timer' | 'activities' | 'checkpoint' | 'review' | 'class' | 'size';
 
-/** These three can never be skipped: nobody would get the lesson, a child would get stuck, or it is too heavy. */
-export const REQUIRED_CHECKS: readonly CheckKey[] = ['activities', 'class', 'size'];
+/**
+ * These can never be skipped: there would be nothing to play, no world to show it in, nobody would get it,
+ * a child would get stuck, or it is too heavy.
+ */
+export const REQUIRED_CHECKS: readonly CheckKey[] = ['pages', 'subject', 'activities', 'class', 'size'];
 
 export const CHECK_LABELS: Record<CheckKey, string> = {
+  pages: 'Lesson has at least one page',
   title: 'Lesson has a title',
   subject: 'Subject chosen',
   text: 'Every page has text',
-  voice: 'Every page has your recorded voice',
+  voice: 'Every reading page has your recorded voice',
+  timer: 'Part timers are longer than your voice in them',
   activities: 'Activities are complete',
   checkpoint: 'Checkpoint has questions',
   review: 'Suggested questions are checked',
@@ -25,10 +32,12 @@ export const CHECK_LABELS: Record<CheckKey, string> = {
 
 /** What the child gets when a skippable check is skipped (shown before "Publish anyway"). */
 export const IF_SKIPPED: Record<CheckKey, string> = {
+  pages: '',
   title: 'The lesson shows the unit title and part number instead.',
-  subject: 'The lesson appears in the General world.',
-  text: 'Those pages show only the picture and your voice.',
-  voice: 'Those pages play silently: the words still light up, but children who cannot read yet will need help.',
+  subject: '',
+  text: 'Pages without text show only the picture and your voice; activities without an instruction start straight with the questions.',
+  voice: 'Those reading pages play silently: the words still light up, but children who cannot read yet will need help.',
+  timer: 'The time can run out while your voice still plays. With “Let the child finish” the child still finishes; with “Move on” they may miss the end.',
   activities: '',
   checkpoint: 'The checkpoint plays as a normal story lesson, with no quiz.',
   review: 'The suggested questions are used as they are.',
@@ -46,7 +55,8 @@ export type FixKind =
   | 'computer-voice'
   | 'suggest'
   | 'ask-admin'
-  | 'lighter';
+  | 'lighter'
+  | 'timer';
 
 /** One missing part: what it is, where it is, and what can be done about it. */
 export interface Issue {
@@ -98,6 +108,10 @@ export function lessonIssues(lesson: Lesson, bytes: number, canSendToClass: bool
   const qWord = checkpoint ? 'Question' : 'Activity';
 
   // Required
+  if (!lesson.pages.length) {
+    out.push({ id: 'pages', check: 'pages', required: true, where: 'Pages', what: 'The lesson is empty: add a page or a part', target: 'start-empty' });
+  }
+  if (!lesson.subject) out.push({ id: 'subject', check: 'subject', required: true, where: 'Lesson basics', what: 'No subject chosen', target: 'f-subject', focus: 'select', fix: 'subject' });
   lesson.activities.forEach((a, i) => {
     const problem = questionProblem(a);
     if (problem) {
@@ -109,6 +123,19 @@ export function lessonIssues(lesson: Lesson, bytes: number, canSendToClass: bool
     for (const b of p.blocks ?? []) {
       if (b.type !== 'set') continue;
       const empty = b.items.filter((it) => !it.prompt.trim() || !it.answer.trim()).map((it) => it.n);
+      // Fair Sharing: the things must share out evenly, or no answer is right.
+      const uneven = b.kind === 'share' ? b.items.filter((it) => it.groups && it.total && it.total % it.groups !== 0) : [];
+      if (uneven.length) {
+        out.push({
+          id: `share-${p.id}`,
+          check: 'activities',
+          required: true,
+          where: `Page ${i + 1} · ${b.title}`,
+          what: `Question ${uneven.map((it) => it.n).join(', ')} does not share out evenly`,
+          target: `pg-${p.id}`,
+          focus: 'input',
+        });
+      }
       if (!b.items.length || empty.length) {
         out.push({
           id: `set-${p.id}-${b.title}`,
@@ -131,17 +158,36 @@ export function lessonIssues(lesson: Lesson, bytes: number, canSendToClass: bool
 
   // Can be finished later
   if (!lesson.title.trim()) out.push({ id: 'title', check: 'title', required: false, where: 'Lesson title', what: 'No title yet', target: 'f-title', focus: 'input', fix: 'title' });
-  if (!lesson.subject) out.push({ id: 'subject', check: 'subject', required: false, where: 'Lesson basics', what: 'No subject chosen', target: 'f-subject', focus: 'select', fix: 'subject' });
   lesson.pages.forEach((p, i) => {
     if (!p.text.trim()) {
-      out.push({ id: `text-${p.id}`, check: 'text', required: false, where: `Page ${i + 1}`, what: 'No text', target: `pg-${p.id}`, focus: 'textarea', fix: lesson.pages.length > 1 ? 'remove-page' : undefined, index: i });
+      // An activity's text is its instruction line: say so, go to that field, and never offer to remove the activity.
+      const set = p.blocks?.find((b) => b.type === 'set');
+      out.push(
+        set
+          ? { id: `text-${p.id}`, check: 'text', required: false, where: `Page ${i + 1} · ${set.title}`, what: 'No instruction yet', target: `pg-${p.id}`, focus: 'input.instr', index: i }
+          : { id: `text-${p.id}`, check: 'text', required: false, where: `Page ${i + 1}`, what: 'No text', target: `pg-${p.id}`, focus: 'textarea', fix: lesson.pages.length > 1 ? 'remove-page' : undefined, index: i },
+      );
     }
   });
+  // Only reading pages need the teacher's voice (lists, cards and activities don't).
   lesson.pages.forEach((p, i) => {
-    if (!p.audioId) {
+    if (needsVoice(p) && !p.audioId) {
       out.push({ id: `voice-${p.id}`, check: 'voice', required: false, where: `Page ${i + 1}${p.text.trim() ? ' · ' + snippet(p.text) : ''}`, what: 'Needs your voice', target: `pg-${p.id}`, focus: 'pl-voice-recorder button', fix: 'record-all', index: i });
     }
   });
+  // A part timer shorter than the voice on the pages it counts on: the time could run out while the voice plays.
+  for (const s of shortTimers(lesson.pages, lesson.partTimers)) {
+    out.push({
+      id: `timer-${s.part}`,
+      check: 'timer',
+      required: false,
+      where: `${partName(s.part).title} · timer ${clock(s.timer)}`,
+      what: `Your voice in it is ${clock(s.voice)}: give it more time`,
+      target: `pg-${lesson.pages[s.first].id}`,
+      fix: 'timer',
+      index: s.first,
+    });
+  }
   if (checkpoint && !lesson.activities.some((a) => !a.auto)) {
     out.push({ id: 'checkpoint', check: 'checkpoint', required: false, where: 'Checkpoint questions', what: lesson.activities.length ? 'Check the suggested questions' : 'No questions yet', target: 'sec-acts', fix: lesson.activities.length ? undefined : 'suggest' });
   }
@@ -159,10 +205,12 @@ export function packChecks(lesson: Lesson, bytes: number): PackCheck[] {
   const count = (k: CheckKey) => issues.filter((i) => i.check === k).length;
   const line = (key: CheckKey, detail?: string): PackCheck => ({ key, label: CHECK_LABELS[key], ok: count(key) === 0, required: REQUIRED_CHECKS.includes(key), detail: count(key) ? detail : undefined });
   const checks = [
+    line('pages', 'Add a page or a part from the ribbon'),
     line('title'),
     line('subject', 'Choose a subject in Lesson basics'),
-    line('text', `${count('text')} page(s) empty`),
-    line('voice', `${count('voice')} page(s) need a recording`),
+    line('text', `${count('text')} page(s) without text or an instruction`),
+    line('voice', `${count('voice')} reading page(s) need a recording`),
+    ...(Object.keys(lesson.partTimers ?? {}).length ? [line('timer', `${count('timer')} part timer(s) shorter than your voice`)] : []),
     line('activities', `${count('activities')} activity(ies) incomplete`),
     ...(lesson.kind === 'checkpoint' ? [line('checkpoint', 'Add the story questions')] : []),
     ...(lesson.activities.some((a) => a.auto) ? [line('review', `${count('review')} suggested question(s) to check`)] : []),

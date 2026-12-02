@@ -139,6 +139,6 @@ export function suggestSubject(input: { title: string; label?: string; text: str
   }
   const lang = input.language ?? detectLanguage(input.text) ?? '';
   if (lang === 'English') return { key: 'english', reason: 'The story is in English.' };
-  if (lang) return { key: 'pagbasa', reason: `The story is in ${lang}.` };
+  if (lang) return { key: 'pagbasa', reason: /^mother tongue$/i.test(lang) ? 'The story is in a mother tongue.' : `The story is in ${lang}.` };
   return { key: 'general', reason: 'No subject was found in the file.' };
 }

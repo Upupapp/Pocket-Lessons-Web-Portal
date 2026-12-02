@@ -12,7 +12,10 @@ import {
   Level,
   MAX_CHOICES,
   MIN_CHOICES,
+  NumeracyLevel,
   PACK_LIMIT_BYTES,
+  SetItem,
+  TRASH_DAYS,
   Unit,
   daysSince,
   uid,
@@ -24,6 +27,69 @@ import { baselineDay, baselineLevel, neverChecked, sampleHistory } from './sampl
 import type { SubjectKey } from './subjects';
 import { CheckKey, PackCheck, packChecks as checkLesson } from './lesson-checks';
 import type { Recording } from '../shared/voice-recorder';
+
+/** Every question of the lesson's numbered activities. */
+function setItemsOf(lesson: Lesson): SetItem[] {
+  return lesson.pages.flatMap((p) => (p.blocks ?? []).flatMap((b) => (b.type === 'set' ? b.items : [])));
+}
+
+/** One thing in the Trash: a lesson on its own, or a whole unit with its lessons. */
+export interface TrashItem {
+  kind: 'lesson' | 'unit';
+  id: string;
+  title: string;
+  /** The unit's lessons, or the lesson itself. */
+  lessons: Lesson[];
+  /** A lesson that belongs to a unit still in use: the unit's title. */
+  unitTitle?: string;
+  trashedAt: string;
+  /** Whole days left before it is deleted for good (0: today). */
+  daysLeft: number;
+}
+
+/** Days left in the Trash for something moved there at `trashedAt` (0 once its time is up). */
+export function trashDaysLeft(trashedAt: string, now = Date.now()): number {
+  const days = (now - new Date(trashedAt).getTime()) / 86_400_000;
+  return Math.max(0, Math.ceil(TRASH_DAYS - days));
+}
+
+/**
+ * The Trash as the teacher sees it: a unit in the Trash is one item with its lessons; a lesson moved there on its own
+ * is an item of its own (with its unit's title when the unit is still in use). Newest first.
+ */
+export function trashItems(units: Unit[], lessons: Lesson[], unitTitle: (id: string) => string | undefined, now = Date.now()): TrashItem[] {
+  const inUnit = new Set(units.map((u) => u.id));
+  const items: TrashItem[] = units.map((u) => ({
+    kind: 'unit',
+    id: u.id,
+    title: u.title,
+    lessons: lessons.filter((l) => l.unitId === u.id).sort((a, b) => (a.unitIndex ?? 0) - (b.unitIndex ?? 0)),
+    trashedAt: u.trashedAt!,
+    daysLeft: trashDaysLeft(u.trashedAt!, now),
+  }));
+  for (const l of lessons) {
+    if (l.unitId && inUnit.has(l.unitId)) continue;
+    items.push({
+      kind: 'lesson',
+      id: l.id,
+      title: l.title || 'Untitled lesson',
+      lessons: [l],
+      unitTitle: l.unitId ? unitTitle(l.unitId) : undefined,
+      trashedAt: l.trashedAt!,
+      daysLeft: trashDaysLeft(l.trashedAt!, now),
+    });
+  }
+  return items.sort((a, b) => b.trashedAt.localeCompare(a.trashedAt));
+}
+
+/** Every picture and recording a lesson uses: on its pages, its activity questions and its tap questions. */
+export function lessonMediaIds(lesson: Lesson): string[] {
+  return [
+    ...lesson.pages.flatMap((p) => [p.audioId, p.pictureId]),
+    ...setItemsOf(lesson).map((it) => it.audioId),
+    ...lesson.activities.map((a) => a.audioId),
+  ].filter((x): x is string => !!x);
+}
 
 /** What the lesson editor needs to know about the signed-in teacher and her center. */
 export interface TeacherSettings {
@@ -120,7 +186,7 @@ function seedLessons(): Lesson[] {
       id: 'lsn_seed_mimi',
       title: 'Si Mimi',
       level: 'Word',
-      language: 'Filipino',
+      language: 'Tagalog',
       subject: 'pagbasa',
       objective: 'Read and match simple words about a cat.',
       minutes: 8,
@@ -171,6 +237,9 @@ export class DataService {
   readonly lessons = signal<Lesson[]>([]);
   readonly assessments = signal<Assessment[]>([]);
   readonly units = signal<Unit[]>([]);
+  /** Lessons and units in the Trash: kept apart, so every page shows only the ones in use. */
+  readonly trashedLessons = signal<Lesson[]>([]);
+  readonly trashedUnits = signal<Unit[]>([]);
   /** The center's classes (lessons are sent to classes) and what children finished on the family phones. */
   readonly classes = signal<ClassInfo[]>([]);
   readonly results = signal<LessonResult[]>([]);
@@ -234,10 +303,19 @@ export class DataService {
       local.set('lessons', saved.map((l) => (l.id === 'lsn_seed_mimi' && !l.subject ? { ...l, subject: 'pagbasa' as const } : l)));
     }
     this.learners.set(local.get<Learner[]>('learners', []));
-    this.lessons.set(local.get<Lesson[]>('lessons', []));
+    this.takeLessons(local.get<Lesson[]>('lessons', []), local.get<Unit[]>('units', []));
     this.assessments.set(local.get<Assessment[]>('assessments', []));
-    this.units.set(local.get<Unit[]>('units', []));
     this.classes.set(previewClasses(this.learners()));
+    // In the browser-only preview, this browser empties the Trash of anything older than 30 days.
+    void this.deleteExpiredTrash();
+  }
+
+  /** Splits loaded lessons and units into the ones in use and the ones in the Trash. */
+  private takeLessons(lessons: Lesson[], units: Unit[]): void {
+    this.lessons.set(lessons.filter((l) => !l.trashedAt));
+    this.trashedLessons.set(lessons.filter((l) => !!l.trashedAt));
+    this.units.set(units.filter((u) => !u.trashedAt));
+    this.trashedUnits.set(units.filter((u) => !!u.trashedAt));
   }
 
   // ---------- Server (API mode) ----------
@@ -249,6 +327,8 @@ export class DataService {
     this.lessons.set([]);
     this.assessments.set([]);
     this.units.set([]);
+    this.trashedLessons.set([]);
+    this.trashedUnits.set([]);
     this.classes.set([]);
     this.results.set([]);
     this.syncError.set('');
@@ -265,8 +345,7 @@ export class DataService {
       const d = await api.get<CenterData>('/data');
       if (userId !== this.loadedFor) return;
       this.learners.set(d.learners);
-      this.lessons.set(d.lessons);
-      this.units.set(d.units);
+      this.takeLessons(d.lessons, d.units);
       this.assessments.set(d.assessments);
       this.classes.set(d.classes ?? []);
       this.results.set(d.results ?? []);
@@ -316,7 +395,12 @@ export class DataService {
 
   /** The record a server path stands for, as it is now in this browser (undefined once deleted). */
   private localCopy(path: string): unknown {
-    const [, kind, id] = path.split('/');
+    const [, kind, id, part] = path.split('/');
+    // In or out of the Trash: whichever it is now.
+    if (part === 'trash') {
+      const x = kind === 'units' ? [...this.units(), ...this.trashedUnits()].find((u) => u.id === id) : [...this.lessons(), ...this.trashedLessons()].find((l) => l.id === id);
+      return x ? { trashedAt: x.trashedAt ?? null } : undefined;
+    }
     switch (kind) {
       case 'units':
         return this.unit(id);
@@ -447,7 +531,7 @@ export class DataService {
       id: uid('lsn'),
       title: '',
       level,
-      language: 'Filipino',
+      language: 'Tagalog',
       objective: '',
       minutes: 8,
       pages: [{ id: uid('pg'), text: '' }],
@@ -463,8 +547,13 @@ export class DataService {
 
   saveLesson(lesson: Lesson): void {
     const updated = { ...lesson, updatedAt: new Date().toISOString() };
-    const exists = this.lessons().some((l) => l.id === lesson.id);
-    this.saveLessons(exists ? this.lessons().map((l) => (l.id === lesson.id ? updated : l)) : [updated, ...this.lessons()]);
+    if (this.trashedLessons().some((l) => l.id === lesson.id)) {
+      // A lesson in the Trash stays there (only Restore takes it out).
+      this.saveTrashedLessons(this.trashedLessons().map((l) => (l.id === lesson.id ? { ...updated, trashedAt: l.trashedAt } : l)));
+    } else {
+      const exists = this.lessons().some((l) => l.id === lesson.id);
+      this.saveLessons(exists ? this.lessons().map((l) => (l.id === lesson.id ? updated : l)) : [updated, ...this.lessons()]);
+    }
     this.remotePut(`/lessons/${lesson.id}`, updated);
   }
 
@@ -475,20 +564,118 @@ export class DataService {
     if (lesson) await this.deleteMedia(lesson);
   }
 
-  /** Every recording and picture a lesson uses, so they can be removed with it. */
+  /** Every recording and picture a lesson uses (with the recordings on activity questions), so they can be removed with it. */
   async deleteMedia(lesson: Lesson): Promise<void> {
-    const ids = [
-      ...lesson.pages.flatMap((p) => [p.audioId, p.pictureId]),
-      ...lesson.activities.map((a) => a.audioId),
-    ].filter((x): x is string => !!x);
-    for (const id of ids) await media.delete(id).catch(() => undefined);
+    for (const id of lessonMediaIds(lesson)) await media.delete(id).catch(() => undefined);
+  }
+
+  /** Every picture and recording any of the teacher's lessons uses (those in the Trash too: they can be restored). */
+  mediaInUse(): Set<string> {
+    return new Set([...this.lessons(), ...this.trashedLessons()].flatMap(lessonMediaIds));
+  }
+
+  // ---------- The Trash: lessons wait here for 30 days before they are deleted for good ----------
+
+  /** What the Trash holds: whole units (with their lessons) and single lessons, newest first. */
+  readonly trash = computed<TrashItem[]>(() => trashItems(this.trashedUnits(), this.trashedLessons(), (id) => this.unit(id)?.title));
+
+  /** A lesson in the Trash (the editor offers to restore it). */
+  trashedLesson(id: string): Lesson | undefined {
+    return this.trashedLessons().find((l) => l.id === id);
+  }
+
+  /** Into the Trash: hidden everywhere, and off the family phones at their next check-in. */
+  trashLesson(id: string): void {
+    const lesson = this.lesson(id);
+    if (!lesson) return;
+    const trashed = { ...lesson, trashedAt: new Date().toISOString() };
+    this.saveLessons(this.lessons().filter((l) => l.id !== id));
+    this.saveTrashedLessons([trashed, ...this.trashedLessons()]);
+    this.remotePut(`/lessons/${id}/trash`, { trashedAt: trashed.trashedAt });
+  }
+
+  /** Back exactly as it was: a published lesson goes back to its classes at their next check-in. */
+  restoreLesson(id: string): void {
+    const lesson = this.trashedLesson(id);
+    if (!lesson) return;
+    const back = { ...lesson };
+    delete back.trashedAt;
+    this.saveTrashedLessons(this.trashedLessons().filter((l) => l.id !== id));
+    this.saveLessons([back, ...this.lessons()]);
+    this.remotePut(`/lessons/${id}/trash`, { trashedAt: null });
+  }
+
+  /** A whole unit goes into the Trash with every lesson in it. */
+  trashUnit(id: string): void {
+    const unit = this.unit(id);
+    if (!unit) return;
+    const at = new Date().toISOString();
+    const lessons = [...this.lessons(), ...this.trashedLessons()].filter((l) => l.unitId === id).map((l) => ({ ...l, trashedAt: at }));
+    this.saveUnits(this.units().filter((u) => u.id !== id));
+    this.saveTrashedUnits([{ ...unit, trashedAt: at }, ...this.trashedUnits()]);
+    this.saveLessons(this.lessons().filter((l) => l.unitId !== id));
+    this.saveTrashedLessons([...lessons, ...this.trashedLessons().filter((l) => l.unitId !== id)]);
+    this.remotePut(`/units/${id}/trash`, { trashedAt: at });
+  }
+
+  /** The unit and all its lessons come back together. */
+  restoreUnit(id: string): void {
+    const unit = this.trashedUnits().find((u) => u.id === id);
+    if (!unit) return;
+    const back = { ...unit };
+    delete back.trashedAt;
+    const lessons = this.trashedLessons()
+      .filter((l) => l.unitId === id)
+      .map((l) => {
+        const x = { ...l };
+        delete x.trashedAt;
+        return x;
+      });
+    this.saveTrashedUnits(this.trashedUnits().filter((u) => u.id !== id));
+    this.saveUnits([back, ...this.units()]);
+    this.saveTrashedLessons(this.trashedLessons().filter((l) => l.unitId !== id));
+    this.saveLessons([...lessons, ...this.lessons()]);
+    this.remotePut(`/units/${id}/trash`, { trashedAt: null });
+  }
+
+  restore(item: TrashItem): void {
+    if (item.kind === 'unit') this.restoreUnit(item.id);
+    else this.restoreLesson(item.id);
+  }
+
+  /** Deleted for good: the lesson (or the unit with its lessons), with their pictures and recordings. */
+  async deleteForever(item: TrashItem): Promise<void> {
+    if (item.kind === 'unit') {
+      // The server removes a unit's lessons with it.
+      const lessons = this.trashedLessons().filter((l) => l.unitId === item.id);
+      this.saveTrashedUnits(this.trashedUnits().filter((u) => u.id !== item.id));
+      this.saveTrashedLessons(this.trashedLessons().filter((l) => l.unitId !== item.id));
+      for (const l of lessons) this.unsent.delete(`/lessons/${l.id}`);
+      this.remoteDelete(`/units/${item.id}`);
+      for (const l of lessons) await this.deleteMedia(l);
+      return;
+    }
+    const lesson = this.trashedLesson(item.id);
+    this.saveTrashedLessons(this.trashedLessons().filter((l) => l.id !== item.id));
+    this.remoteDelete(`/lessons/${item.id}`);
+    if (lesson) await this.deleteMedia(lesson);
+  }
+
+  /** Empty trash: everything in it is deleted for good. */
+  async emptyTrash(): Promise<void> {
+    for (const item of this.trash()) await this.deleteForever(item);
+  }
+
+  /** Anything in the Trash for 30 days is deleted for good (the server does this itself; here for the preview). */
+  private async deleteExpiredTrash(): Promise<void> {
+    for (const item of this.trash()) if (item.daysLeft <= 0) await this.deleteForever(item);
   }
 
   packBytes(lesson: Lesson): number {
     const text = new TextEncoder().encode(
       JSON.stringify({ t: lesson.title, p: lesson.pages.map((p) => [p.text, p.blocks ?? []]), a: lesson.activities, r: lesson.reviewWords }),
     ).length;
-    const voice = lesson.activities.reduce((sum, a) => sum + (a.audioBytes ?? 0), 0);
+    const voice = lesson.activities.reduce((sum, a) => sum + (a.audioBytes ?? 0), 0) + setItemsOf(lesson).reduce((sum, it) => sum + (it.audioBytes ?? 0), 0);
     return lesson.pages.reduce((sum, p) => sum + (p.audioBytes ?? 0) + (p.pictureBytes ?? 0), text + voice + PACK_OVERHEAD);
   }
 
@@ -560,13 +747,14 @@ export class DataService {
    * Creates a unit from AHA's Math lesson file: one short phone lesson per part of the lesson routine
    * (Magic Word and Bata Break, Kwentalakayan, #OOTD, Pabaong Ensayo), with every numbered activity and its key.
    */
-  createMathUnit(info: Omit<Unit, 'id' | 'createdAt'>, math: MathLesson): Unit {
+  createMathUnit(info: Omit<Unit, 'id' | 'createdAt'>, math: MathLesson, numeracyLevel?: NumeracyLevel): Unit {
     const now = new Date().toISOString();
     const unit: Unit = { ...info, id: uid('unt'), createdAt: now };
     const lessons: Lesson[] = math.parts.map((p, i) => ({
       level: info.level,
       language: info.language,
       subject: info.subject,
+      ...(numeracyLevel ? { numeracyLevel } : {}),
       status: 'draft' as const,
       version: 1,
       assignedLevels: [info.level],
@@ -579,6 +767,10 @@ export class DataService {
       objective: `${p.name}, from "${info.title}"${p.questions ? `: ${p.questions} questions the phone checks against your key` : ''}.`,
       minutes: Math.max(5, Math.min(15, Math.ceil(p.pages.length / 2) + Math.ceil(p.questions / 3))),
       pages: p.pages.map((pg) => ({ ...structuredClone(pg), id: uid('pg') })),
+      // The worksheet's timer lines ("02 minuto para sagutan ito") become part timers: time to answer.
+      ...(p.timers && Object.keys(p.timers).length
+        ? { partTimers: Object.fromEntries(Object.entries(p.timers).map(([s, seconds]) => [s, { seconds: seconds!, kind: 'answer' as const }])) }
+        : {}),
       activities: [],
       unitIndex: i,
       kind: 'lesson' as const,
@@ -659,13 +851,22 @@ export class DataService {
     this.learners.set(v);
     if (!apiMode) local.set('learners', v);
   }
+  /** Lessons in use and lessons in the Trash are kept in one list in this browser. */
   private saveLessons(v: Lesson[]): void {
     this.lessons.set(v);
-    if (!apiMode) local.set('lessons', v);
+    if (!apiMode) local.set('lessons', [...v, ...this.trashedLessons()]);
+  }
+  private saveTrashedLessons(v: Lesson[]): void {
+    this.trashedLessons.set(v);
+    if (!apiMode) local.set('lessons', [...this.lessons(), ...v]);
   }
   private saveUnits(v: Unit[]): void {
     this.units.set(v);
-    if (!apiMode) local.set('units', v);
+    if (!apiMode) local.set('units', [...v, ...this.trashedUnits()]);
+  }
+  private saveTrashedUnits(v: Unit[]): void {
+    this.trashedUnits.set(v);
+    if (!apiMode) local.set('units', [...this.units(), ...v]);
   }
   private saveAssessments(v: Assessment[]): void {
     this.assessments.set(v);

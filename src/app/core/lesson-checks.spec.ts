@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { failingChecks, lessonIssues, packChecks, suggestQuestions, suggestSubject, suggestTitle } from './lesson-checks';
+import { REQUIRED_CHECKS, failingChecks, lessonIssues, packChecks, suggestQuestions, suggestSubject, suggestTitle } from './lesson-checks';
 import { Lesson } from './models';
 
 const base = (over: Partial<Lesson> = {}): Lesson => ({
@@ -41,13 +41,45 @@ describe('what is missing in a lesson', () => {
     expect(text.fix).toBe('remove-page');
   });
 
-  it('a class, complete questions and the 2 MB limit are needed; the rest can wait', () => {
+  it('an activity with no instruction says so, goes to that field, and is never offered for removal', () => {
+    const set = { type: 'set' as const, title: 'Bilangin at Isulat', instruction: '', answer: 'number' as const, items: [{ n: 1, prompt: '5 + 3', answer: '8' }] };
+    const l = base({ pages: [{ id: 'p1', text: 'Isa, dalawa, tatlo.', audioId: 'a1' }, { id: 'p2', text: '', blocks: [set] }] });
+    const text = lessonIssues(l, 1000, true).filter((i) => i.check === 'text');
+    expect(text).toHaveLength(1);
+    expect(text[0]).toMatchObject({ where: 'Page 2 · Bilangin at Isulat', what: 'No instruction yet', focus: 'input.instr', required: false });
+    expect(text[0].fix).toBeUndefined();
+  });
+
+  it('asks for a recording only on reading pages, not on lists, cards or activities', () => {
+    const l = base({
+      pages: [
+        { id: 'p1', text: 'Si Ana ay masaya.' },
+        { id: 'p2', text: 'Ones: Isahan', blocks: [{ type: 'terms', items: [{ term: 'Ones', meaning: 'Isahan' }] }] },
+        { id: 'p3', text: 'Ilan?', blocks: [{ type: 'set', title: 'Gawain', instruction: 'Ilan?', answer: 'number', items: [{ n: 1, prompt: '2 + 3', answer: '5' }] }] },
+      ],
+    });
+    expect(lessonIssues(l, 1000, true).filter((i) => i.check === 'voice').map((i) => i.target)).toEqual(['pg-p1']);
+    const math = base({ pages: l.pages.slice(1) });
+    expect(packChecks(math, 1000).find((c) => c.key === 'voice')!.ok).toBe(true);
+  });
+
+  it('a subject, a class, complete questions and the 2 MB limit are needed; the rest can wait', () => {
     const l = base({ classIds: [], activities: [{ id: 'q1', prompt: 'Alin?', choices: ['3', ''], answer: 0 }], title: '', subject: undefined });
     const issues = lessonIssues(l, 3 * 1024 * 1024, false);
-    expect(issues.filter((i) => i.required).map((i) => i.check)).toEqual(['activities', 'class', 'size']);
+    expect(issues.filter((i) => i.required).map((i) => i.check)).toEqual(['subject', 'activities', 'class', 'size']);
+    expect(issues.find((i) => i.check === 'subject')!.fix).toBe('subject');
     expect(issues.find((i) => i.check === 'class')!.fix).toBe('ask-admin');
     expect(issues.find((i) => i.check === 'activities')!.what).toBe('A choice is empty');
-    expect(issues.filter((i) => !i.required).map((i) => i.check)).toEqual(['title', 'subject']);
+    expect(issues.filter((i) => !i.required).map((i) => i.check)).toEqual(['title']);
+  });
+
+  it('an empty lesson can never be published, not even "anyway"', () => {
+    const empty = base({ pages: [] });
+    const issues = lessonIssues(empty, 1000, true);
+    expect(issues.filter((i) => i.required).map((i) => i.check)).toEqual(['pages']);
+    expect(issues[0].target).toBe('start-empty');
+    expect(REQUIRED_CHECKS).toContain('pages');
+    expect(failingChecks(empty, 1000)).toContain('pages');
   });
 
   it('a checkpoint needs questions the teacher has checked; suggested ones are listed to check', () => {
@@ -56,6 +88,20 @@ describe('what is missing in a lesson', () => {
     const suggested = base({ kind: 'checkpoint', activities: [{ id: 'q1', prompt: 'Alin ang tatlo?', choices: ['3', '5'], answer: 0, auto: true }] });
     expect(failingChecks(suggested, 1000)).toEqual(['checkpoint', 'review']);
     expect(lessonIssues(suggested, 1000, true).find((i) => i.check === 'review')!.fix).toBe('accept-question');
+  });
+
+  it('a part timer shorter than the voice in it can wait ("Publish anyway"), and goes to that part’s timer', () => {
+    const pages = [
+      { id: 'p1', text: 'Isa, dalawa, tatlo.', audioId: 'a1', audioSeconds: 50, section: 'Bata Break' },
+      { id: 'p2', text: 'Apat at lima.', audioId: 'a2', audioSeconds: 40, section: 'Bata Break' },
+    ];
+    const short = base({ pages, partTimers: { 'Bata Break': { seconds: 60 } } });
+    expect(failingChecks(short, 1000)).toEqual(['timer']);
+    const issue = lessonIssues(short, 1000, true).find((i) => i.check === 'timer')!;
+    expect(issue).toMatchObject({ required: false, where: 'Bata Break · timer 1:00', what: 'Your voice in it is 1:30: give it more time', target: 'pg-p1', fix: 'timer', index: 0 });
+    expect(failingChecks(base({ pages, partTimers: { 'Bata Break': { seconds: 90 } } }), 1000)).toEqual([]);
+    // No timers: no timer line in the pack check.
+    expect(packChecks(base(), 1000).some((c) => c.key === 'timer')).toBe(false);
   });
 });
 

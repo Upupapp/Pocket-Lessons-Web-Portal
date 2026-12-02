@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TextItem, isRightAnswer, keyAnswer, normalNumber, normalWords, numberToWords, parseMathLesson, rowsFromPages, tilesFor, wordsToNumber } from './math-import';
+import { TextItem, isRightAnswer, keyAnswer, normalNumber, normalWords, numberToWords, parseMathLesson, rowsFromPages, tilesFor, timerSeconds, wordsToNumber } from './math-import';
 
 // A made-up lesson in the layout of AHA's Math lesson PDFs: section names on the left (x 77), content on the
 // right (x 175), list numbers indented, icons as their own pieces, the same footer on every page.
@@ -161,8 +161,28 @@ describe('Math lesson PDF reader', () => {
     expect(sets[0].type === 'set' && sets[0].praise).toBe('Mahusay!');
   });
 
+  it('turns the worksheet’s timer line into that part’s timer (time to answer)', () => {
+    expect(timerSeconds('Mayroon kayong 02 minuto para sagutan ito.')).toBe(120);
+    expect(timerSeconds('Mayroon kang limang minuto.')).toBe(300);
+    expect(timerSeconds('Sa loob ng apat na minuto.')).toBe(240);
+    expect(timerSeconds('Time’s Up!')).toBeNull();
+    expect(lesson.timers).toEqual({ 'Bata Break': 120 });
+    expect(lesson.parts[0].timers).toEqual({ 'Bata Break': 120 });
+    expect(lesson.parts.slice(1).every((p) => !p.timers)).toBe(true);
+    expect(lesson.warnings.some((w) => w.startsWith('Timer from the worksheet: Bata Break 2 min.'))).toBe(true);
+  });
+
   it('warns about a footer from another subject', () => {
     expect(lesson.warnings.some((w) => w.includes('The footer says "Reading for Grades 1-2 - Lesson 3"'))).toBe(true);
+  });
+
+  it('puts a page of words only on a reading page (display style, picture and voice); lists and activities stay blocks', () => {
+    const all = lesson.parts.flatMap((p) => p.pages);
+    const story = all.find((pg) => pg.text === 'Mia sells pandesal at the corner store.');
+    expect(story).toEqual({ id: 'pg_x', section: 'Bata Break', text: 'Mia sells pandesal at the corner store.' });
+    for (const pg of all) if (pg.blocks) expect(pg.blocks.some((b) => b.type !== 'text'), pg.text).toBe(true);
+    // The checklist's words stay with its list, as the lead-in of the To-Do List.
+    expect(all[0].blocks?.map((b) => b.type)).toEqual(['text', 'text', 'route']);
   });
 
   it('splits the lesson into short phone lessons in the routine order', () => {

@@ -12,7 +12,75 @@ export const LEVEL_HINT: Record<Level, string> = {
   Story: 'Reads a short story with understanding',
 };
 
-export const LANGUAGES = ['Filipino', 'English', 'Cebuano', 'Hiligaynon', 'Ilocano', 'Waray'] as const;
+/** AHA's numeracy levels, lowest to highest: a label on Math lessons, like the reading level. */
+export const NUMERACY_LEVELS = ['Beginner', '1-Digit Recognition', '2-Digit Recognition', 'Subtraction', 'Division', 'Word Problem'] as const;
+export type NumeracyLevel = (typeof NUMERACY_LEVELS)[number];
+
+/** What a child at each level can do, as in the TaRL (ASER) numeracy check. */
+export const NUMERACY_HINT: Record<NumeracyLevel, string> = {
+  Beginner: 'Cannot yet read the numbers 1 to 9',
+  '1-Digit Recognition': 'Reads the numbers 1 to 9',
+  '2-Digit Recognition': 'Reads the numbers 10 to 99',
+  Subtraction: 'Subtracts 2-digit numbers, with borrowing',
+  Division: 'Divides a 3-digit number by a 1-digit number',
+  'Word Problem': 'Solves number stories (word problems)',
+};
+
+/** How the phone shows a lesson's words: lined pad paper (the default), a storybook page, or one focus card at a time. */
+export type DisplayStyle = 'pad' | 'storybook' | 'focus';
+
+/** The main language of a lesson: a label for the lesson list (it never translates the lesson). */
+export const LANGUAGES = ['English', 'Tag-lish', 'Tagalog', 'Mother tongue'] as const;
+export type Language = (typeof LANGUAGES)[number];
+
+/** The Philippines' main mother tongues, for "Which mother tongue?" ("Other" lets the teacher type one). */
+export const MOTHER_TONGUES: { value: string; label: string }[] = [
+  { value: 'Cebuano', label: 'Cebuano (Bisaya)' },
+  { value: 'Ilocano', label: 'Ilocano (Iloko)' },
+  { value: 'Hiligaynon', label: 'Hiligaynon (Ilonggo)' },
+  { value: 'Waray', label: 'Waray' },
+  { value: 'Kapampangan', label: 'Kapampangan' },
+  { value: 'Bikol', label: 'Bikol' },
+  { value: 'Pangasinan', label: 'Pangasinan' },
+  { value: 'Kinaray-a', label: 'Kinaray-a' },
+  { value: 'Aklanon', label: 'Aklanon' },
+  { value: 'Surigaonon', label: 'Surigaonon' },
+  { value: 'Tausug', label: 'Tausug' },
+  { value: 'Maguindanao', label: 'Maguindanao' },
+  { value: 'Maranao', label: 'Maranao' },
+  { value: 'Chavacano', label: 'Chavacano' },
+  { value: 'Ybanag', label: 'Ybanag' },
+  { value: 'Ivatan', label: 'Ivatan' },
+  { value: 'Sambal', label: 'Sambal' },
+  { value: 'Yakan', label: 'Yakan' },
+];
+
+/**
+ * A lesson's language as one of the four choices. A lesson keeps its mother tongue's own name ("Cebuano") as its
+ * language, so the server needs nothing new. Older lessons: "Filipino" (the old default) shows as Tagalog, and an old
+ * regional choice ("Cebuano", "Ilocano"…) shows as that mother tongue.
+ */
+export function lessonLanguage(value: string | null | undefined): Language {
+  const v = (value ?? '').trim();
+  if (/^english$/i.test(v)) return 'English';
+  if (/^tag-?lish$/i.test(v)) return 'Tag-lish';
+  if (!v || /^(tagalog|filipino)$/i.test(v)) return 'Tagalog';
+  return 'Mother tongue';
+}
+
+/** The lesson's mother tongue by name ("Cebuano"); empty when the language is not a mother tongue or none is chosen yet. */
+export function motherTongueOf(value: string | null | undefined): string {
+  const v = (value ?? '').trim();
+  return lessonLanguage(v) === 'Mother tongue' && !/^mother tongue$/i.test(v) ? v : '';
+}
+
+/** How a lesson's language is shown in lists: "Tagalog", "Mother tongue · Cebuano". */
+export function languageLabel(value: string | null | undefined): string {
+  const main = lessonLanguage(value);
+  if (main !== 'Mother tongue') return main;
+  const tongue = motherTongueOf(value);
+  return tongue ? `Mother tongue · ${tongue}` : 'Mother tongue';
+}
 
 /** The pilot target: every lesson pack stays under 2 MB so it moves easily over a hotspot or phone to phone. */
 export const PACK_LIMIT_BYTES = 2 * 1024 * 1024;
@@ -60,6 +128,13 @@ export interface PairItem {
 /** How the child answers a numbered activity: the number pad, word tiles, or 2 to 4 choices. */
 export type AnswerType = 'number' | 'words' | 'choice';
 
+/**
+ * The kinds of numbered activity: Quick Practice (the worksheet kind) and the number activities, each shown in its
+ * own way on the phone. Missing on a set = Quick Practice.
+ */
+export const SET_KINDS = ['practice', 'count', 'hear', 'bundles', 'between', 'takeaway', 'share', 'story'] as const;
+export type SetKind = (typeof SET_KINDS)[number];
+
 /** One numbered item of an activity (numbered as on the paper worksheet) and its answer key. */
 export interface SetItem {
   n: number;
@@ -69,6 +144,25 @@ export interface SetItem {
   answer: string;
   /** Other answers that also count as right, e.g. "five hundred thirty-eight" without "and". */
   accept?: string[];
+  // ---- Number activities: what the phone draws for the question ----
+  /** The 3 answers to pick from (one is the answer), in the order shown. */
+  choices?: string[];
+  /** The object to count, take away or share: a picture key ("mango", "bird", "candy"). */
+  icon?: string;
+  /** Count and Tap: how many objects. */
+  count?: number;
+  /** Before, After, Between: where the missing number is. */
+  ask?: 'before' | 'after' | 'between';
+  /** Take-Away and Fair Sharing: how many at the start. */
+  total?: number;
+  /** Take-Away: how many leave. */
+  take?: number;
+  /** Fair Sharing: how many plates (groups). */
+  groups?: number;
+  /** The teacher reading this question aloud (Hear and Find, Word Problems). */
+  audioId?: string;
+  audioBytes?: number;
+  audioSeconds?: number;
 }
 
 /**
@@ -77,13 +171,13 @@ export interface SetItem {
  */
 export type Block =
   | { type: 'text'; text: string }
-  | { type: 'route'; items: string[] }
-  | { type: 'terms'; items: TermItem[] }
+  | { type: 'route'; title?: string; items: string[] }
+  | { type: 'terms'; title?: string; items: TermItem[] }
   | { type: 'bullets'; title?: string; items: string[] }
   | { type: 'steps'; title?: string; items: StepItem[] }
   | { type: 'numbers'; title?: string; items: PairItem[] }
   | { type: 'examples'; title?: string; items: PairItem[] }
-  | { type: 'set'; title: string; instruction: string; answer: AnswerType; items: SetItem[]; cheer?: string; praise?: string };
+  | { type: 'set'; title: string; instruction: string; answer: AnswerType; items: SetItem[]; cheer?: string; praise?: string; kind?: SetKind };
 
 export type BlockType = Block['type'];
 export type SetBlock = Extract<Block, { type: 'set' }>;
@@ -104,6 +198,34 @@ export interface LessonPage {
   pictureBytes?: number;
   /** "computer": a labelled computer voice stands in until the teacher records this page herself. */
   voice?: 'teacher' | 'computer';
+  /**
+   * When each word of the text starts in the recording, in milliseconds (one per word, in order), made with the
+   * timing tools. The phone lights up each word exactly then. Cleared when the words change.
+   */
+  timings?: number[];
+  /**
+   * A Sing-Along Page: the song's verses, line by line. The page's `text` is the song as it is sung (the Chorus again
+   * after every verse below it, see core/song.ts), so the recording, the word timing and the checks work as on a
+   * reading page.
+   */
+  song?: Song;
+  /**
+   * A Reading Page's or Sing-Along Page's words made smaller on the child's phone, in percent of the size the
+   * lesson's reading level gives them: 90, 80, 70 or 60 (core/text-size.ts). Not set: the level's size.
+   */
+  textScale?: number;
+}
+
+/** One verse of a song, line by line; at most one verse of a song is its chorus. */
+export interface SongVerse {
+  lines: string[];
+  koro?: boolean;
+}
+
+export interface Song {
+  /** The song's name, shown above its verses (optional). */
+  title?: string;
+  verses: SongVerse[];
 }
 
 /** A tap question. Children answer by tapping one of 2 to 4 choices, never by typing. */
@@ -156,7 +278,50 @@ export interface Lesson {
   reviewWords?: string[];
   /** The subject world children see it in. Needed before publishing. */
   subject?: SubjectKey;
+  /** Math lessons: AHA's numeracy level. */
+  numeracyLevel?: NumeracyLevel;
+  /** How the phone shows the words (pad paper when not set). */
+  displayStyle?: DisplayStyle;
+  /** A new order of the activities in each part every time the lesson is played (reading pages stay put). */
+  shuffleActivities?: boolean;
+  /** With shuffleActivities: the questions inside each activity are mixed too (their numbers stay). */
+  shuffleQuestions?: boolean;
+  /** The teacher's line under each part's name on the child's part card, by part name. */
+  partNotes?: Record<string, string>;
+  /** A countdown on some parts, by part name (core/part-timers.ts). */
+  partTimers?: Record<string, PartTimer>;
+  /** In the Trash since then: hidden everywhere, restorable as it was, deleted for good after TRASH_DAYS. */
+  trashedAt?: string;
 }
+
+/** Time to answer a part's activities, or a break the child waits through (a dance, a stretch). */
+export type TimerKind = 'answer' | 'break';
+/** Time to answer, when the time is up: the child may finish, or the lesson goes on to the next part. */
+export type TimeUp = 'finish' | 'move-on';
+
+/** A countdown on one part of a lesson. It never marks a child wrong (keep in step with the server and the phone). */
+export interface PartTimer {
+  /** 10 seconds to 60 minutes. */
+  seconds: number;
+  /** "answer" when not set. */
+  kind?: TimerKind;
+  /** "finish" when not set. */
+  timeUp?: TimeUp;
+}
+
+/** A timed part of a finished lesson, as the phone sends it: the time set, the time taken, and in time or not. */
+export interface PartTime {
+  part: string;
+  kind: TimerKind;
+  limit: number;
+  seconds: number;
+  inTime: boolean;
+  /** The lesson moved on at Time's Up with this many questions not answered. */
+  left?: number;
+}
+
+/** Lessons and units stay in the Trash this long, then they are deleted for good (the server does the same). */
+export const TRASH_DAYS = 30;
 
 /** A story split into short lessons on one learning path, ending with a checkpoint. */
 export interface Unit {
@@ -171,6 +336,8 @@ export interface Unit {
   /** The subject world of the whole unit; its lessons share it. */
   subject?: SubjectKey;
   createdAt: string;
+  /** In the Trash (with its lessons) since then. */
+  trashedAt?: string;
 }
 
 /** A class at the teacher's center, for the "Send to classes" picker. The administrator manages classes. */
@@ -180,7 +347,9 @@ export interface ClassInfo {
   program: string;
   level: string;
   schedule: string;
+  /** Its teachers' names joined ("Ana Reyes and Ben Cruz"), and one by one. */
   teacherName?: string;
+  teacherNames?: string[];
   children: number;
   /** The signed-in teacher's own class. */
   mine: boolean;
@@ -199,6 +368,8 @@ export interface LessonResult {
   correct: number;
   questions: number;
   seconds: number;
+  /** The lesson's timed parts (phones with timers send them). */
+  parts?: PartTime[];
 }
 
 export type AssessmentType = 'placement' | 'fluency';

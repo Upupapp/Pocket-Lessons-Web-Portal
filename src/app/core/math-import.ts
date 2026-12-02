@@ -52,6 +52,8 @@ export interface MathPart {
   title: string;
   pages: LessonPage[];
   questions: number;
+  /** A worksheet timer line ("Mayroon kayong 02 minuto para sagutan ito.") in one of its sections: seconds, by section. */
+  timers?: Partial<Record<SectionName, number>>;
 }
 
 export interface MathSection {
@@ -81,6 +83,18 @@ export interface MathLesson {
   warnings: string[];
   /** Classroom-only lines left out (timers, "Time's Up!", self-scoring). */
   leftOut: string[];
+  /** The worksheet's timer lines, as the part timers they become: seconds, by section. */
+  timers: Partial<Record<SectionName, number>>;
+}
+
+const FIL_NUMBERS: Record<string, number> = { isa: 1, isang: 1, dalawa: 2, dalawang: 2, tatlo: 3, tatlong: 3, apat: 4, lima: 5, limang: 5, anim: 6, sampu: 10, sampung: 10 };
+
+/** The time in a worksheet timer line, in seconds: "Mayroon kayong 02 minuto…" → 120. Null when it names none. */
+export function timerSeconds(line: string): number | null {
+  const m = /(\d{1,2}|[a-z]+)(?:\s+na)?\s+minuto\b/i.exec(line);
+  if (!m) return null;
+  const n = /^\d+$/.test(m[1]) ? Number(m[1]) : FIL_NUMBERS[m[1].toLowerCase()];
+  return n && n > 0 && n <= 60 ? n * 60 : null;
 }
 
 // ------------------------------------------------------------------ text clean-up
@@ -327,12 +341,15 @@ interface Draft {
   blocks: Block[];
   leftOut: string[];
   warnings: string[];
+  /** The section's timer line, in seconds (it becomes the part's timer on the phone). */
+  timer?: number;
 }
 
 function parseSection(name: SectionName, lines: Line[]): Draft {
   const blocks: Block[] = [];
   const leftOut: string[] = [];
   const warnings: string[] = [];
+  let timer: number | undefined;
   const sets: Extract<Block, { type: 'set' }>[] = [];
   let skipping = false;
   let keyMode = false;
@@ -359,8 +376,10 @@ function parseSection(name: SectionName, lines: Line[]): Draft {
       continue;
     }
     if (CLASSROOM.some((re) => re.test(t))) {
-      // The whole paragraph is for the classroom ("Ilan ang nakuha… GOOD JOB!… sa pagsasagot nito.").
+      // The whole paragraph is for the classroom ("Ilan ang nakuha… GOOD JOB!… sa pagsasagot nito."). A timer line
+      // ("Mayroon kayong 02 minuto para sagutan ito.") becomes the part's timer on the phone.
       leftOut.push(t);
+      timer ??= timerSeconds(t) ?? undefined;
       skipping = !/^time.?s up!?$/i.test(t);
       continue;
     }
@@ -532,7 +551,7 @@ function parseSection(name: SectionName, lines: Line[]): Draft {
     const missing = s.items.filter((it) => !it.answer).map((it) => it.n);
     if (missing.length) warnings.push(`${s.title}: no answer in the key for item${missing.length > 1 ? 's' : ''} ${missing.join(', ')}.`);
   });
-  return { blocks, leftOut, warnings };
+  return { blocks, leftOut, warnings, timer };
 }
 
 /** "538 - five hundred thirty-eight (or five hundred and thirty-eight)" → the answer and the other accepted answer. */
@@ -596,26 +615,31 @@ function verify(set: Extract<Block, { type: 'set' }>, warnings: string[]): numbe
 // ------------------------------------------------------------------ pages
 
 function blockText(b: Block): string {
+  // Items not filled in yet add nothing, so a new page shows as "No text" until the teacher writes on it.
   switch (b.type) {
     case 'text':
       return b.text;
     case 'route':
-      return b.items.join('. ');
+      return [b.title, ...b.items].filter((r) => r?.trim()).join('. ');
     case 'terms':
-      return b.items.map((t) => `${t.term}: ${t.meaning}`).join(' ');
+      return [b.title, ...b.items.filter((t) => t.term.trim() || t.meaning.trim()).map((t) => `${t.term}: ${t.meaning}`)].filter((x) => x?.trim()).join(' ');
     case 'bullets':
-      return [b.title, ...b.items].filter(Boolean).join('. ');
+      return [b.title, ...b.items].filter((x) => x?.trim()).join('. ');
     case 'steps':
-      return [b.title, ...b.items.map((s, i) => `${i + 1}. ${s.text}${s.note ? ` ${s.note}` : ''}`)].filter(Boolean).join(' ');
+      return [b.title, ...b.items.filter((s) => s.text.trim()).map((s, i) => `${i + 1}. ${s.text}${s.note ? ` ${s.note}` : ''}`)].filter(Boolean).join(' ');
     case 'numbers':
     case 'examples':
-      return [b.title, ...b.items.map((p) => `${p.n}, ${p.word}`)].filter(Boolean).join('. ');
+      return [b.title, ...b.items.filter((p) => p.n.trim() || p.word.trim()).map((p) => `${p.n}, ${p.word}`)].filter(Boolean).join('. ');
     case 'set':
       return b.instruction;
   }
 }
 
-/** Pages short enough for big letters on a phone: one list per page, long paragraphs on their own page. */
+/**
+ * Pages short enough for big letters on a phone: one list per page, long paragraphs on their own page. A page of
+ * words only (no list, no activity) is a reading page, like a story page: it takes the lesson's display style, a
+ * picture and the teacher's voice. Keep in step with asReadingPage (lesson-parts.ts).
+ */
 function toPages(section: SectionName, blocks: Block[], makeId: (p: string) => string): LessonPage[] {
   const pages: Block[][] = [];
   let page: Block[] = [];
@@ -645,7 +669,11 @@ function toPages(section: SectionName, blocks: Block[], makeId: (p: string) => s
     page.push(...lead, b);
   }
   flush();
-  return pages.map((bs) => ({ id: makeId('pg'), section, text: bs.map(blockText).join('\n'), blocks: bs }));
+  return pages.map((bs) => {
+    const page: LessonPage = { id: makeId('pg'), section, text: bs.map(blockText).join('\n') };
+    if (bs.some((b) => b.type !== 'text')) page.blocks = bs;
+    return page;
+  });
 }
 
 const defaultId = (prefix: string) => `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`.slice(0, 24);
@@ -686,6 +714,7 @@ export function parseMathLesson(pages: TextItem[][], makeId: (prefix: string) =>
 
   const warnings: string[] = [];
   const leftOut: string[] = [];
+  const timers: Partial<Record<SectionName, number>> = {};
   const route: string[] = [];
   const bySection = new Map<SectionName, Block[]>();
   for (const name of SECTIONS) {
@@ -695,6 +724,7 @@ export function parseMathLesson(pages: TextItem[][], makeId: (prefix: string) =>
     bySection.set(name, d.blocks);
     warnings.push(...d.warnings);
     leftOut.push(...d.leftOut);
+    if (d.timer) timers[name] = d.timer;
     for (const b of d.blocks) if (b.type === 'route') route.push(...b.items);
   }
 
@@ -742,11 +772,16 @@ export function parseMathLesson(pages: TextItem[][], makeId: (prefix: string) =>
     const pages = part.sections.flatMap((s) => pagesBySection.get(s) ?? []);
     if (!pages.length) continue;
     const q = pages.flatMap((p) => p.blocks ?? []).reduce((s, b) => s + (b.type === 'set' ? b.items.length : 0), 0);
-    parts.push({ name: part.name, title: `${title || 'Math'} · ${part.name}`, pages, questions: q });
+    // A section's timer line becomes its part's timer, when the section has pages in this phone lesson.
+    const own: Partial<Record<SectionName, number>> = {};
+    for (const s of part.sections) if (timers[s] && pagesBySection.get(s)?.length) own[s] = timers[s];
+    parts.push({ name: part.name, title: `${title || 'Math'} · ${part.name}`, pages, questions: q, ...(Object.keys(own).length ? { timers: own } : {}) });
   }
-  if (leftOut.length) warnings.push(`${leftOut.length} classroom line${leftOut.length === 1 ? '' : 's'} left out (timers, "Time's Up!", self-scoring): the phone has no timers and checks the answers itself.`);
+  const timed = Object.entries(timers).map(([s, sec]) => `${s} ${Math.round(sec / 60)} min`);
+  if (timed.length) warnings.push(`Timer${timed.length === 1 ? '' : 's'} from the worksheet: ${timed.join(', ')}. The phone counts down on ${timed.length === 1 ? 'that part' : 'those parts'}; change or remove ${timed.length === 1 ? 'it' : 'them'} in the editor.`);
+  if (leftOut.length) warnings.push(`${leftOut.length} classroom line${leftOut.length === 1 ? '' : 's'} left out (timers, "Time's Up!", self-scoring): the phone shows its own timer and checks the answers itself.`);
 
-  return { title, lessonNo, label, route, sections, parts, questions, answered, verified, warnings, leftOut };
+  return { title, lessonNo, label, route, sections, parts, questions, answered, verified, warnings, leftOut, timers };
 }
 
 /** The plain words of a page built from blocks (the page's text: for checks, search and the computer voice). */
