@@ -68,6 +68,7 @@ type SaveState = 'saved' | 'saving' | 'error';
           <span class="small muted saved">{{ savedAt() | date: 'd MMM, h:mm a' }}@if (owner()) { · kept by {{ owner() }} }</span>
         </span>
       }
+      @if (state() !== 'none' && state() !== 'preview') {
       <div class="tb-end">
         <button type="button" class="btn btn-ghost" (click)="act('cancel')" [disabled]="state() !== 'ready'">
           <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v3M16 3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM9.5 12.5l5 5M14.5 12.5l-5 5" /></svg>
@@ -82,6 +83,7 @@ type SaveState = 'saved' | 'saving' | 'error';
           {{ markLabel() }}
         </button>
       </div>
+      }
     </header>
 
     <main class="work">
@@ -91,6 +93,7 @@ type SaveState = 'saved' | 'saving' | 'error';
         }
         @case ('none') {
           <div class="empty">
+            <span class="empty-ic" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16M4 15h16M10 5v14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /></svg></span>
             <h2>No tracker yet</h2>
             <p>Start one for your class: pick the program, set the class days, and list your achievers.</p>
             <div class="row"><button type="button" class="btn btn-primary" (click)="creating.set(true)">+ Start a tracker</button><a class="btn btn-ghost" routerLink="/app">Back to the dashboard</a></div>
@@ -98,6 +101,7 @@ type SaveState = 'saved' | 'saving' | 'error';
         }
         @case ('preview') {
           <div class="empty">
+            <span class="empty-ic" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16M4 15h16M10 5v14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /></svg></span>
             <h2>Trackers are kept on the server</h2>
             <p>This preview saves in the browser only, so trackers are not shown here.</p>
             <a class="btn btn-ghost" routerLink="/app">Back to the dashboard</a>
@@ -105,6 +109,7 @@ type SaveState = 'saved' | 'saving' | 'error';
         }
         @case ('error') {
           <div class="empty" role="alert">
+            <span class="empty-ic" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16M4 15h16M10 5v14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /></svg></span>
             <h2>The tracker did not open</h2>
             <p>{{ error() }}</p>
             <div class="row"><button type="button" class="btn btn-primary" (click)="load()">Try again</button><a class="btn btn-ghost" routerLink="/app">Back to the dashboard</a></div>
@@ -154,10 +159,17 @@ type SaveState = 'saved' | 'saving' | 'error';
     .work { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 14px 16px 16px; }
     iframe { flex: 1; min-height: 0; width: 100%; border: 0; display: none; background: transparent; }
     iframe.shown { display: block; }
-    .msg { color: var(--muted); padding: 24px 4px; }
-    .empty { max-width: 560px; padding: 32px 8px; display: grid; gap: 10px; justify-items: start; }
-    .empty h2 { margin: 0; font-family: var(--serif); color: var(--title); }
-    .empty p { margin: 0; color: var(--muted); }
+    .msg { margin: auto; color: var(--muted); padding: 24px 4px; }
+    /* No tracker (or it did not open): one card in the very centre of the page. */
+    .empty {
+      margin: auto; width: min(520px, 100%); box-sizing: border-box; padding: 36px 32px 32px; display: grid; gap: 12px; justify-items: center;
+      text-align: center; background: #fff; border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 12px 32px rgba(20, 40, 34, .07);
+    }
+    .empty-ic { width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-tint, #edf5f0); color: var(--accent, #146b60); }
+    .empty h2 { margin: 2px 0 0; font-family: var(--serif); color: var(--title); }
+    .empty p { margin: 0; max-width: 40ch; color: var(--muted); line-height: 1.5; }
+    .empty .row { justify-content: center; margin-top: 8px; }
+    @media (max-width: 599px) { .empty { padding: 28px 18px 22px; } .empty .row .btn { flex: 1 1 100%; } }
     .row { display: flex; gap: 10px; flex-wrap: wrap; }
 
     @media (max-width: 1100px) {
