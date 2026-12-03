@@ -849,6 +849,15 @@ export class LessonEditor {
     return pageKind(p) === 'activity';
   }
 
+  /**
+   * "Preview this Activity" (the notice after the way of answering or the place changed): the activity on its own,
+   * in the preview pop-up, on every screen size (before, only phones showed anything).
+   */
+  previewActivity(index: number): void {
+    this.showPhone.set(false);
+    this.openPreview({ kind: 'activity', index });
+  }
+
   openPreview(scope: PreviewScope): void {
     this.previewScope.set(scope);
     this.previewOpen.set(true);

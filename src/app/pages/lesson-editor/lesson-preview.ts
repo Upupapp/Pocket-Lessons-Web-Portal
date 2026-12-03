@@ -670,10 +670,16 @@ export class LessonPreview {
         : {
             tag: 'Finish',
             title: 'Celebrate, then save what to review',
-            body: 'Tama sa Unang Subok counts the answers the child got right on the first try. The sun adds one learning day for each finished lesson; parents and you see it in the child’s progress. Missed practice words come back after 1, 3 and 7 days. Results wait on the phone until the next check-in.',
+            body: `Tama sa Unang Subok counts the answers the child got right on the first try, on the phone.${this.paperSets() ? ' Activities done on paper are listed apart (Isinulat sa papel); you check the paper.' : ''} The sun adds one learning day for each finished lesson; parents and you see it in the child’s progress. Missed practice words come back after 1, 3 and 7 days. Results wait on the phone until the next check-in.`,
           };
     const page = this.onPage();
     const set = this.shownSet();
+    if (set && isPaper(set))
+      return {
+        tag: `${set.title || 'Activity'} · on paper`,
+        title: set.paper === 'sheet' ? 'The child writes on the activity sheet' : 'The child writes in the notebook',
+        body: `${set.items.length} numbered questions, shown together with their pictures and lettered choices, to copy and answer on paper. The child taps TAPOS NA! when done. Nothing is marked on the phone: you check the paper and can record how many were right in the child's results.`,
+      };
     if (set && set.kind && set.kind !== 'practice')
       return {
         tag: `${kindInfo(set.kind).label} · ${kindInfo(set.kind).levels}`,

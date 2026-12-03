@@ -284,7 +284,7 @@
               }
               <!-- One block editor per page: what it shows for a page (the answer-type notice, an open menu) stays with that page. -->
               @for (pk of [p.id]; track pk) {
-                <pl-block-editor [blocks]="p.blocks!" [language]="l.language" [landing]="landBlock()?.page === p.id ? landBlock()!.index : null" [addMenu]="false" (changed)="patchBlocks(i, $event)" (removed)="onBlockRemoved($event)" (previewSet)="showPhone.set(true)" />
+                <pl-block-editor [blocks]="p.blocks!" [language]="l.language" [landing]="landBlock()?.page === p.id ? landBlock()!.index : null" [addMenu]="false" (changed)="patchBlocks(i, $event)" (removed)="onBlockRemoved($event)" (previewSet)="previewActivity(i)" />
               }
               @if (p.audioId) {
                 <pl-voice-recorder [audioId]="p.audioId" label="Recording on this page" hint="Not needed on this kind of page. Keep it, or remove it." (recorded)="onRecorded(i, $event)" (removed)="onRecordingRemoved(i)" />
