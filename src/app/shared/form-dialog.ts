@@ -10,7 +10,8 @@ let next = 0;
 @Component({
   selector: 'pl-form-dialog',
   // The heading comes in as "title", which the browser would also show as a hover tooltip on the whole pop-up.
-  host: { '[attr.title]': 'null' },
+  // No box of its own: wherever it is placed (even inside a grid), it never takes a cell; the modal shows above the page.
+  host: { '[attr.title]': 'null', style: 'display: contents' },
   template: `
     <dialog #dlg class="fd" [class.closing]="closing()" [attr.aria-labelledby]="titleId" (cancel)="$event.preventDefault(); close()" (pointerdown)="pressed($event)" (click)="backdrop($event)">
       <div class="panel" [class.wide]="wide()">

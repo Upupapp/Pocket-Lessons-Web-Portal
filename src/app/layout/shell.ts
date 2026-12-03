@@ -56,9 +56,6 @@ const NAV: NavItem[] = [
         </div>
         <button type="button" class="out" (click)="askSignOut($event)">Sign out</button>
       </aside>
-      @if (confirmOut()) {
-        <pl-sign-out-dialog [name]="auth.user()?.name ?? ''" [saving]="data.syncing()" (confirmed)="signOut()" (cancelled)="confirmOut.set(false)" />
-      }
 
       <div class="main">
         <!-- A soft green essence behind the content: still, in the corners, never behind the cards' text. -->
@@ -102,6 +99,11 @@ const NAV: NavItem[] = [
         </footer>
       </div>
     </div>
+    <!-- Outside the layout grid: inside it, the pop-up's element would take a grid column and push the page
+         into the sidebar's column behind the backdrop. -->
+    @if (confirmOut()) {
+      <pl-sign-out-dialog [name]="auth.user()?.name ?? ''" [saving]="data.syncing()" (confirmed)="signOut()" (cancelled)="confirmOut.set(false)" />
+    }
   `,
   styles: `
     /* The white sidebar column runs the full height of long pages. */

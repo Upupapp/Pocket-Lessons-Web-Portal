@@ -7,6 +7,7 @@ import { FormDialog } from './form-dialog';
  */
 @Component({
   selector: 'pl-sign-out-dialog',
+  host: { style: 'display: contents' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormDialog],
   template: `
