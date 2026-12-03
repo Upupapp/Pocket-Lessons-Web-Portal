@@ -456,9 +456,9 @@
       const months = [...new Set(s.dates.map((d) => ymd(d)[1]))];
       const blank = blankPast(s);
       const sw = `<div class="switch"><button class="${listMode ? 'on' : ''}" data-act="list">List</button><button class="${listMode ? '' : 'on'}" data-act="sheet">Sheet</button></div>`;
-      const go = listMode ? '' : `<div class="go"><b>Go to</b>${months.map((m) => `<button data-go="m${m}">${MON[m - 1].slice(0, 3)}</button>`).join('')}${s.today >= 0 ? '<button class="today" data-go="today">Today</button>' : ''}<i></i><button data-go="levels">Levels &amp; anecdotes</button></div>`;
+      const go = listMode ? '' : `<div class="go"><b>Go to</b>${months.map((m) => `<button data-go="m${m}">${MON[m - 1].slice(0, 3)}</button>`).join('')}${s.today >= 0 ? '<button class="today" data-go="today" title="Today (T)">Today</button>' : ''}<i></i><button data-go="levels" title="Levels &amp; anecdotes (L)">Levels &amp; anecdotes</button><i></i><button class="kb" data-act="keys" title="Keyboard shortcuts (?)">⌨ Shortcuts</button></div>`;
       const left = todayOpen ? toMark(s) - marked(s) : 0;
-      const status = todayOpen ? `<span class="pill ${left ? 'warn' : 'good'}">Session ${s.today + 1} today · ${marked(s)} of ${toMark(s)} marked</span>${left && !listMode ? '<button class="btn sm" data-act="fill">Fill the rest with P</button>' : ''}`
+      const status = todayOpen ? `<span class="pill ${left ? 'warn' : 'good'}">Session ${s.today + 1} today · ${marked(s)} of ${toMark(s)} marked</span>${left && !listMode ? '<button class="btn sm" data-act="fill" title="Fill the rest with P (F)">Fill the rest with P</button>' : ''}`
         : `<span class="pill">${s.today >= 0 ? 'Today: no class (CDT)' : `No class today · ${esc(s.meta.label)}`}</span>`;
       const gap = blank.length && !listMode ? `<button class="pill warn" data-go="blank" title="Class days with a date but no marks yet">${blank.length} earlier session${blank.length > 1 ? 's' : ''} not marked yet</button>` : '';
       bar = `${sw}${go}<div class="tools">${undoBtns}<button class="btn sm" data-act="class">Class details</button>${status}${gap}${listMode ? '' : '<div class="key"><span><i class="sw"></i>White: you fill it in</span><span><i class="sw g"></i>Gray: fills itself in</span><span><i class="sw nt"></i>Has a note</span></div>'}</div>`;
@@ -674,13 +674,24 @@
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); });
     inp.addEventListener('blur', () => finish(true));
   }
+  // The columns the selection moves over, left to right: the name cells (as the layout shows them), the class days,
+  // then the three levels and the anecdote.
+  const FIELDS = ['bl', 'ml', 'el', 'anec'];
+  function selCols(s) {
+    const names = ['sur', 'first', 'mi'].filter((f) => $(`#body td.ed[data-r="0"][data-f="${f}"]`)).map((f) => ({ f }));
+    return [...names, ...s.dates.map((_, k) => ({ k })), ...FIELDS.map((f) => ({ f }))];
+  }
+  const selCell = (sel) => (sel.k != null ? cellOf(sel.r, sel.k) : $(`#body td.ed[data-r="${sel.r}"][data-f="${sel.f}"]`));
   function moveSel(dr, dk) {
     const s = sec();
-    if (!SEL || SEL.k == null || !s) return;
-    const i = Math.max(0, Math.min(s.rows.length - 1, SEL.r + dr)), k = Math.max(0, Math.min(s.dates.length - 1, SEL.k + dk));
-    SEL = { r: i, k };
+    if (!SEL || !s) return;
+    const cols = selCols(s);
+    const at = cols.findIndex((c) => (SEL.k != null ? c.k === SEL.k : c.f === SEL.f));
+    const i = Math.max(0, Math.min(s.rows.length - 1, SEL.r + dr));
+    const c = cols[Math.max(0, Math.min(cols.length - 1, (at < 0 ? 0 : at) + dk))];
+    SEL = c.k != null ? { r: i, k: c.k } : { r: i, f: c.f };
     render();
-    cellOf(i, k)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    selCell(SEL)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
   // ------------------------------------------------------------------ an achiever: add, details, Dropped, remove
@@ -929,6 +940,7 @@
       else if (a === 'class' && s) classDialog();
       else if (a === 'undo') undo();
       else if (a === 'redo') redo();
+      else if (a === 'keys') showKeys();
       return;
     }
     const cd = t.closest('[data-cdt]');
@@ -964,25 +976,112 @@
     if (n) showNote(c, n);
   });
   document.addEventListener('mouseout', (e) => { if (e.target.closest?.('#body td.mk.nt')) hideNote(); });
-  document.addEventListener('keydown', (e) => {
-    if (e.target.closest('input, textarea, select')) return;
-    if ((e.ctrlKey || e.metaKey) && !floating.length) {
-      const key = e.key.toLowerCase();
-      if (key === 'z' && !e.shiftKey) { e.preventDefault(); undo(); return; }
-      if (key === 'y' || (key === 'z' && e.shiftKey)) { e.preventDefault(); redo(); return; }
-    }
-    if (!isSection()) return;
-    if (e.key === 'Escape') { hideFloating(); return; }
-    if (!SEL || SEL.k == null) return;
-    const s = sec(), r = s.rows[SEL.r];
+  // ------------------------------------------------------------------ keyboard (laptops and desktops)
+  // Like a spreadsheet: single letters act on the sheet only, never while typing in a box. Inside the portal, keys
+  // pressed outside the frame (on its top bar) are passed in, so the shortcuts work wherever the focus is.
+  const ROUND_KEYS = ['bl', 'ml', 'el'];
+  function shortcutGroups() {
+    return [
+      ['Marking', [['P · E · A', 'Present, Excused or Absent on the selected day (Enter or ↓ goes to the next achiever)'], ['N', 'The reason (note) for the selected E or A'], ['Delete', 'Clear the selected mark'], ['F', 'Fill the rest of the day with P: the selected day, or today'], ['M', 'Mark today: the first achiever not marked yet'], ['C', 'Cancel a class on the selected day (the CDT form)']]],
+      ['Moving around', [['← ↑ → ↓', 'Move between cells (Enter goes down)'], ['Tab · Shift+Tab', 'Next or previous cell'], ['T', "Go to today's column"], ['L', 'Go to Levels & anecdotes'], ['[ · ]', 'Previous or next tab at the bottom']]],
+      ['Levels and anecdotes', [[`1 – ${LEVELS.length}`, `On a level cell, pick the level: ${LEVELS.map((l, n) => `${n + 1} ${l}`).join(', ')}`], ['0', 'No Assessment'], ['D', 'Dropped (Midline and Endline)'], ['F2', 'Open the level list, or edit the name or anecdote']]],
+      ['Anywhere', [['Ctrl+Z · Ctrl+Y', 'Undo · Redo'], ['Esc', 'Close a menu or form'], ['?', 'This list']]],
+    ];
+  }
+  function showKeys() {
+    const d = openDialog(`<h2>Keyboard shortcuts</h2>
+      <div class="sub">On a laptop or desktop. Click a cell first, then type. Single letters never act while you are typing in a box.</div>
+      <div class="keys">${shortcutGroups().map(([t, rows]) => `<div class="kg"><h3>${esc(t)}</h3>${rows.map(([k, w]) => `<div class="kr"><span class="kk">${k.split(' · ').map((x) => `<kbd>${esc(x)}</kbd>`).join('<i>·</i>')}</span><span class="kw">${esc(w)}</span></div>`).join('')}</div>`).join('')}</div>
+      <div class="ft"><span class="sp"></span><button class="btn primary" data-x="close">Close</button></div>`, 'keysdlg');
+    d.addEventListener('click', (e) => { if (e.target.closest('[data-x="close"]')) hideFloating(); });
+    setTimeout(() => d.querySelector('[data-x="close"]')?.focus(), 0);
+  }
+  function stepTab(dir) {
+    const order = ['sum', 'cdt', ...Object.keys(S.secs), 'hist'];
+    const k = order[(order.indexOf(S.tab) + dir + order.length) % order.length];
+    if (S.secs[k]) openSection(k); else { S.tab = k; SEL = null; save(); render(false); $('#body').scrollTo(0, 0); }
+  }
+  function goToday() {
+    const s = sec();
+    if (s.today < 0) { toast(`No class today · ${s.meta.label}.`); return; }
+    SEL = { r: SEL ? SEL.r : 0, k: s.today };
+    render();
+    scrollToCol($('#pcHead'), true);
+  }
+  function goLevels() {
+    const s = sec(), i = SEL ? SEL.r : 0, r = s.rows[i];
     if (!r) return;
-    const k = e.key.toUpperCase();
-    const locked = colState(s, SEL.k) === 'cancelled' || !inClass(r, s.dates[SEL.k]);
-    if (['P', 'E', 'A'].includes(k) && !e.ctrlKey && !e.metaKey && !locked) { e.preventDefault(); hideFloating(); choose(SEL.r, SEL.k, k); return; }
+    // The first round not assessed yet for this achiever (Baseline when all are done).
+    SEL = { r: i, f: ROUND_KEYS.find((f) => !r[f] || r[f] === 'No Assessment') || 'bl' };
+    render();
+    scrollToCol($('#blHead'));
+  }
+  function onKey(e) {
+    if (e.target?.closest?.('input, textarea, select')) return;
+    const key = e.key, low = key.length === 1 ? key.toLowerCase() : key, mod = e.ctrlKey || e.metaKey;
+    if (mod && !floating.length) {
+      if (low === 'z' && !e.shiftKey) { e.preventDefault(); undo(); return; }
+      if (low === 'y' || (low === 'z' && e.shiftKey)) { e.preventDefault(); redo(); return; }
+    }
+    if (mod || e.altKey) return;
+    if (key === 'Escape') { hideFloating(); return; }
+    if (!floating.length && key === '?') { e.preventDefault(); showKeys(); return; }
+    if (!floating.length && (key === '[' || key === ']')) { e.preventDefault(); stepTab(key === ']' ? 1 : -1); return; }
+    if (!isSection() || (compact() && S.view === 'list')) return;
+    const s = sec(), r = SEL ? s.rows[SEL.r] : null;
+    // On the selected cell, even with its menu open: P / E / A on a day, a level by its number on a level cell.
+    if (r && SEL.k != null) {
+      const K = key.toUpperCase(), locked = colState(s, SEL.k) === 'cancelled' || !inClass(r, s.dates[SEL.k]);
+      if (['P', 'E', 'A'].includes(K) && !locked) { e.preventDefault(); hideFloating(); choose(SEL.r, SEL.k, K); return; }
+    }
+    if (r && ROUND_KEYS.includes(SEL.f)) {
+      const pick = /^[1-9]$/.test(key) && +key <= LEVELS.length ? LEVELS[+key - 1] : key === '0' ? 'No Assessment' : low === 'd' ? 'Dropped' : null;
+      if (pick) {
+        e.preventDefault(); hideFloating();
+        if (pick === 'Dropped' && SEL.f === 'bl') { toast('Baseline cannot be Dropped. For an achiever who left, click their No. and choose Dropped.'); return; }
+        setLevel(SEL.r, SEL.f, pick);
+        moveSel(1, 0);
+        return;
+      }
+    }
     if (floating.length) return;
-    const mv = { ArrowDown: [1, 0], ArrowUp: [-1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1], Enter: [1, 0] }[e.key];
-    if (mv) { e.preventDefault(); moveSel(...mv); return; }
-    if ((e.key === 'Backspace' || e.key === 'Delete') && !locked) { e.preventDefault(); choose(SEL.r, SEL.k, '.'); }
+    const nav = { ArrowDown: [1, 0], ArrowUp: [-1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1], Enter: [1, 0], Tab: [0, e.shiftKey ? -1 : 1] }[key];
+    if (nav && SEL) { e.preventDefault(); moveSel(...nav); return; }
+    if (low === 't') { e.preventDefault(); goToday(); return; }
+    if (low === 'l') { e.preventDefault(); goLevels(); return; }
+    if (low === 'm') { e.preventDefault(); markToday(); return; }
+    if (low === 'f') {
+      e.preventDefault();
+      const k = SEL && SEL.k != null ? SEL.k : s.today;
+      if (k == null || k < 0) { toast('Click a class day first: there is no class today.'); return; }
+      if (colState(s, k) === 'cancelled') { toast('No class on that day (CDT).'); return; }
+      fillRest(s, k);
+      return;
+    }
+    if (low === 'c') { e.preventDefault(); if (SEL && SEL.k != null) cdtDialog({ date: s.dates[SEL.k], key: s.key }); else cdtDialog(); return; }
+    if (!r) return;
+    if (SEL.k != null) {
+      const locked = colState(s, SEL.k) === 'cancelled' || !inClass(r, s.dates[SEL.k]);
+      if ((key === 'Backspace' || key === 'Delete') && !locked) { e.preventDefault(); choose(SEL.r, SEL.k, '.'); return; }
+      if (low === 'n') {
+        e.preventDefault();
+        const m = r.marks[SEL.k];
+        if (m === 'E' || m === 'A') reasonPop(SEL.r, SEL.k, m); else toast('A reason goes with an E or A: type E or A first.');
+        return;
+      }
+      if (key === 'F2' && !locked) { e.preventDefault(); markMenu(cellOf(SEL.r, SEL.k), SEL.r, SEL.k); }
+      return;
+    }
+    const cell = selCell(SEL);
+    if (key === 'F2' && cell) { e.preventDefault(); if (ROUND_KEYS.includes(SEL.f)) levelMenu(cell, SEL.r, SEL.f); else editText(cell, SEL.r, SEL.f); return; }
+    if (ROUND_KEYS.includes(SEL.f) && (key === 'Backspace' || key === 'Delete')) { e.preventDefault(); setLevel(SEL.r, SEL.f, 'No Assessment'); }
+  }
+  document.addEventListener('keydown', onKey);
+  // Keys the portal passes in from its top bar.
+  window.addEventListener('message', (e) => {
+    if (e.origin !== location.origin || !e.data || e.data.type !== 'key') return;
+    const d = e.data;
+    onKey({ key: String(d.key || ''), shiftKey: !!d.shiftKey, ctrlKey: !!d.ctrlKey, metaKey: !!d.metaKey, altKey: false, target: document.body, preventDefault() {} });
   });
   function markToday() {
     const s = sec();

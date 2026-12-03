@@ -1,4 +1,4 @@
-import { Component, computed, ElementRef, inject, OnDestroy, OnInit, signal, viewChild } from '@angular/core';
+import { Component, computed, ElementRef, HostListener, inject, OnDestroy, OnInit, signal, viewChild } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
@@ -70,7 +70,7 @@ type SaveState = 'saved' | 'saving' | 'error';
       }
       @if (state() !== 'none' && state() !== 'preview') {
       <div class="tb-end">
-        <button type="button" class="btn btn-ghost" (click)="act('cancel')" [disabled]="state() !== 'ready'">
+        <button type="button" class="btn btn-ghost" (click)="act('cancel')" [disabled]="state() !== 'ready'" title="Cancel a class (C)">
           <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v3M16 3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM9.5 12.5l5 5M14.5 12.5l-5 5" /></svg>
           <span class="lbl">Cancel a class</span>
         </button>
@@ -78,7 +78,7 @@ type SaveState = 'saved' | 'saving' | 'error';
           <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 9h16M9 9v11M14 9v11" /></svg>
           <span class="lbl">Export (AHA layout)</span>
         </button>
-        <button type="button" class="btn btn-primary" (click)="act('mark')" [disabled]="state() !== 'ready' || markDisabled()">
+        <button type="button" class="btn btn-primary" (click)="act('mark')" [disabled]="state() !== 'ready' || markDisabled()" title="Mark today (M) · all shortcuts: ?">
           <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v3M16 3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM8.5 14l2.2 2.2 4.8-4.8" /></svg>
           {{ markLabel() }}
         </button>
@@ -285,6 +285,28 @@ export class Trackers implements OnInit, OnDestroy {
 
   go(id: string): void {
     void this.router.navigate(['/trackers', id]);
+  }
+
+  /**
+   * The sheet's keyboard shortcuts (P / E / A, the arrows, T, L, M, F, C, ?, Ctrl+Z …) work wherever the focus is: a key
+   * pressed on this page's top bar is passed into the sheet, and the focus moves into it for the next keys. Never while
+   * typing in a box or with the "+ New tracker" form open; Tab keeps moving between the page's buttons.
+   */
+  @HostListener('document:keydown', ['$event'])
+  passKey(e: KeyboardEvent): void {
+    if (this.state() !== 'ready' || this.creating()) return;
+    const t = e.target as HTMLElement | null;
+    if (t?.closest('input, textarea, select, dialog, [contenteditable="true"]')) return;
+    const mod = e.ctrlKey || e.metaKey;
+    if (e.altKey || (mod && !['z', 'y'].includes(e.key.toLowerCase()))) return;
+    // Enter and Space on a focused button or link keep their own meaning.
+    if ((e.key === 'Enter' || e.key === ' ') && t?.closest('button, a')) return;
+    const keys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Delete', 'Backspace', 'F2', 'Escape'];
+    if (e.key.length !== 1 && !keys.includes(e.key)) return;
+    e.preventDefault();
+    const frame = this.frame()?.nativeElement;
+    frame?.contentWindow?.postMessage({ type: 'key', key: e.key, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey }, location.origin);
+    frame?.focus();
   }
 
   act(name: 'mark' | 'cancel' | 'export' | 'undo' | 'redo'): void {

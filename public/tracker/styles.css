@@ -311,3 +311,14 @@ table.st { border-collapse: separate; border-spacing: 0; font-family: var(--shee
   .tabs .r { display: none; }
   .pop { left: 0 !important; right: 0; bottom: 0; top: auto !important; width: auto; border-radius: 22px 22px 0 0; padding: 16px 18px 20px; }
 }
+
+/* Keyboard shortcuts: the card (?) and the button in the Go-to bar. */
+.go button.kb { color: var(--accent-strong); }
+.dialog.keysdlg { width: min(760px, calc(100vw - 32px)); }
+.keys { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 22px; margin: 6px 0 4px; }
+.keys .kg h3 { margin: 0 0 6px; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.keys .kr { display: grid; grid-template-columns: 118px 1fr; gap: 10px; align-items: baseline; padding: 4px 0; border-bottom: 1px dashed var(--line); font-size: 13.5px; }
+.keys .kk { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+.keys .kk i { font-style: normal; color: var(--faint); }
+.keys kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border-radius: 6px; border: 1px solid var(--line-strong); border-bottom-width: 2px; background: #fff; font: 700 12px/1.6 var(--font, inherit); text-align: center; color: var(--ink); }
+@media (max-width: 640px) { .keys { grid-template-columns: 1fr; } }
