@@ -11,6 +11,8 @@ import { media } from '../../core/storage';
 import { BLOCK_INFO } from '../../core/math-builder';
 import { lessonTodo } from '../../core/todo';
 import { BlockRun, ChildPage, ChildSet, NO_RUN, PartTodo, SetProgress } from '../../shared/child-page';
+import { ChildPaper } from '../../shared/child-paper';
+import { isPaper } from '../../core/paper';
 import { Guide, GuidePose } from '../../shared/guide';
 import { CheerMove, GuideMoment, MOMENT_MS, MomentPlan, momentPlace, nextMove } from '../../shared/guide-moment';
 import { MediaImage } from '../../shared/media-image';
@@ -59,7 +61,7 @@ interface Result {
  */
 @Component({
   selector: 'pl-lesson-preview',
-  imports: [MediaImage, Guide, GuideMoment, ChildPage, ChildSet, PartTodo, NgTemplateOutlet, FitText],
+  imports: [MediaImage, Guide, GuideMoment, ChildPage, ChildSet, ChildPaper, PartTodo, NgTemplateOutlet, FitText],
   templateUrl: './lesson-preview.html',
   styleUrls: ['./lesson-preview.scss', './lesson-preview-screen.scss', './lesson-preview-finish.scss', './lesson-preview-song.scss', './lesson-preview-timer.scss'],
 })
@@ -409,7 +411,22 @@ export class LessonPreview {
   });
   readonly words = computed(() => (this.onPage()?.text ?? '').split(/\s+/).filter(Boolean));
   /** Numbered-activity questions on the pages in view (AHA Math lessons). */
-  readonly setQuestions = computed(() => this.steps().reduce((n, s) => n + (s.kind === 'page' ? (findSet(s.page)?.items.length ?? 0) : 0), 0));
+  /** Questions answered on the phone (activities done on paper are not marked right or wrong). */
+  readonly setQuestions = computed(() =>
+    this.steps().reduce((n, s) => {
+      const set = s.kind === 'page' ? findSet(s.page) : null;
+      return n + (set && !isPaper(set) ? set.items.length : 0);
+    }, 0),
+  );
+  /** Activities in this preview done on paper, and the ones the child finished (TAPOS NA!), by page. */
+  readonly paperSets = computed(() => this.steps().filter((s) => s.kind === 'page' && isPaper(findSet(s.page))).length);
+  readonly paperDone = signal<Record<string, number>>({});
+  readonly paperDoneCount = computed(() => Object.keys(this.paperDone()).length);
+  readonly isPaper = isPaper;
+
+  onPaperDone(page: LessonPage, seconds: number): void {
+    this.paperDone.update((d) => ({ ...d, [page.id]: seconds }));
+  }
   /** Text size on the phone for this lesson's level (lists and cards keep it; long pages get more rows). */
   readonly textSize = computed(() => lessonTextSize(this.lesson().level));
   /** The Text on a page built from blocks: the level's size, or smaller when the teacher set this page smaller. */
@@ -782,6 +799,7 @@ export class LessonPreview {
     this.results.set({});
     this.setResults.set({});
     this.setProgress.set({});
+    this.paperDone.set({});
     this.blockRuns.set({});
     this.clearTimers();
     this.resetStep();
@@ -800,6 +818,7 @@ export class LessonPreview {
     this.results.set({});
     this.setResults.set({});
     this.setProgress.set({});
+    this.paperDone.set({});
     this.blockRuns.set({});
     this.clearTimers();
     this.resetStep();

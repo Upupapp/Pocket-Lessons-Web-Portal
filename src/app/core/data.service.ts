@@ -26,6 +26,7 @@ import { ProcessError } from './processing';
 import { baselineDay, baselineLevel, neverChecked, sampleHistory } from './sample-history';
 import type { SubjectKey } from './subjects';
 import { CheckKey, PackCheck, packChecks as checkLesson } from './lesson-checks';
+import { withPaperCheck } from './paper';
 import type { Recording } from '../shared/voice-recorder';
 
 /** Every question of the lesson's numbered activities. */
@@ -805,6 +806,22 @@ export class DataService {
 
   packChecks(lesson: Lesson): PackCheck[] {
     return checkLesson(lesson, this.packBytes(lesson));
+  }
+
+  /**
+   * After checking a child's notebook or activity sheet: how many questions of that paper activity were right (null
+   * clears it). Saved at once on the server (core/paper.ts).
+   */
+  async checkPaper(resultId: string, page: string, checked: number | null): Promise<void> {
+    const before = this.results();
+    this.results.update((all) => all.map((r) => (r.id === resultId ? withPaperCheck(r, page, checked) : r)));
+    if (!apiMode) return;
+    try {
+      await api.put(`/results/${resultId}/paper`, { page, checked });
+    } catch (err) {
+      this.results.set(before);
+      throw err;
+    }
   }
 
   /** "Ask your administrator": a teacher with no class asks for one (it shows on the administrator's dashboard). */

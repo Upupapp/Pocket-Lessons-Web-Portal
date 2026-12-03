@@ -1,6 +1,7 @@
 import { Component, DestroyRef, ElementRef, OnInit, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { isRightAnswer, tilesFor } from '../core/math-import';
 import { Block, LessonPage, SetBlock, SetItem, TermItem } from '../core/models';
+import { choiceOptions } from '../core/paper';
 import { media } from '../core/storage';
 import { subjectIcon } from '../core/subjects';
 import { FitText } from './fit-text';
@@ -907,14 +908,7 @@ export class ChildSet implements OnInit {
   });
   readonly icon = (key?: string) => subjectIcon(key || 'star');
   /** Choices: those made with the activity (number activities), else the right answer and two others from it. */
-  readonly options = computed(() => {
-    const items = this.block().items;
-    const i = this.at();
-    if (items[i]?.choices?.length) return items[i].choices!;
-    const others = items.filter((_, k) => k !== i).map((it) => it.answer);
-    const list = [items[i].answer, others[i % Math.max(1, others.length)], others[(i + 1) % Math.max(1, others.length)]].filter((x, k, a) => x && a.indexOf(x) === k);
-    return list.map((x, k) => ({ x, k: (k * 7 + i * 3) % 5 })).sort((a, b) => a.k - b.k).map((o) => o.x);
-  });
+  readonly options = computed(() => choiceOptions(this.block().items, this.at()));
   readonly locked = computed(() => this.feedback() === 'good' || this.feedback() === 'reveal');
 
   /** The guide's moment after SURIIN (guide-moment.ts): taps wait while it plays, and the sheet shows when it ends. */

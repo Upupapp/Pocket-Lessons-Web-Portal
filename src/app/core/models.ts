@@ -177,7 +177,23 @@ export type Block =
   | { type: 'steps'; title?: string; items: StepItem[] }
   | { type: 'numbers'; title?: string; items: PairItem[] }
   | { type: 'examples'; title?: string; items: PairItem[] }
-  | { type: 'set'; title: string; instruction: string; answer: AnswerType; items: SetItem[]; cheer?: string; praise?: string; kind?: SetKind };
+  | {
+      type: 'set';
+      title: string;
+      instruction: string;
+      answer: AnswerType;
+      items: SetItem[];
+      cheer?: string;
+      praise?: string;
+      kind?: SetKind;
+      /** Where the child answers: on the phone when not set, or on paper (core/paper.ts). */
+      where?: 'paper';
+      /** On paper: in a notebook (the default) or on an activity sheet / piece of paper. */
+      paper?: PaperKind;
+    };
+
+/** Where a paper activity is written: the child's notebook, or an activity sheet / piece of paper. */
+export type PaperKind = 'notebook' | 'sheet';
 
 export type BlockType = Block['type'];
 export type SetBlock = Extract<Block, { type: 'set' }>;
@@ -370,6 +386,18 @@ export interface LessonResult {
   seconds: number;
   /** The lesson's timed parts (phones with timers send them). */
   parts?: PartTime[];
+  /** Activities done on paper (not in correct/questions), with the teacher's check once she has one. */
+  paper?: PaperWork[];
+}
+
+/** An activity a child did on paper: its page, name, number of questions, time until TAPOS NA!, and the teacher's check. */
+export interface PaperWork {
+  page: string;
+  title: string;
+  items: number;
+  seconds: number;
+  /** How many were right, recorded by the teacher after checking the notebook or sheet. */
+  checked?: number;
 }
 
 export type AssessmentType = 'placement' | 'fluency';

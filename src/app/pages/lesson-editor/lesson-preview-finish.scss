@@ -30,3 +30,12 @@
 .msg { font-weight: 700; font-size: calc(var(--u) * 15); color: var(--ink-2); }
 .finish-actions { margin-top: auto; align-self: stretch; display: grid; gap: calc(var(--u) * 8); }
 .again { border: 0; background: none; font: 700 calc(var(--u) * 15) var(--font); color: var(--c-teal); cursor: pointer; padding: calc(var(--u) * 8); }
+/* Activities done on paper: a row of their own under the tiles (they are not in Tama sa Unang Subok). */
+.paper-row {
+  align-self: stretch; display: grid; gap: calc(var(--u) * 2); padding: calc(var(--u) * 10) calc(var(--u) * 12); border-radius: calc(var(--u) * 16);
+  background: #fff; border: 2px solid var(--c-teal); text-align: left;
+  > span { font-size: max(10px, calc(var(--u) * 12)); font-weight: 700; color: var(--c-deep, var(--c-teal)); text-transform: uppercase; letter-spacing: .05em; }
+  strong { font-size: calc(var(--u) * 18); color: var(--c-deep, var(--c-teal)); }
+  small { font-size: max(10px, calc(var(--u) * 12.5)); color: var(--ink-2); }
+}
+.paper-msg { color: var(--c-deep, var(--c-teal)); }

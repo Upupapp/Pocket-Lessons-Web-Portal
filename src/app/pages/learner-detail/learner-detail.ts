@@ -93,6 +93,20 @@ import { FormDialog } from '../../shared/form-dialog';
                     {{ r.title }}@if (r.version > 1) { <span class="small muted"> · v{{ r.version }}</span> }
                     <!-- Parts with a timer: the time the child took, and whether in time. -->
                     @for (t of r.timed; track $index) { <span class="timed small" [class.late]="t.late">{{ t.line }}</span> }
+                    <!-- Activities done on paper: the teacher records how many were right after checking the paper. -->
+                    @for (w of r.paper; track w.page) {
+                      <span class="paper small">
+                        <span>📝 {{ w.title || 'Activity' }} · done on paper in {{ mins(w.seconds) }}</span>
+                        <label class="chk">
+                          Checked:
+                          <select class="select sm" [value]="w.checked ?? ''" (change)="checkPaper(r.id, w.page, $event)" [attr.aria-label]="'Right answers in ' + (w.title || 'the paper activity')">
+                            <option value="">not yet</option>
+                            @for (n of upTo(w.items); track n) { <option [value]="n" [selected]="w.checked === n">{{ n }}</option> }
+                          </select>
+                          of {{ w.items }} right
+                        </label>
+                      </span>
+                    }
                   </td>
                   <td class="small">{{ r.questions ? r.correct + ' of ' + r.questions + ' right first try' : 'No questions' }}</td>
                   <td class="small muted hide-xs">{{ r.minutes }}</td>
@@ -159,6 +173,10 @@ import { FormDialog } from '../../shared/form-dialog';
     .tag { font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--cream-2); color: var(--muted); }
     .now-tag { background: var(--accent-tint); color: var(--title); border: 1px solid var(--accent-tint-2); }
     .timed { display: block; margin-top: 2px; color: var(--muted); }
+    .paper { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 4px; color: var(--ink-2); }
+    .paper .chk { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
+    .paper .select.sm { min-height: 30px; padding: 2px 8px; width: auto; }
+    @media (pointer: coarse) { .paper .select.sm { min-height: 44px; } }
     .timed::before { content: '⏳ '; }
     .timed.late { color: var(--ink-2); }
     /* Phones: the level names fit under their circles; nothing to read under 12 px. */
@@ -189,6 +207,7 @@ export class LearnerDetail {
         questions: r.questions,
         minutes: r.seconds < 60 ? `${r.seconds} s` : `${Math.round(r.seconds / 60)} min`,
         timed: (r.parts ?? []).map((p) => ({ line: partTimeLine(p), late: p.kind === 'answer' && !p.inTime })),
+        paper: r.paper ?? [],
       }));
   });
   readonly current = computed(() => (this.learner() ? levelIndex(this.learner()!.level) : -1));
@@ -239,6 +258,27 @@ export class LearnerDetail {
         await this.data.flush();
       },
       done: { title: 'Details saved', detail: name },
+    });
+  }
+
+  mins(seconds: number): string {
+    return seconds < 60 ? `${seconds} s` : `${Math.round(seconds / 60)} min`;
+  }
+
+  upTo(n: number): number[] {
+    return Array.from({ length: Math.max(0, n) + 1 }, (_, i) => i);
+  }
+
+  /** After checking the child's notebook or sheet: how many of the paper activity's questions were right. */
+  async checkPaper(resultId: string, page: string, event: Event): Promise<void> {
+    const v = (event.target as HTMLSelectElement).value;
+    const checked = v === '' ? null : Number(v);
+    await this.processing.run({
+      title: checked === null ? 'Clearing the check' : `Saving: ${checked} right`,
+      detail: 'Activity done on paper',
+      from: event,
+      run: () => this.data.checkPaper(resultId, page, checked),
+      done: { title: checked === null ? 'Check cleared' : 'Check saved', detail: checked === null ? 'Not checked yet' : `${checked} right` },
     });
   }
 

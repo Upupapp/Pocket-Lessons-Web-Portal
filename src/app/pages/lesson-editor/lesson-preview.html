@@ -186,6 +186,17 @@
                    every way of answering tried in an activity preview. -->
               @for (key of [p.id + ':' + (shownSet()?.answer ?? '') + ':' + run()]; track key) {
                 @if (shownSet(); as s) {
+                 @if (isPaper(s)) {
+                  <!-- Done on paper: the questions to write, then TAPOS NA! (nothing is marked on the phone). -->
+                  <pl-child-paper
+                    [block]="s"
+                    [saved]="p.id in paperDone()"
+                    [canBack]="canBack()"
+                    (back)="back()"
+                    (doneIn)="onPaperDone(p, $event)"
+                    (finished)="next()"
+                  />
+                 } @else {
                   <pl-child-set
                     [block]="s"
                     [hero]="icon(theme().hero)"
@@ -196,6 +207,7 @@
                     (answered)="onSetAnswered(p, $event)"
                     (finished)="next()"
                   />
+                 }
                 } @else {
                   <div class="body bk">
                     <!-- As on the phone: the part, the lesson's name on its first page, the page number, and the guide. -->
@@ -391,6 +403,9 @@
               @if (questionCount()) {
                 <p class="msg">{{ firstTryRight() }} sa {{ questionCount() }} na tanong ang tama sa unang subok.</p>
               }
+              @if (paperSets()) {
+                <p class="msg paper-msg">Isinulat sa papel: {{ paperDoneCount() }} sa {{ paperSets() }} na gawain ✓</p>
+              }
               <div class="finish-actions">
                 <button type="button" class="cta" (click)="restart()">ULITIN</button>
                 <button type="button" class="again" (click)="closed.emit()">Isara ang preview</button>
@@ -436,6 +451,14 @@
                     </div>
                   </div>
                 </div>
+                @if (paperSets()) {
+                  <!-- Activities done on paper: not counted above; Teacher checks the notebook or sheet. -->
+                  <div class="paper-row">
+                    <span>Isinulat sa papel</span>
+                    <strong>{{ paperDoneCount() }} sa {{ paperSets() }} na gawain ✓</strong>
+                    <small>Ipakita kay Teacher o sa magulang mo.</small>
+                  </div>
+                }
                 @if ((lesson().reviewWords ?? []).length) {
                   <div class="review">
                     <span>{{ missedWords().length ? 'Babalikan bukas' : 'Mga bagong salita' }}</span>
@@ -500,7 +523,7 @@
       </div>
 
       @if (activitySet(); as s) {
-       @if (!s.kind || s.kind === 'practice') {
+       @if ((!s.kind || s.kind === 'practice') && !isPaper(s)) {
         <!-- Activity preview: try each way of answering on the phone, then keep the one that fits.
              (A number activity answers in its own way, so it has no switch.) -->
         <div class="answer-switch">

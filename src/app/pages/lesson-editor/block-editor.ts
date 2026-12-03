@@ -3,10 +3,12 @@ import { ANSWER_TYPES, blocksText } from '../../core/math-import';
 import { answerTypeLabel } from '../../core/lesson-parts';
 import { BLOCK_INFO, BLOCK_TYPES, MAX_BLOCKS, emptyBlock, headingTarget, moveIntoHeading } from '../../core/math-builder';
 import { Block, BlockType, SetBlock, SetItem, SetKind } from '../../core/models';
-import { OBJECTS, buildItem, kindInfo, nextItem, unevenShare } from '../../core/number-activities';
+import { KINDS, OBJECTS, buildItem, kindInfo, nextItem, unevenShare } from '../../core/number-activities';
 import { Confirm } from '../../core/confirm';
 import { MediaTrash } from '../../core/media-trash';
 import { subjectIcon } from '../../core/subjects';
+import { PAPER_KINDS, isStarterInstruction, paperInstruction } from '../../core/paper';
+import { PaperKind } from '../../core/models';
 import { Recording, VoiceRecorder } from '../../shared/voice-recorder';
 
 type Loose = Record<string, unknown> & { items?: Record<string, unknown>[] };
@@ -41,7 +43,7 @@ const ITEM_NAME: Record<BlockType, string> = {
       <div class="block" [class.land]="k === landing()">
         @let info = blockInfo[b.type];
         <div class="bh">
-          <i>{{ info.icon }}</i>{{ info.label }}<span class="hint">{{ info.hint }}</span>
+          <i>{{ info.icon }}</i>{{ info.label }}<span class="hint">{{ b.type === 'set' && b.where === 'paper' ? 'Numbered questions, written in a notebook or on paper' : info.hint }}</span>
           @if (blocks().length > 1) {
             <span class="tools">
               <button type="button" class="tool" (click)="moveBlock(k, -1)" [disabled]="first" [attr.aria-label]="'Move ' + info.label + ' up'">
@@ -189,8 +191,8 @@ const ITEM_NAME: Record<BlockType, string> = {
               @if (kd === 'practice') {
                 <label class="fl">
                   <span class="fl-l">Child answers with</span>
-                  <select class="select" [value]="s.answer" (change)="setAnswer(k, val($event))">
-                    @for (a of answerTypes; track a.key) { <option [value]="a.key">{{ a.label }}</option> }
+                  <select class="select" (change)="setAnswer(k, val($event))">
+                    @for (a of answerTypes; track a.key) { <option [value]="a.key" [selected]="a.key === s.answer">{{ a.label }}</option> }
                   </select>
                 </label>
               } @else {
@@ -198,11 +200,40 @@ const ITEM_NAME: Record<BlockType, string> = {
                 <span class="kind-chip"><img [src]="icon(kinfo(kd).icon)" alt="" width="20" height="20" />{{ kinfo(kd).label }}<small>{{ kinfo(kd).levels }}</small></span>
               }
             </div>
+            <!-- Where the child answers: on the phone (checked against the key) or on paper (notebook or activity sheet). -->
+            <div class="where">
+              <span class="fl-l" [id]="'where-' + k">Where the child answers</span>
+              <div class="seg" role="group" [attr.aria-labelledby]="'where-' + k">
+                <button type="button" [class.on]="s.where !== 'paper'" [attr.aria-pressed]="s.where !== 'paper'" (click)="setWhere(k, null)">
+                  <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9" /><path d="M10.5 18.5h3" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" /></svg>
+                  On the phone
+                </button>
+                <button type="button" [class.on]="s.where === 'paper'" [attr.aria-pressed]="s.where === 'paper'" (click)="setWhere(k, s.paper ?? 'notebook')">
+                  <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h9l3 3v14H6z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" /><path d="M9 10h6M9 13.5h6M9 17h4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" /></svg>
+                  On paper
+                </button>
+              </div>
+              @if (s.where === 'paper') {
+                <label class="fl paper-kind">
+                  <span class="fl-l">Written in</span>
+                  <select class="select" (change)="setWhere(k, paperOf(val($event)))">
+                    @for (pk of paperKinds; track pk.key) { <option [value]="pk.key" [selected]="(s.paper ?? 'notebook') === pk.key">{{ pk.label }}</option> }
+                  </select>
+                </label>
+                <p class="where-hint">The phone shows the questions and your instruction; the child writes the answers and taps <b>TAPOS NA!</b> Nothing is marked on the phone: the answer key is optional, and you can record how many were right after checking (the child's results).</p>
+              } @else {
+                <p class="where-hint">The child answers on the phone and it is checked against your answer key.</p>
+              }
+            </div>
             @if (noticeAt() === k) {
               <!-- A new way of answering changes what the child does: offer a look at it straight away. -->
               <div class="notice" role="status">
                 <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8" /><path d="M10.5 18.5h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
-                <p>Answer type changed to <b>{{ label(s.answer) }}</b>. See how the child will answer it on the phone.</p>
+                @if (s.where === 'paper') {
+                  <p>Now done <b>on paper</b> ({{ s.paper === 'sheet' ? 'activity sheet' : 'notebook' }}). See what the child sees on the phone.</p>
+                } @else {
+                  <p>Answer type changed to <b>{{ label(s.answer) }}</b>. See how the child will answer it on the phone.</p>
+                }
                 <button type="button" class="btn btn-primary btn-sm" (click)="noticeAt.set(null); previewSet.emit()">Preview this Activity</button>
                 <button type="button" class="dismiss" (click)="noticeAt.set(null)" aria-label="Dismiss">
                   <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" /></svg>
@@ -296,10 +327,10 @@ const ITEM_NAME: Record<BlockType, string> = {
               <button type="button" class="add" (click)="addKindItem(k)">+ Add a question</button>
             } @else {
             <table class="keys">
-              <thead><tr><th>No.</th><th>Question shown to the child</th><th>Correct answer</th><th>Also accept <small>(optional, separate with ;)</small></th><th></th></tr></thead>
+              <thead><tr><th>No.</th><th>Question shown to the child</th><th>{{ s.where === 'paper' ? 'Answer key' : 'Correct answer' }}@if (s.where === 'paper') { <small>(optional, for checking)</small> }</th><th>Also accept <small>(optional, separate with ;)</small></th><th></th></tr></thead>
               <tbody>
                 @for (it of s.items; track $index; let i = $index) {
-                  <tr [class.empty]="!it.answer.trim()">
+                  <tr [class.empty]="!it.answer.trim() && s.where !== 'paper'">
                     <td class="n">{{ it.n }}.</td>
                     <td><input class="input b" [value]="it.prompt" (input)="setItem(k, i, 'prompt', val($event))" [attr.aria-label]="'Question ' + it.n" placeholder="e.g. 538" /></td>
                     <td><input class="input" [value]="it.answer" (input)="setItem(k, i, 'answer', val($event))" [attr.aria-label]="'Correct answer to question ' + it.n" placeholder="e.g. five hundred thirty-eight" /></td>
@@ -361,6 +392,15 @@ const ITEM_NAME: Record<BlockType, string> = {
     .icon:hover { color: var(--bad); border-color: var(--bad); }
     .add { justify-self: start; border: 0; background: none; padding: 2px 0; font: 700 13px var(--font); color: var(--accent); cursor: pointer; }
     .set-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .where { display: flex; gap: 6px 12px; align-items: center; flex-wrap: wrap; padding: 8px 10px; border-radius: 10px; background: #fff; border: 1px solid var(--line); }
+    .where .seg { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); }
+    .where .seg button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 12px; border: 0; border-radius: 8px; background: transparent; font: 700 13px var(--font); color: var(--ink-2); cursor: pointer; }
+    .where .seg button.on { background: var(--accent); color: #fff; }
+    .where .paper-kind { display: flex; align-items: center; gap: 8px; }
+    .where .paper-kind .select { min-height: 34px; padding: 4px 10px; width: auto; }
+    .where-hint { flex-basis: 100%; margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+    .where-hint b { color: var(--ink-2); }
+    @media (pointer: coarse) { .where .seg button { min-height: 44px; } }
     .set-head .input { flex: 1 1 220px; }
     .ans { display: flex; gap: 8px; align-items: center; font-size: 13px; font-weight: 700; }
     .ans .select { min-height: 36px; padding: 4px 10px; width: auto; }
@@ -477,6 +517,9 @@ export class BlockEditor {
   readonly removed = output<string>();
   /** "Preview this Activity" from the notice after the way of answering changed. */
   readonly previewSet = output<void>();
+  /** The lesson's language: a paper activity's instruction starts in it (English, or Filipino otherwise). */
+  readonly language = input<string>('');
+  readonly paperKinds = PAPER_KINDS;
   private readonly confirm = inject(Confirm);
   private readonly trash = inject(MediaTrash);
   readonly answerTypes = ANSWER_TYPES;
@@ -600,6 +643,34 @@ export class BlockEditor {
     this.noticeAt.set(null);
     this.changed.emit(this.blocks().filter((_, i) => i !== at));
     this.removed.emit(`${label} removed from the page.`);
+  }
+
+  paperOf(v: string): PaperKind {
+    return v === 'sheet' ? 'sheet' : 'notebook';
+  }
+
+  /**
+   * On the phone (null) or on paper (in a notebook or on an activity sheet). An instruction the portal filled in by itself
+   * follows the change; one the teacher wrote stays. Then the notice offers a look at it on the phone.
+   */
+  setWhere(k: number, paper: PaperKind | null): void {
+    const current = this.blocks()[k];
+    if (current?.type !== 'set' || (paper === null && current.where !== 'paper')) return;
+    const starters = KINDS.map((x) => x.instruction).filter(Boolean);
+    this.update(k, (b) => {
+      const s = b as unknown as SetBlock;
+      const ownWords = !isStarterInstruction(s.instruction, starters);
+      if (paper === null) {
+        delete s.where;
+        delete s.paper;
+        if (!ownWords) s.instruction = kindInfo(s.kind).instruction;
+      } else {
+        s.where = 'paper';
+        s.paper = paper;
+        if (!ownWords) s.instruction = paperInstruction(paper, this.language());
+      }
+    });
+    this.noticeAt.set(k);
   }
 
   setAnswer(k: number, value: string): void {

@@ -118,11 +118,13 @@ export function lessonIssues(lesson: Lesson, bytes: number, canSendToClass: bool
       out.push({ id: `act-${a.id}`, check: 'activities', required: true, where: `${qWord} ${i + 1}${a.prompt.trim() ? ' · ' + snippet(a.prompt) : ''}`, what: problem, target: `act-${a.id}`, focus: 'input:not([type=radio])', fix: 'remove-question', index: i });
     }
   });
-  // Numbered activities (Math lessons): every item needs its question and its answer from the key.
+  // Numbered activities (Math lessons): every item needs its question and its answer from the key. On paper the key
+  // is optional (the teacher checks the notebook or sheet), so only the questions are needed.
   lesson.pages.forEach((p, i) => {
     for (const b of p.blocks ?? []) {
       if (b.type !== 'set') continue;
-      const empty = b.items.filter((it) => !it.prompt.trim() || !it.answer.trim()).map((it) => it.n);
+      const paper = b.where === 'paper';
+      const empty = b.items.filter((it) => !it.prompt.trim() || (!paper && !it.answer.trim())).map((it) => it.n);
       // Fair Sharing: the things must share out evenly, or no answer is right.
       const uneven = b.kind === 'share' ? b.items.filter((it) => it.groups && it.total && it.total % it.groups !== 0) : [];
       if (uneven.length) {
@@ -142,7 +144,7 @@ export function lessonIssues(lesson: Lesson, bytes: number, canSendToClass: bool
           check: 'activities',
           required: true,
           where: `Page ${i + 1} · ${b.title}`,
-          what: b.items.length ? `No answer for item${empty.length > 1 ? 's' : ''} ${empty.join(', ')}` : 'No items yet',
+          what: b.items.length ? `No ${paper ? 'question' : 'answer'} for item${empty.length > 1 ? 's' : ''} ${empty.join(', ')}` : 'No items yet',
           target: `pg-${p.id}`,
           focus: 'input',
         });
