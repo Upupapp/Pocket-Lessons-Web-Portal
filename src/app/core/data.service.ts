@@ -676,8 +676,20 @@ export class DataService {
     const text = new TextEncoder().encode(
       JSON.stringify({ t: lesson.title, p: lesson.pages.map((p) => [p.text, p.blocks ?? []]), a: lesson.activities, r: lesson.reviewWords }),
     ).length;
-    const voice = lesson.activities.reduce((sum, a) => sum + (a.audioBytes ?? 0), 0) + setItemsOf(lesson).reduce((sum, it) => sum + (it.audioBytes ?? 0), 0);
-    return lesson.pages.reduce((sum, p) => sum + (p.audioBytes ?? 0) + (p.pictureBytes ?? 0), text + voice + PACK_OVERHEAD);
+    // Each recording or picture once: one used on two pages is downloaded (and counted) once, as the server does.
+    const files = new Map<string, number>();
+    const add = (id: string | undefined, bytes: number | undefined) => {
+      if (id) files.set(id, bytes ?? 0);
+    };
+    for (const a of lesson.activities) add(a.audioId, a.audioBytes);
+    for (const it of setItemsOf(lesson)) add(it.audioId, it.audioBytes);
+    for (const p of lesson.pages) {
+      add(p.audioId, p.audioBytes);
+      add(p.pictureId, p.pictureBytes);
+    }
+    let media = 0;
+    for (const b of files.values()) media += b;
+    return text + media + PACK_OVERHEAD;
   }
 
   // ---------- Units: a story split into short lessons plus a checkpoint ----------

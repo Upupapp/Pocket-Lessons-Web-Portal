@@ -313,7 +313,7 @@ export class ChildSteps {
           <div class="grid">
             @for (n of b.items; track $index; let i = $index) {
               <button type="button" class="nc" [class.on]="i === r.at" [attr.aria-pressed]="i === r.at" [attr.aria-label]="n.n + ', ' + n.word" (click)="light(k, i)">
-                <b>{{ n.n }}</b><span>{{ n.word }}</span>
+                <b>{{ n.n }}</b><span plFit="words">{{ n.word }}</span>
               </button>
             }
           </div>
@@ -411,7 +411,8 @@ export class ChildSteps {
     .nc:active { transform: scale(.94); }
     .nc.on { border-color: var(--c-teal); background: var(--c-sun); box-shadow: 0 calc(var(--u) * 4) 0 var(--c-teal); }
     .nc b { font: 700 calc(var(--u) * 28) / 1.1 var(--c-title); color: var(--c-deep); }
-    .nc span { font: 400 calc(var(--u) * 16) / 1.2 var(--c-title); color: var(--ink); }
+    /* A long word ("dalawampu") shrinks to fit the card instead of breaking (plFit="words", as on the phone). */
+    .nc span { display: block; min-width: 0; font: 400 calc(var(--u) * 16) / 1.2 var(--c-title); color: var(--ink); }
     @media (prefers-reduced-motion: reduce) { .nc:active { transform: none; } }
 
     /* ---- Worked examples: the first is the model, the others open on a tap ---- */
