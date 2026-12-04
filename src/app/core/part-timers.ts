@@ -1,5 +1,7 @@
 import { partName, setOf } from './lesson-parts';
-import { LessonPage, PartTime, PartTimer, TimerKind } from './models';
+import { AnswerType, LessonPage, PaperKind, PartTime, PartTimer, SetBlock, TimerKind } from './models';
+import { kindInfo } from './number-activities';
+import { paperKind } from './paper';
 
 /**
  * A timer on one part of a lesson (1 Dec 2026). The teacher sets it on the part: how long, and what kind.
@@ -65,6 +67,65 @@ export function timedIndexes(pages: LessonPage[], section: string, kind: TimerKi
   if (kind === 'break') return mine;
   const activities = mine.filter((i) => isActivityPage(pages[i]));
   return activities.length ? activities : mine;
+}
+
+/**
+ * "Handa ka na ba?" (4 Dec 2026): before a part's time to answer starts, the child is told how long they have, how many
+ * questions there are, how the activity about to start is answered (or that it is written on paper) and whether the
+ * teacher's voice needs the sound on. The clock waits for HANDA NA! (once per part; a break never asks). The phone
+ * works it out the same way (part_timer.dart readyInfo).
+ */
+export interface ReadyInfo {
+  seconds: number;
+  /** The questions on the part's timed pages. */
+  questions: number;
+  /** How the activity about to start is answered on the phone (null: on paper, or no activity). */
+  answer: AnswerType | null;
+  /** Where the part's activity on paper is written (null: none on paper). */
+  paper: PaperKind | null;
+  /** The activity about to start has the teacher's voice on its questions. */
+  sound: boolean;
+}
+
+/** The ready card's facts for the timed part [section], with the child on page [at]. */
+export function readyInfo(pages: LessonPage[], section: string, t: PartTimer, at?: number): ReadyInfo {
+  const withItems = (p: LessonPage | undefined): SetBlock | null => {
+    const s = p ? setOf(p) : null;
+    return s && s.items.length ? s : null;
+  };
+  const onPaper = (s: SetBlock) => s.where === 'paper';
+  const sets = timedIndexes(pages, section, kindOf(t))
+    .map((i) => withItems(pages[i]))
+    .filter((s): s is SetBlock => !!s);
+  const first = (at !== undefined ? withItems(pages[at]) : null) ?? sets[0] ?? null;
+  const paperSet = first && onPaper(first) ? first : (sets.find(onPaper) ?? null);
+  return {
+    seconds: t.seconds,
+    questions: sets.reduce((n, s) => n + s.items.length, 0),
+    answer: first && !onPaper(first) ? (first.kind && first.kind !== 'practice' ? kindInfo(first.kind).answer : first.answer) : null,
+    paper: paperSet ? paperKind(paperSet) : null,
+    sound: !!first && !onPaper(first) && first.items.some((it) => !!it.audioId),
+  };
+}
+
+/** The small pictures on the ready card (shared/prep-icon.ts). */
+export type ReadyIcon = 'pad' | 'tiles' | 'choices' | 'sound' | 'notebook' | 'sheet';
+
+/** "May 2 minuto ka para sa 5 tanong." (or "May 2 minuto ka." when the part has no questions). */
+export function readyTime(r: ReadyInfo): string {
+  return r.questions ? `May ${timerFil(r.seconds)} ka para sa ${r.questions} tanong.` : `May ${timerFil(r.seconds)} ka.`;
+}
+
+/** What to get ready, each line with its picture, in the child's words (Filipino, as on the phone). */
+export function readyLines(r: ReadyInfo): { icon: ReadyIcon; text: string }[] {
+  const out: { icon: ReadyIcon; text: string }[] = [];
+  if (r.answer === 'number') out.push({ icon: 'pad', text: 'Sasagutin mo gamit ang mga numero.' });
+  if (r.answer === 'words') out.push({ icon: 'tiles', text: 'Bubuuin mo ang sagot gamit ang mga salita.' });
+  if (r.answer === 'choice') out.push({ icon: 'choices', text: 'Pipiliin mo ang tamang sagot.' });
+  if (r.sound) out.push({ icon: 'sound', text: 'Lakasan ang tunog at makinig kay Teacher.' });
+  if (r.paper === 'sheet') out.push({ icon: 'sheet', text: 'Ihanda ang iyong papel at lapis.' });
+  if (r.paper === 'notebook') out.push({ icon: 'notebook', text: 'Ihanda ang iyong kuwaderno at lapis.' });
+  return out;
 }
 
 /** The teacher's recorded voice on these pages, in seconds: page recordings and the questions' own recordings. */

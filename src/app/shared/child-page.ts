@@ -2,6 +2,8 @@ import { Component, DestroyRef, ElementRef, OnInit, computed, effect, inject, in
 import { isRightAnswer, tilesFor } from '../core/math-import';
 import { Block, LessonPage, SetBlock, SetItem, TermItem } from '../core/models';
 import { choiceOptions } from '../core/paper';
+import { ReadyInfo, clock, readyLines, readyTime } from '../core/part-timers';
+import { PrepIcon } from './prep-icon';
 import { media } from '../core/storage';
 import { subjectIcon } from '../core/subjects';
 import { FitText } from './fit-text';
@@ -536,7 +538,7 @@ export interface SetProgress {
  */
 @Component({
   selector: 'pl-child-set',
-  imports: [Guide, GuideMoment, TakeawayScene],
+  imports: [Guide, GuideMoment, PrepIcon, TakeawayScene],
   template: `
     @let s = block();
     @if (s.cheer && !started()) {
@@ -546,12 +548,24 @@ export interface SetProgress {
           @if (hero(); as h) { <img class="pic" [src]="h" alt="" /> } @else { <span class="hero" aria-hidden="true">★</span> }
           <p>{{ s.cheer }}</p>
         </div>
+        @if (readyTimer(); as tm) {
+          <!-- The part's time to answer starts with this activity: how long, what to get ready, and that SIMULAN starts
+               the clock (in place of the "Handa ka na ba?" card, as on the phone). -->
+          <div class="tnote" role="note">
+            <div class="tn-top">
+              <span class="tn-clock" aria-hidden="true"><svg viewBox="0 0 36 36"><circle class="trk" cx="18" cy="18" r="15" /><circle class="arc" cx="18" cy="18" r="15" /></svg><b>{{ clockText(tm.seconds) }}</b></span>
+              <strong>{{ readyTime(tm) }}</strong>
+            </div>
+            @for (ln of readyLines(tm); track ln.icon) { <p class="tn-prep"><pl-prep-icon [icon]="ln.icon" /><span>{{ ln.text }}</span></p> }
+            <p class="tn-start">Magsisimula ang orasan pagpindot mo ng SIMULAN.</p>
+          </div>
+        }
         <p class="count">{{ s.items.length }} tanong</p>
         <div class="bub center" aria-hidden="true">
           @for (it of s.items; track $index; let i = $index) { <span [class.o]="i === 0">{{ it.n }}</span> }
         </div>
       </div>
-      <div class="foot">@if (canBack()) { <button type="button" class="back" (click)="back.emit()" aria-label="Balik"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg></button> }<button type="button" class="cta" (click)="started.set(true)">SIMULAN</button></div>
+      <div class="foot">@if (canBack()) { <button type="button" class="back" (click)="back.emit()" aria-label="Balik"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg></button> }<button type="button" class="cta" (click)="started.set(true); begin.emit()">SIMULAN</button></div>
     } @else if (!summary()) {
       @let it = item();
       <!-- While the guide has its moment (guide-moment.ts) taps wait; it flies from its place beside the title. -->
@@ -752,6 +766,17 @@ export interface SetProgress {
     .intro .pic { width: calc(var(--u) * 72); height: calc(var(--u) * 72); object-fit: contain; }
     .intro p { font: 400 calc(var(--u) * 20) / 1.4 var(--c-title); color: var(--ink); }
     .count { text-align: center; font: 700 max(10px, calc(var(--u) * 14)) var(--font); color: var(--c-deep); }
+    /* The part's timer, when it starts with this activity's SIMULAN. */
+    .tnote { display: grid; gap: calc(var(--u) * 8); padding: calc(var(--u) * 12) calc(var(--u) * 14) calc(var(--u) * 14); border-radius: calc(var(--u) * 22); background: #fff; border: 3px solid var(--c-sun); }
+    .tn-top { display: flex; align-items: center; gap: calc(var(--u) * 12); }
+    .tn-top strong { font: 700 calc(var(--u) * 18) / 1.3 var(--c-title); color: var(--c-deep); }
+    .tn-clock { position: relative; flex: none; display: grid; place-items: center; width: calc(var(--u) * 56); height: calc(var(--u) * 56); }
+    .tn-clock svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .tn-clock .trk { fill: none; stroke: color-mix(in srgb, var(--c-teal) 16%, #fff); stroke-width: 4.5; }
+    .tn-clock .arc { fill: none; stroke: var(--c-teal); stroke-width: 4.5; }
+    .tn-clock b { position: relative; font: 700 calc(var(--u) * 15) / 1 var(--font); font-variant-numeric: tabular-nums; color: var(--c-deep); }
+    .tn-prep { display: flex; align-items: center; gap: calc(var(--u) * 10); margin: 0; font: 400 calc(var(--u) * 16) / 1.3 var(--c-title); color: var(--ink); }
+    .tn-start { margin: 0; font: 700 max(10px, calc(var(--u) * 14)) / 1.35 var(--font); color: var(--c-deep); }
     .bub.center { justify-content: center; }
     .kicker { font: 700 max(10px, calc(var(--u) * 12)) var(--font); letter-spacing: .07em; text-transform: uppercase; color: var(--c-deep); }
     .instr { font: 700 calc(var(--u) * 15) / 1.3 var(--font); color: var(--c-deep); opacity: .9; }
@@ -863,6 +888,13 @@ export class ChildSet implements OnInit {
   readonly block = input.required<SetBlock>();
   /** The subject's 3D picture, shown on the start card. */
   readonly hero = input<string>('');
+  /** The part's time to answer starts with this activity: its start card says so, and SIMULAN starts the clock. */
+  readonly readyTimer = input<ReadyInfo | null>(null);
+  /** SIMULAN: the child started the activity (and with it the part's timer, when [readyTimer] is set). */
+  readonly begin = output<void>();
+  readonly clockText = clock;
+  readonly readyTime = readyTime;
+  readonly readyLines = readyLines;
   readonly finished = output<void>();
   /** The child's BALIK shows (there is a screen before this activity); a press asks the lesson to go back. */
   readonly canBack = input(false);

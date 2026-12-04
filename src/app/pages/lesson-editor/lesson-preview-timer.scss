@@ -47,11 +47,38 @@
 }
 @keyframes tu-in { from { transform: scale(.86); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 
+// "Handa ka na ba?": in place of the page until the child is ready (core/part-timers.ts readyInfo), as on the phone.
+.body.rdy-body { justify-content: center; padding-bottom: calc(var(--u) * 8); }
+.rdy {
+  display: grid; justify-items: center; gap: calc(var(--u) * 8); padding: calc(var(--u) * 14) calc(var(--u) * 18) calc(var(--u) * 18);
+  border-radius: calc(var(--u) * 28); background: #fff; border: 3px solid var(--c-sun); text-align: center;
+  box-shadow: 0 calc(var(--u) * 6) 0 color-mix(in srgb, var(--c-sun) 55%, #c79a1c);
+  animation: tu-in .32s cubic-bezier(.2, .8, .2, 1.2) both;
+  h3 { margin: 0; font: 700 calc(var(--u) * 25)/1.15 var(--c-title, var(--serif)); color: var(--c-deep, var(--c-teal)); }
+}
+.rdy-top { display: flex; align-items: flex-end; justify-content: center; gap: calc(var(--u) * 6); }
+.rdy-clock {
+  position: relative; display: grid; place-items: center; width: calc(var(--u) * 76); height: calc(var(--u) * 76); margin-bottom: calc(var(--u) * 10);
+  svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .trk { fill: none; stroke: color-mix(in srgb, var(--c-teal) 16%, #fff); stroke-width: 4.5; }
+  .arc { fill: none; stroke: var(--c-teal); stroke-width: 4.5; }
+  b { position: relative; font: 700 calc(var(--u) * 20)/1 var(--font); font-variant-numeric: tabular-nums; color: var(--c-deep, var(--c-teal)); }
+}
+.rdy-time { margin: 0; font: 400 calc(var(--u) * 19)/1.35 var(--c-title, var(--font)); color: var(--ink); }
+.rdy-prep {
+  justify-self: stretch; display: flex; align-items: center; gap: calc(var(--u) * 10); margin: 0; text-align: left;
+  font: 400 calc(var(--u) * 17)/1.3 var(--c-title, var(--font)); color: var(--ink);
+}
+.rdy-ask { margin: calc(var(--u) * 4) 0 0; font: 700 calc(var(--u) * 22)/1.2 var(--c-title, var(--serif)); color: var(--c-deep, var(--c-teal)); }
+// HINDI PA / BALIK SA ARALIN beside HANDA NA!: a white button in the world's colour.
+.rdy-foot .cta { flex: 3 1 0; width: auto; }
+.rdy-foot .cta.ghost { flex: 2 1 0; background: #fff; color: var(--c-deep); box-shadow: 0 calc(var(--u) * 5) 0 var(--c-soft, #e3dccb); border: 2px solid var(--c-teal); letter-spacing: .04em; }
+
 // Teacher notes: the timer on this part, with "Skip to Time's Up".
 .timer-note { display: grid; gap: 6px; padding: 12px 0 2px; border-top: 1px solid var(--line); }
 .timer-note p { margin: 0; }
 
 @media (prefers-reduced-motion: reduce) {
-  .tmr.low, .tu { animation: none; }
+  .tmr.low, .tu, .rdy { animation: none; }
   .tmr .arc, .tu-clock .arc { transition: none; }
 }
