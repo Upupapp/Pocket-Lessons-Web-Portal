@@ -120,6 +120,40 @@
                 <pl-guide [pose]="guidePose()" [size]="cardTodo() ? 84 : 118" [height]="cardTodo() ? 'calc(var(--u) * 84)' : 'calc(var(--u) * 118)'" />
               </div>
               <div class="foot">@if (canBack()) { <ng-container [ngTemplateOutlet]="balik" /> }<button type="button" class="cta" (click)="next()">TULOY</button></div>
+            } @else if (askReady(); as rd) {
+              <!-- "Handa ka na ba?" (as on the phone): before a part's time to answer starts, how long, how many questions
+                   and what to get ready. It takes the place of the page: the clock and the first question wait for
+                   HANDA NA!. HINDI PA lets the child get ready, or go back to the lesson first. Asked once per part. -->
+              <div class="body rdy-body">
+                <div class="rdy" [class.wait]="readyWait()" role="group" aria-labelledby="rdy-title">
+                  <div class="rdy-top">
+                    <pl-guide [pose]="readyWait() ? 'encourage' : 'point'" [size]="96" height="calc(var(--u) * 96)" />
+                    <span class="rdy-clock" aria-hidden="true">
+                      <svg viewBox="0 0 36 36"><circle class="trk" cx="18" cy="18" r="15" /><circle class="arc" cx="18" cy="18" r="15" /></svg>
+                      <b>{{ clock(rd.seconds) }}</b>
+                    </span>
+                  </div>
+                  @if (readyWait()) {
+                    <h3 id="rdy-title">Sige!</h3>
+                    <p class="rdy-time">Pindutin ang HANDA NA kapag handa ka na.</p>
+                  } @else {
+                    <h3 id="rdy-title">Magsisimula na ang orasan!</h3>
+                    <p class="rdy-time">{{ readyTime(rd) }}</p>
+                    @for (ln of readyLines(rd); track ln.icon) {
+                      <p class="rdy-prep"><pl-prep-icon [icon]="ln.icon" /><span>{{ ln.text }}</span></p>
+                    }
+                    <p class="rdy-ask">Handa ka na ba?</p>
+                  }
+                </div>
+              </div>
+              <div class="foot rdy-foot">
+                @if (!readyWait()) {
+                  <button type="button" class="cta ghost" (click)="readyWait.set(true)">HINDI PA</button>
+                } @else if (canBack()) {
+                  <button type="button" class="cta ghost" (click)="back()">BALIK SA ARALIN</button>
+                }
+                <button type="button" class="cta" (click)="markReady()">HANDA NA!</button>
+              </div>
             } @else if (onPage(); as p) {
              @if (songPage()) {
               <!-- A Sing-Along Page, as on the phone: the song verse by verse in the order it is sung (the Chorus again after
@@ -200,6 +234,8 @@
                   <pl-child-set
                     [block]="s"
                     [hero]="icon(theme().hero)"
+                    [readyTimer]="startCardTimer()"
+                    (begin)="markReady()"
                     [saved]="setProgress()[p.id] ?? null"
                     [canBack]="canBack()"
                     (back)="back()"
@@ -208,6 +244,16 @@
                     (finished)="next()"
                   />
                  }
+                } @else if (affirmOf(p); as a) {
+                  <!-- An Affirmation: the teacher's words in a speech bubble from the guide, in the world's colours and
+                       pictures, as on the phone. -->
+                  <div class="body af">
+                    <pl-child-affirm [block]="a" [icons]="theme().icons" [seed]="p.id" [scale]="scaleOf(p)" />
+                  </div>
+                  <div class="foot bk-foot">
+                    @if (canBack()) { <ng-container [ngTemplateOutlet]="balik" /> }
+                    <button type="button" class="cta" (click)="next()">TULOY</button>
+                  </div>
                 } @else {
                   <div class="body bk">
                     <!-- As on the phone: the part, the lesson's name on its first page, the page number, and the guide. -->
@@ -590,7 +636,7 @@
         <!-- A timer on this part: what it does, and "Skip to Time's Up" so the teacher does not wait it out. -->
         <div class="timer-note">
           <p class="as-label">Timer on this part</p>
-          <p class="small">{{ timerNote() }} {{ liveTimer() ? (liveTimer()!.up ? 'The time is up.' : clock(liveTimer()!.left) + ' left.') : ph.kind === 'break' ? '' : 'It starts on the part’s activity pages.' }}</p>
+          <p class="small">{{ timerNote() }} {{ liveTimer() ? (liveTimer()!.up ? 'The time is up.' : askReady() ? 'Waiting: it starts when the child taps HANDA NA!.' : startCardTimer() ? 'Waiting: it starts when the child taps SIMULAN.' : clock(liveTimer()!.left) + ' left.') : ph.kind === 'break' ? '' : 'It starts on the part’s activity pages, when the child taps HANDA NA!.' }}</p>
           <div class="as-use">
             <button type="button" class="btn btn-ghost btn-sm" (click)="skipToTimeUp()" [disabled]="!liveTimer() || liveTimer()!.up">Skip to Time’s Up</button>
           </div>

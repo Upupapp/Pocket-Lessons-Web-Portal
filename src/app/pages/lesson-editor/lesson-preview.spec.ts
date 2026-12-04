@@ -329,10 +329,44 @@ describe('a part timer in the teacher preview', () => {
     expect(p.index()).toBe(3);
   });
 
+  it('"Handa ka na ba?": the clock waits for HANDA NA!; HINDI PA lets the child wait; asked once per part', () => {
+    const f = mount(timed({ seconds: 10, kind: 'answer' }));
+    const p = f.componentInstance;
+    const card = () => el(f).querySelector('.screen .rdy');
+    p.next(); // the part's first page: the card takes its place
+    f.detectChanges();
+    expect(card()?.textContent).toContain('Magsisimula na ang orasan!');
+    expect(card()?.textContent).toContain('May 10 segundo ka.');
+    wait(f, 4000);
+    expect(el(f).querySelector('.screen .tmr')?.textContent).toContain('0:10'); // the clock waits
+    p.readyWait.set(true); // HINDI PA
+    f.detectChanges();
+    expect(card()?.textContent).toContain('Sige!');
+    expect(el(f).querySelector('.screen .rdy-foot')?.textContent).toContain('BALIK SA ARALIN');
+    p.markReady(); // HANDA NA!
+    f.detectChanges();
+    expect(card()).toBeNull();
+    wait(f, 3300);
+    expect(el(f).querySelector('.screen .tmr')?.textContent).toContain('0:07');
+    p.back(); // the part card, then in again: not asked again
+    p.next();
+    f.detectChanges();
+    expect(card()).toBeNull();
+  });
+
+  it('a break never asks', () => {
+    const f = mount(timed({ seconds: 10, kind: 'break' }));
+    const p = f.componentInstance;
+    p.next();
+    f.detectChanges();
+    expect(el(f).querySelector('.screen .rdy')).toBeNull();
+  });
+
   it('time to answer, "let the child finish": Time’s Up, then the child stays on the page; the timer says the time is up', () => {
     const f = mount(timed({ seconds: 10, kind: 'answer' }));
     const p = f.componentInstance;
     p.next();
+    p.markReady();
     wait(f, 10500);
     expect(el(f).querySelector('.screen .tu')?.textContent).toContain('Tapusin mo na ang iyong sagot.');
     p.timerGo();

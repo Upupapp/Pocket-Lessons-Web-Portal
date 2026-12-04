@@ -3,7 +3,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { partNote } from '../../core/lesson-templates';
 import { ANSWER_TYPES } from '../../core/math-import';
 import { Activity, AnswerType, DisplayStyle, Lesson, LessonPage, PASS_MARK, SetBlock, plural } from '../../core/models';
-import { PAGE_KIND_LABEL, answerTypeLabel, isSongPage, lessonParts, pageKind, partName, setOf as findSet, takesDisplayStyle } from '../../core/lesson-parts';
+import { PAGE_KIND_LABEL, affirmOf, answerTypeLabel, isSongPage, lessonParts, pageKind, partName, setOf as findSet, takesDisplayStyle } from '../../core/lesson-parts';
 import { songLines, songOrder, songScreens } from '../../core/song';
 import { DISPLAY_STYLES, MeasureWord, TEXT_SIZES, pageScreens, playPages, seeded, styleLabel, wordAt } from '../../core/play-order';
 import { kindInfo } from '../../core/number-activities';
@@ -12,6 +12,7 @@ import { BLOCK_INFO } from '../../core/math-builder';
 import { lessonTodo } from '../../core/todo';
 import { BlockRun, ChildPage, ChildSet, NO_RUN, PartTodo, SetProgress } from '../../shared/child-page';
 import { ChildPaper } from '../../shared/child-paper';
+import { ChildAffirm } from '../../shared/child-affirm';
 import { isPaper } from '../../core/paper';
 import { Guide, GuidePose } from '../../shared/guide';
 import { CheerMove, GuideMoment, MOMENT_MS, MomentPlan, momentPlace, nextMove } from '../../shared/guide-moment';
@@ -19,7 +20,8 @@ import { MediaImage } from '../../shared/media-image';
 import { LESSON_FONT, lessonTextSize, subjectIcon, subjectOf, themeVars } from '../../core/subjects';
 import { pageTextSize, textScaleOf } from '../../core/text-size';
 import { FitText } from '../../shared/fit-text';
-import { clock, kindOf, partTimer, timedIndexes, timerFil, timerLabel } from '../../core/part-timers';
+import { clock, kindOf, partTimer, readyInfo, readyLines, readyTime, timedIndexes, timerFil, timerLabel } from '../../core/part-timers';
+import { PrepIcon } from '../../shared/prep-icon';
 
 type Screen = 'start' | 'step' | 'finish';
 type Feedback = 'good' | 'retry' | 'reveal' | null;
@@ -61,7 +63,7 @@ interface Result {
  */
 @Component({
   selector: 'pl-lesson-preview',
-  imports: [MediaImage, Guide, GuideMoment, ChildPage, ChildSet, ChildPaper, PartTodo, NgTemplateOutlet, FitText],
+  imports: [MediaImage, Guide, GuideMoment, ChildPage, ChildSet, ChildPaper, ChildAffirm, PartTodo, PrepIcon, NgTemplateOutlet, FitText],
   templateUrl: './lesson-preview.html',
   styleUrls: ['./lesson-preview.scss', './lesson-preview-screen.scss', './lesson-preview-finish.scss', './lesson-preview-song.scss', './lesson-preview-timer.scss'],
 })
@@ -84,6 +86,8 @@ export class LessonPreview {
 
   readonly letters = 'ABCD';
   readonly icon = subjectIcon;
+  readonly affirmOf = affirmOf;
+  readonly scaleOf = textScaleOf;
   readonly answerTypes = ANSWER_TYPES;
   readonly answerLabel = answerTypeLabel;
   /** The lesson's subject world: its colours, title font and pictures, as the phone shows them. */
@@ -259,10 +263,49 @@ export class LessonPreview {
     return `${timerLabel(h.timer.seconds)} · ${what}.`;
   });
 
+  // ---------- "Handa ka na ba?" (4 Dec 2026), as on the phone ----------
+  /** The parts whose time to answer the child has started: HANDA NA!, or SIMULAN on the activity's start card. */
+  readonly timerReady = signal<Record<string, boolean>>({});
+  /** HINDI PA was tapped: the card waits, with HANDA NA! and BALIK SA ARALIN. Another screen asks afresh. */
+  readonly readyWait = linkedSignal({ source: this.index, computation: () => false });
+  readonly readyTime = readyTime;
+  readonly readyLines = readyLines;
+  /** The time to answer on screen waits for the child (only in the pop-up preview: beside the editor no timer counts). */
+  private readonly waitsForReady = computed(() => {
+    const t = this.liveTimer();
+    return !!t && !this.inline() && t.kind !== 'break' && !t.up && !this.timerReady()[t.section];
+  });
+  /** The activity on screen opens on its own start card (SIMULAN): the timer's message goes there instead. */
+  private readonly readyOnStartCard = computed(() => {
+    const p = this.onPage();
+    const s = this.shownSet();
+    return !!p && !!s && !isPaper(s) && !!s.cheer && !this.setProgress()[p.id];
+  });
+  private readonly readyFacts = computed(() => {
+    const t = this.liveTimer();
+    const p = this.onPage();
+    const l = this.lesson();
+    return t && p ? readyInfo(l.pages, t.section, t.timer, l.pages.findIndex((x) => x.id === p.id)) : null;
+  });
+  /** "Handa ka na ba?" in place of the page (the clock and the first question wait), or null. */
+  readonly askReady = computed(() => (this.waitsForReady() && !this.readyOnStartCard() ? this.readyFacts() : null));
+  /** What the activity's start card says about the timer that SIMULAN starts, or null. */
+  readonly startCardTimer = computed(() => (this.waitsForReady() && this.readyOnStartCard() ? this.readyFacts() : null));
+
+  /** HANDA NA! (or SIMULAN on the activity's start card): the part's time to answer starts now. */
+  markReady(): void {
+    const t = this.liveTimer();
+    if (!t) return;
+    this.timerReady.update((r) => ({ ...r, [t.section]: true }));
+    this.readyWait.set(false);
+    this.lastTick = 0;
+  }
+
   /** Counts the time on a timed page, a few times a second, while the child can act (not beside the editor). */
   private countTime(): void {
     const t = this.liveTimer();
-    if (this.inline() || this.screen() !== 'step' || !t || t.up || this.timerCard()?.kind === 'up') {
+    const waiting = !!t && t.kind !== 'break' && !this.timerReady()[t.section];
+    if (this.inline() || this.screen() !== 'step' || !t || t.up || waiting || this.timerCard()?.kind === 'up') {
       this.lastTick = 0;
       return;
     }
@@ -334,6 +377,7 @@ export class LessonPreview {
   private clearTimers(): void {
     this.timerUsed.set({});
     this.timerUp.set({});
+    this.timerReady.set({});
     this.timerCard.set(null);
     this.lastTick = 0;
   }
@@ -356,8 +400,11 @@ export class LessonPreview {
     switch (this.scope().kind) {
       case 'part':
         return 'Preview this Part';
-      case 'page':
-        return 'Preview this Page';
+      case 'page': {
+        // An Affirmation page has its own button and title ("Preview this Affirmation").
+        const page = this.lesson().pages[this.range()[0]];
+        return page && affirmOf(page) ? 'Preview this Affirmation' : 'Preview this Page';
+      }
       case 'activity':
         return 'Preview this Activity';
       case 'questions':
@@ -636,6 +683,14 @@ export class LessonPreview {
               : 'TULOY goes back to the questions, and the child finishes them. Nothing is marked wrong; you see that the part was finished after the time.',
       };
     }
+    if (this.screen() === 'step' && (this.askReady() || this.startCardTimer()))
+      return {
+        tag: 'Part timer · Ready?',
+        title: 'The child starts the timer',
+        body: this.askReady()
+          ? 'Before the time to answer starts, the child sees how long they have, how many questions there are and what to get ready (how they answer, the sound for your voice, or a notebook and pencil for paper). The clock and the first question wait for HANDA NA!. HINDI PA lets the child get ready, or go back to the lesson first. It is asked once per part.'
+          : 'This activity opens on its start card, so the timer’s message is on that card: how long, and what to get ready. The clock starts when the child taps SIMULAN. It is asked once per part.',
+      };
     if (this.onPart() && this.screen() === 'step') {
       const c = this.onPart()!;
       return {
@@ -691,6 +746,12 @@ export class LessonPreview {
         tag: set.title,
         title: set.answer === 'number' ? 'The child taps the number on the number pad' : set.answer === 'words' ? 'The child builds the words by tapping tiles' : 'The child picks one of three answers',
         body: `${set.items.length} numbered items, one at a time, numbered like the paper worksheet. The phone checks each answer against your key (capitals, spaces around hyphens and "and" don't count). A wrong first try gets a second try; then the answer is shown kindly. At the end the child sees the checked paper.`,
+      };
+    if (page && affirmOf(page))
+      return {
+        tag: 'Affirmation',
+        title: 'Your words of encouragement, from the guide',
+        body: 'The child sees your heading and message in a speech bubble from the guide, with your closing line beside it, in the colours and 3D pictures of the lesson’s subject. Nothing to answer here: TULOY goes on with the lesson.',
       };
     if (page?.blocks?.length) {
       const tag = page.section ? partName(page.section).title : 'Lesson page';
