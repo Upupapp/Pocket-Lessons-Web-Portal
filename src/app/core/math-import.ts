@@ -632,6 +632,8 @@ function blockText(b: Block): string {
       return [b.title, ...b.items.filter((p) => p.n.trim() || p.word.trim()).map((p) => `${p.n}, ${p.word}`)].filter(Boolean).join('. ');
     case 'set':
       return b.instruction;
+    case 'affirm':
+      return [b.title, b.text, b.closing].filter((x) => x?.trim()).join(' ');
   }
 }
 
@@ -649,7 +651,8 @@ function toPages(section: SectionName, blocks: Block[], makeId: (p: string) => s
     page = [];
   };
   for (const b of blocks) {
-    if (b.type === 'set') {
+    // An activity, or an Affirmation, is always on a page of its own.
+    if (b.type === 'set' || b.type === 'affirm') {
       flush();
       pages.push([b]);
       continue;

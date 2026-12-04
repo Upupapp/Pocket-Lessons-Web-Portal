@@ -47,9 +47,16 @@ export const BLOCK_INFO: Record<BlockType, { icon: string; label: string; hint: 
     phone: 'the first example is shown in full; the child taps each of the others to see its answer.',
   },
   set: { icon: '✎', label: 'Activity', hint: 'Numbered questions, checked on the phone against your key', phone: '' },
+  affirm: {
+    icon: '★',
+    label: 'Affirmation',
+    hint: 'Your words of encouragement, on a page of their own',
+    phone:
+      'your heading and message in a speech bubble from the guide, in the middle of the screen, in the colours and 3D pictures of the lesson’s subject. The child reads it and taps TULOY.',
+  },
 };
 
-/** The order blocks are offered in. */
+/** The order blocks are offered in on a page (an Affirmation is not: it goes on a page of its own, from the ribbon). */
 export const BLOCK_TYPES: BlockType[] = ['text', 'terms', 'bullets', 'steps', 'numbers', 'examples', 'route', 'set'];
 
 /**
@@ -117,6 +124,8 @@ export function emptyBlock(type: BlockType, title = ''): Block {
       return { type, items: [{ n: '', word: '' }] };
     case 'set':
       return { type, title: title || 'Activity', instruction: '', answer: 'number', items: [1, 2, 3].map((n) => ({ n, prompt: '', answer: '' })) };
+    case 'affirm':
+      return { type, text: '' };
   }
 }
 

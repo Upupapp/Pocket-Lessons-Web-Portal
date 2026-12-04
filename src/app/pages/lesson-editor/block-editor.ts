@@ -2,7 +2,8 @@ import { Component, computed, inject, input, output, signal } from '@angular/cor
 import { ANSWER_TYPES, blocksText } from '../../core/math-import';
 import { answerTypeLabel } from '../../core/lesson-parts';
 import { BLOCK_INFO, BLOCK_TYPES, MAX_BLOCKS, emptyBlock, headingTarget, moveIntoHeading } from '../../core/math-builder';
-import { Block, BlockType, SetBlock, SetItem, SetKind } from '../../core/models';
+import { AffirmBlock, Block, BlockType, SetBlock, SetItem, SetKind } from '../../core/models';
+import { AFFIRM_POSE_INFO, AFFIRM_STARTERS, affirmPose } from '../../core/affirm';
 import { KINDS, OBJECTS, buildItem, kindInfo, nextItem, unevenShare } from '../../core/number-activities';
 import { Confirm } from '../../core/confirm';
 import { MediaTrash } from '../../core/media-trash';
@@ -29,6 +30,7 @@ const ITEM_NAME: Record<BlockType, string> = {
   numbers: 'Number card',
   examples: 'Example',
   set: 'Question',
+  affirm: 'Affirmation',
 };
 
 /**
@@ -179,6 +181,48 @@ const ITEM_NAME: Record<BlockType, string> = {
               }
             </div>
             <button type="button" class="add" (click)="add(k, { n: '', word: '' })">+ Add an example</button>
+          }
+          @case ('affirm') {
+            @let a = b;
+            @if (!a.title?.trim() && !a.text.trim() && !a.closing?.trim()) {
+              <!-- Still empty: one click starts from AHA's own words, to change as the teacher likes. -->
+              <div class="af-start" role="group" [attr.aria-labelledby]="'af-start-' + k">
+                <span class="fl-l" [id]="'af-start-' + k">Start from</span>
+                @for (st of starters; track st.label) {
+                  <button type="button" class="chip" (click)="startFrom(k, st.words)">{{ st.label }}</button>
+                }
+              </div>
+            }
+            <label class="fl">
+              <span class="fl-l">Heading <small>(big letters at the top of the bubble)</small></span>
+              <input class="input ttl af-title" maxlength="120" [value]="a.title ?? ''" (input)="set(k, 'title', val($event) || undefined)" placeholder="e.g. Kaya mo 'yan!" />
+            </label>
+            <label class="fl">
+              <span class="fl-l">Message</span>
+              <textarea class="textarea" rows="3" maxlength="600" [value]="a.text" (input)="set(k, 'text', val($event))" placeholder="e.g. Bawat pagsubok mo ay hakbang pasulong. Naniniwala ako sa iyo."></textarea>
+            </label>
+            <label class="fl">
+              <span class="fl-l">Closing line <small>(optional, beside the guide, with a star)</small></span>
+              <input class="input" maxlength="120" [value]="a.closing ?? ''" (input)="set(k, 'closing', val($event) || undefined)" placeholder="e.g. Ipagpatuloy mo lang." />
+            </label>
+            <div class="fl">
+              <span class="fl-l" [id]="'af-pose-' + k">The guide</span>
+              <div class="poses" role="group" [attr.aria-labelledby]="'af-pose-' + k">
+                @for (p of poses; track p.key) {
+                  <button type="button" class="pose" [class.on]="poseOf(a) === p.key" [attr.aria-pressed]="poseOf(a) === p.key" (click)="set(k, 'pose', p.key === 'point' ? undefined : p.key)">
+                    <img [src]="'guide/' + p.key + '.webp'" alt="" height="46" />
+                    <span>{{ p.label }}</span>
+                  </button>
+                }
+              </div>
+            </div>
+            <div class="af-foot">
+              <p>The child sees it in the middle of the screen, in the colours and 3D pictures of the lesson’s subject.</p>
+              <button type="button" class="btn btn-primary btn-sm af-preview" (click)="previewAffirm.emit()">
+                <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9" /><path d="M12 7.4l1.25 2.5 2.75.4-2 1.95.47 2.75L12 13.7l-2.47 1.3.47-2.75-2-1.95 2.75-.4z" fill="currentColor" /></svg>
+                Preview this Affirmation
+              </button>
+            </div>
           }
           @case ('set') {
             @let s = b;
@@ -400,6 +444,23 @@ const ITEM_NAME: Record<BlockType, string> = {
     .where .paper-kind .select { min-height: 34px; padding: 4px 10px; width: auto; }
     .where-hint { flex-basis: 100%; margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
     .where-hint b { color: var(--ink-2); }
+    /* ---- Affirmation ---- */
+    .af-start { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; padding: 8px 10px; border-radius: 10px; background: var(--accent-tint); border: 1px solid var(--accent-tint-2); }
+    .af-start .fl-l { margin-right: 2px; }
+    .chip { min-height: 30px; padding: 3px 12px; border-radius: 999px; border: 1px solid var(--accent); background: #fff; color: var(--title); font: 700 13px var(--font); cursor: pointer; }
+    .chip:hover, .chip:focus-visible { background: var(--accent); color: #fff; }
+    .poses { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pose {
+      display: grid; justify-items: center; align-content: start; gap: 3px; width: 86px; padding: 6px 4px 5px; border-radius: 10px; border: 1px solid var(--line);
+      background: #fff; cursor: pointer; font: 600 12px/1.2 var(--font); color: var(--ink-2);
+    }
+    .pose img { height: 46px; width: auto; object-fit: contain; }
+    .pose:hover { border-color: var(--accent); }
+    .pose.on { border-color: var(--accent); background: var(--accent-tint); color: var(--title); box-shadow: inset 0 0 0 1px var(--accent); }
+    .af-foot { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+    .af-foot p { flex: 1 1 220px; margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+    .af-preview { display: inline-flex; align-items: center; gap: 6px; }
+    @media (pointer: coarse) { .chip { min-height: 44px; } }
     @media (pointer: coarse) { .where .seg button { min-height: 44px; } }
     .set-head .input { flex: 1 1 220px; }
     .ans { display: flex; gap: 8px; align-items: center; font-size: 13px; font-weight: 700; }
@@ -517,6 +578,23 @@ export class BlockEditor {
   readonly removed = output<string>();
   /** "Preview this Activity" from the notice after the way of answering changed. */
   readonly previewSet = output<void>();
+  /** "Preview this Affirmation": the Affirmation page on its own, as the child sees it. */
+  readonly previewAffirm = output<void>();
+  readonly poses = AFFIRM_POSE_INFO;
+  readonly starters = AFFIRM_STARTERS;
+  readonly poseOf = affirmPose;
+
+  /** "Start from": an empty Affirmation takes these words and pose (Undo puts it back). */
+  startFrom(k: number, words: Omit<AffirmBlock, 'type'>): void {
+    this.update(k, (b) => {
+      for (const f of ['title', 'text', 'closing', 'pose'] as const) {
+        const v = words[f];
+        if (v && !(f === 'pose' && v === 'point')) b[f] = v;
+        else if (f === 'text') b[f] = '';
+        else delete b[f];
+      }
+    });
+  }
   /** The lesson's language: a paper activity's instruction starts in it (English, or Filipino otherwise). */
   readonly language = input<string>('');
   readonly paperKinds = PAPER_KINDS;

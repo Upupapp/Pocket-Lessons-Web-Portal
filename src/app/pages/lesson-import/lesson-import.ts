@@ -193,6 +193,7 @@ export class LessonImport {
       numbers: 'Number cards',
       examples: 'Worked examples',
       set: 'Activity',
+      affirm: 'Affirmation',
     };
     return [...new Set((page.blocks ?? []).map((b) => (b.type === 'set' ? `${b.title} · ${plural(b.items.length, 'question')}` : names[b.type])))].join(' + ');
   }

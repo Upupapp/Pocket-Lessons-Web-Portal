@@ -17,6 +17,7 @@ export type RibbonAction =
   | { kind: 'reading' }
   | { kind: 'song' }
   | { kind: 'block'; type: BlockType }
+  | { kind: 'affirm' }
   | { kind: 'activity'; set: SetKind }
   | { kind: 'question' }
   | { kind: 'record' }
@@ -83,6 +84,7 @@ const I = {
   examples: 'M3 8h6v8H3zM15 8h6v8h-6zM10.5 12h3M12.5 10.5 14 12l-1.5 1.5',
   route: 'M9 3.5h6a1 1 0 0 1 1 1V6H8V4.5a1 1 0 0 1 1-1zM8 5H6.5A1.5 1.5 0 0 0 5 6.5v13A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-13A1.5 1.5 0 0 0 17.5 5H16M8.5 11.5l1.6 1.6 3.4-3.4M8.5 16.5l1.6 1.6 3.4-3.4',
   question: 'M4 4.5h16v11.5H9.5L5 20v-4H4zM9.8 8.6a2.2 2.2 0 1 1 2.9 2.1c-.4.2-.7.6-.7 1.1v.4M12 14.4h.01',
+  affirm: 'M4 4.5h16v11.5h-5.5L19 20.5l-8.5-4.5H4zM12 6.9l1.2 2.4 2.6.4-1.9 1.8.45 2.6L12 12.85l-2.35 1.25.45-2.6-1.9-1.8 2.6-.4z',
   record: 'M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7',
   recordAll: 'M9 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM3.5 10a5.5 5.5 0 0 0 11 0M9 15.5V19M16 7h5M16 11h5M16 15h5',
   timing: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2.5 2.5M9.5 2.5h5',
@@ -200,6 +202,14 @@ const I = {
             </div>
             <span class="cap">Content · added to this page, or on a new page after it</span>
           </div>
+          <div class="grp">
+            <div class="btns">
+              <button type="button" class="rb big" (click)="act.emit({ kind: 'affirm' })" title="Your words of encouragement in a speech bubble from the guide, on a page of their own after this one (Kaya mo 'yan! Mahusay!)">
+                <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="ic.affirm" /></svg><span>Affirmation</span>
+              </button>
+            </div>
+            <span class="cap">Encourage · its own page</span>
+          </div>
         }
         @case ('activities') {
           <div class="grp">
@@ -265,14 +275,14 @@ const I = {
             <!-- The words of the page in view (a reading page, a song or the Text), smaller on the child's phone (never
                  bigger than the reading level's size). -->
             <div class="btns" role="group" aria-label="Text size of this page" aria-describedby="ts-cap">
-              <button type="button" class="rb big" (click)="act.emit({ kind: 'text-size', step: -1 })" [disabled]="!s.sizePage || s.textScale <= 60" [title]="s.sizePage ? 'Smaller words on this page, on the child’s phone (Ctrl+[)' : 'For reading pages, Sing-Along Pages and pages with Text: open one first'"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="ic.textDown" /></svg><span>Smaller Text</span></button>
+              <button type="button" class="rb big" (click)="act.emit({ kind: 'text-size', step: -1 })" [disabled]="!s.sizePage || s.textScale <= 60" [title]="s.sizePage ? 'Smaller words on this page, on the child’s phone (Ctrl+[)' : 'For reading pages, Sing-Along Pages, pages with Text and Affirmations: open one first'"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="ic.textDown" /></svg><span>Smaller Text</span></button>
               <div class="meter-box" [class.rest]="!s.sizePage" role="status">
                 <span class="mb-n">{{ s.sizePage ? s.textScale + '%' : '–' }}</span>
                 <span class="mb-l">{{ s.sizePage ? s.textPt + ' pt' : 'no page' }}</span>
               </div>
-              <button type="button" class="rb big" (click)="act.emit({ kind: 'text-size', step: 1 })" [disabled]="!s.sizePage || s.textScale >= 100" [title]="s.sizePage ? 'Bigger words on this page, up to the reading level’s size (Ctrl+])' : 'For reading pages, Sing-Along Pages and pages with Text: open one first'"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="ic.textUp" /></svg><span>Bigger Text</span></button>
+              <button type="button" class="rb big" (click)="act.emit({ kind: 'text-size', step: 1 })" [disabled]="!s.sizePage || s.textScale >= 100" [title]="s.sizePage ? 'Bigger words on this page, up to the reading level’s size (Ctrl+])' : 'For reading pages, Sing-Along Pages, pages with Text and Affirmations: open one first'"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="ic.textUp" /></svg><span>Bigger Text</span></button>
             </div>
-            <span class="cap" id="ts-cap">{{ s.sizePage ? 'Text size · this page' : 'Text size · reading pages, songs, Text' }}</span>
+            <span class="cap" id="ts-cap">{{ s.sizePage ? 'Text size · this page' : 'Text size · reading pages, songs, Text, Affirmations' }}</span>
           </div>
           <div class="grp">
             <div class="btns">

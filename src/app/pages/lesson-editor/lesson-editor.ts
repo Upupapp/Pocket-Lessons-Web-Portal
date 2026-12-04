@@ -51,7 +51,7 @@ import { Recording, VoiceRecorder } from '../../shared/voice-recorder';
 import { LessonPreview, PreviewScope } from './lesson-preview';
 import { BlockEditor, blockHasContent } from './block-editor';
 import { blocksText } from '../../core/math-import';
-import { LessonPart, PAGE_KIND_LABEL, asReadingPage, hasParts, isTextPage, lessonParts, needsVoice, pageDetail, pageKind, partName, setOf, takesDisplayStyle } from '../../core/lesson-parts';
+import { LessonPart, PAGE_KIND_LABEL, affirmOf, asReadingPage, hasParts, isTextPage, lessonParts, needsVoice, pageDetail, pageKind, partName, setOf, takesDisplayStyle } from '../../core/lesson-parts';
 import { SUBJECTS, SubjectKey, isSubject, subjectIcon, subjectOf } from '../../core/subjects';
 import { CHECK_LABELS, CheckKey, IF_SKIPPED, Issue, failingChecks, lessonIssues, suggestQuestions, suggestSubject, suggestTitle } from '../../core/lesson-checks';
 import { FormDialog } from '../../shared/form-dialog';
@@ -391,6 +391,9 @@ export class LessonEditor {
         return this.insertPage(newPage('song', undefined));
       case 'block':
         return this.insertBlock(a.type);
+      case 'affirm':
+        // An Affirmation always gets a page of its own, right after the page in the middle.
+        return this.insertPage(newPage('affirm', undefined));
       case 'activity':
         return this.insertPage(this.activityPage(a.set));
       case 'question':
@@ -480,11 +483,14 @@ export class LessonEditor {
     }, 1700);
   }
 
-  /** Content goes onto the page in the middle when that page holds content; otherwise onto a new page after it. */
+  /**
+   * Content goes onto the page in the middle when that page holds content; otherwise onto a new page after it. An
+   * activity page and an Affirmation page keep to themselves.
+   */
   private insertBlock(type: BlockType): void {
     const p = this.current();
     const blocks = p?.blocks ?? [];
-    const canHold = !!p && blocks.length > 0 && !blocks.some((b) => b.type === 'set') && blocks.length < MAX_BLOCKS;
+    const canHold = !!p && blocks.length > 0 && !blocks.some((b) => b.type === 'set' || b.type === 'affirm') && blocks.length < MAX_BLOCKS;
     if (canHold) {
       const landing = { page: p!.id, index: blocks.length };
       this.landBlock.set(landing);
@@ -765,7 +771,12 @@ export class LessonEditor {
     if ((next ?? 100) === textScaleOf(page)) return;
     this.patchPage(index, { textScale: next });
     const pt = pageTextSize(l.level, { ...page, textScale: next });
-    // On a page built from blocks only the Text changes; its lists and cards keep their size.
+    // An Affirmation's heading, message and closing line change together (its size is told by its heading). On another
+    // page built from blocks only the Text changes; its lists and cards keep their size.
+    if (affirmOf(page)) {
+      this.say(next ? `This Affirmation's words are now ${next}% on the child's phone (heading ${pt} pt).` : `This Affirmation's words are back to their normal size (heading ${pt} pt).`, true);
+      return;
+    }
     const what = page.blocks?.length ? 'The Text on this page is' : "This page's words are";
     this.say(next ? `${what} now ${next}% (${pt} pt) on the child's phone.` : `${what} back to the reading level's size (${pt} pt).`, true);
   }
@@ -774,13 +785,14 @@ export class LessonEditor {
   stepTextSize(step: -1 | 1): void {
     const p = this.sizePage();
     if (!p) {
-      this.say('Text size is for reading pages, Sing-Along Pages and pages with Text. Open one first.');
+      this.say('Text size is for reading pages, Sing-Along Pages, pages with Text and Affirmations. Open one first.');
       return;
     }
     const now = textScaleOf(p);
     const scale = stepTextScale(now, step);
     if (scale === now) {
-      this.say(step < 0 ? 'This page is already at the smallest text size (60%).' : "This page is already at the reading level's size, the biggest it can be.");
+      const biggest = affirmOf(p) ? 'This Affirmation is already at its normal size, the biggest it can be.' : "This page is already at the reading level's size, the biggest it can be.";
+      this.say(step < 0 ? 'This page is already at the smallest text size (60%).' : biggest);
       return;
     }
     this.setTextScale(this.curIndex(), scale);
@@ -831,6 +843,7 @@ export class LessonEditor {
   readonly parts = computed(() => lessonParts(this.lesson()?.pages ?? []));
   readonly plural = plural;
   readonly pageDetail = pageDetail;
+  readonly affirmOf = affirmOf;
 
   /** How the editor names a page: what the child sees on it. */
   kindLabel(p: LessonPage): string {
@@ -856,6 +869,12 @@ export class LessonEditor {
   previewActivity(index: number): void {
     this.showPhone.set(false);
     this.openPreview({ kind: 'activity', index });
+  }
+
+  /** "Preview this Affirmation": that page on its own, as the child sees it, in the preview pop-up. */
+  previewAffirmation(index: number): void {
+    this.showPhone.set(false);
+    this.openPreview({ kind: 'page', index });
   }
 
   openPreview(scope: PreviewScope): void {

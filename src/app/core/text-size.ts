@@ -1,4 +1,5 @@
-import { isReadingPage, isSongPage, setOf } from './lesson-parts';
+import { affirmSizes } from './affirm';
+import { affirmOf, isReadingPage, isSongPage, setOf } from './lesson-parts';
 import { LessonPage } from './models';
 import { lessonTextSize } from './subjects';
 
@@ -25,11 +26,12 @@ export function hasText(page: LessonPage): boolean {
 }
 
 /**
- * The pages that take a text size: reading pages (uploaded story pages too), Sing-Along Pages and pages with Text.
- * On a page with Text only the Text's words change; lists, cards and steps keep their own size.
+ * The pages that take a text size: reading pages (uploaded story pages too), Sing-Along Pages, pages with Text and
+ * Affirmations. On a page with Text only the Text's words change; lists, cards and steps keep their own size. On an
+ * Affirmation its heading, message and closing line change together (core/affirm.ts affirmSizes).
  */
 export function takesTextSize(page: LessonPage | null | undefined): page is LessonPage {
-  return !!page && (isReadingPage(page) || hasText(page));
+  return !!page && (isReadingPage(page) || hasText(page) || !!affirmOf(page));
 }
 
 /** The page's text size in percent: one of TEXT_SCALES (anything else, or none, is 100). */
@@ -49,8 +51,10 @@ export function baseTextSize(level: string | null | undefined, page: LessonPage 
   return page && isSongPage(page) ? Math.min(size, SONG_MAX_SIZE) : size;
 }
 
-/** The page's words on the phone, in phone points. */
+/** The page's words on the phone, in phone points (on an Affirmation: its heading). */
 export function pageTextSize(level: string | null | undefined, page: LessonPage | null | undefined): number {
+  const a = page ? affirmOf(page) : null;
+  if (a) return affirmSizes(a, textScaleOf(page)).head;
   return scaledSize(baseTextSize(level, page), textScaleOf(page));
 }
 
@@ -62,8 +66,9 @@ export function textScaleLabel(scale: number): string {
 /** The choices for a page: "Normal · 30 pt", "90% · 27 pt", … for the lesson's level. */
 export function textChoices(level: string | null | undefined, page: LessonPage | null | undefined): { scale: TextScale; label: string; size: number }[] {
   const base = baseTextSize(level, page);
+  const a = page ? affirmOf(page) : null;
   return TEXT_SCALES.map((scale) => {
-    const size = scaledSize(base, scale);
+    const size = a ? affirmSizes(a, scale).head : scaledSize(base, scale);
     return { scale, size, label: `${textScaleLabel(scale)} · ${size} pt` };
   });
 }

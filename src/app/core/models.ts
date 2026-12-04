@@ -165,9 +165,14 @@ export interface SetItem {
   audioSeconds?: number;
 }
 
+/** How the guide stands beside an Affirmation (the guide's pictures, shared/guide.ts). */
+export const AFFIRM_POSES = ['point', 'encourage', 'cheer', 'celebrate', 'wave'] as const;
+export type AffirmPose = (typeof AFFIRM_POSES)[number];
+
 /**
  * The parts a lesson page can be built from. The phone shows each in its own way: text on pad-paper lines,
- * word cards, point cards, a step path, number cards, worked examples, or a numbered activity checked on the phone.
+ * word cards, point cards, a step path, number cards, worked examples, a numbered activity checked on the phone, or
+ * an Affirmation (on a page of its own: the teacher's words in a speech bubble from the guide).
  */
 export type Block =
   | { type: 'text'; text: string }
@@ -190,6 +195,19 @@ export type Block =
       where?: 'paper';
       /** On paper: in a notebook (the default) or on an activity sheet / piece of paper. */
       paper?: PaperKind;
+    }
+  | {
+      /**
+       * An Affirmation, added from the ribbon where the teacher wants it (before an activity, after one, at the end of
+       * a part), always on a page of its own: `title` is the heading ("Kaya mo 'yan!"), `text` the message,
+       * `closing` the short line beside the guide ("Ipagpatuloy mo lang."), `pose` how the guide stands (pointing
+       * when not set).
+       */
+      type: 'affirm';
+      title?: string;
+      text: string;
+      closing?: string;
+      pose?: AffirmPose;
     };
 
 /** Where a paper activity is written: the child's notebook, or an activity sheet / piece of paper. */
@@ -197,6 +215,7 @@ export type PaperKind = 'notebook' | 'sheet';
 
 export type BlockType = Block['type'];
 export type SetBlock = Extract<Block, { type: 'set' }>;
+export type AffirmBlock = Extract<Block, { type: 'affirm' }>;
 
 export interface LessonPage {
   id: string;

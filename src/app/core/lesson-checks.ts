@@ -163,11 +163,15 @@ export function lessonIssues(lesson: Lesson, bytes: number, canSendToClass: bool
   lesson.pages.forEach((p, i) => {
     if (!p.text.trim()) {
       // An activity's text is its instruction line: say so, go to that field, and never offer to remove the activity.
+      // An Affirmation with no words yet: go to its heading.
       const set = p.blocks?.find((b) => b.type === 'set');
+      const affirm = p.blocks?.some((b) => b.type === 'affirm');
       out.push(
         set
           ? { id: `text-${p.id}`, check: 'text', required: false, where: `Page ${i + 1} · ${set.title}`, what: 'No instruction yet', target: `pg-${p.id}`, focus: 'input.instr', index: i }
-          : { id: `text-${p.id}`, check: 'text', required: false, where: `Page ${i + 1}`, what: 'No text', target: `pg-${p.id}`, focus: 'textarea', fix: lesson.pages.length > 1 ? 'remove-page' : undefined, index: i },
+          : affirm
+            ? { id: `text-${p.id}`, check: 'text', required: false, where: `Page ${i + 1} · Affirmation`, what: 'No words yet', target: `pg-${p.id}`, focus: 'input.af-title', fix: lesson.pages.length > 1 ? 'remove-page' : undefined, index: i }
+            : { id: `text-${p.id}`, check: 'text', required: false, where: `Page ${i + 1}`, what: 'No text', target: `pg-${p.id}`, focus: 'textarea', fix: lesson.pages.length > 1 ? 'remove-page' : undefined, index: i },
       );
     }
   });

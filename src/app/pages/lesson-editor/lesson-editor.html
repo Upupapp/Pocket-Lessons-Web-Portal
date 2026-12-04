@@ -241,7 +241,7 @@
             @if (sizePage() === p) {
               <!-- The words of a reading page, a song or the Text, smaller on the child's phone (the phone beside shows it
                    at once). On a page built from blocks only the Text changes; lists and cards keep their size. -->
-              <label class="move-to text-size" [title]="p.blocks?.length ? 'How big the Text on this page is on the child’s phone; lists and cards keep their size (Ctrl+[ and Ctrl+])' : 'How big this page’s words are on the child’s phone (Ctrl+[ and Ctrl+])'">
+              <label class="move-to text-size" [title]="affirmOf(p) ? 'How big this Affirmation’s heading, message and closing line are on the child’s phone (Ctrl+[ and Ctrl+])' : p.blocks?.length ?'How big the Text on this page is on the child’s phone; lists and cards keep their size (Ctrl+[ and Ctrl+])' : 'How big this page’s words are on the child’s phone (Ctrl+[ and Ctrl+])'">
                 <span>Text size</span>
                 <select class="select" (change)="setTextScale(i, +$any($event.target).value)" aria-label="Text size of this page on the child's phone">
                   @for (c of textChoices(); track c.scale) { <option [value]="c.scale" [selected]="c.scale === scaleOf(p)">{{ c.label }}</option> }
@@ -284,7 +284,7 @@
               }
               <!-- One block editor per page: what it shows for a page (the answer-type notice, an open menu) stays with that page. -->
               @for (pk of [p.id]; track pk) {
-                <pl-block-editor [blocks]="p.blocks!" [language]="l.language" [landing]="landBlock()?.page === p.id ? landBlock()!.index : null" [addMenu]="false" (changed)="patchBlocks(i, $event)" (removed)="onBlockRemoved($event)" (previewSet)="previewActivity(i)" />
+                <pl-block-editor [blocks]="p.blocks!" [language]="l.language" [landing]="landBlock()?.page === p.id ? landBlock()!.index : null" [addMenu]="false" (changed)="patchBlocks(i, $event)" (removed)="onBlockRemoved($event)" (previewSet)="previewActivity(i)" (previewAffirm)="previewAffirmation(i)" />
               }
               @if (p.audioId) {
                 <pl-voice-recorder [audioId]="p.audioId" label="Recording on this page" hint="Not needed on this kind of page. Keep it, or remove it." (recorded)="onRecorded(i, $event)" (removed)="onRecordingRemoved(i)" />

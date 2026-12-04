@@ -1,5 +1,5 @@
 import { ANSWER_TYPES, blocksText } from './math-import';
-import { AnswerType, LessonPage, SetBlock } from './models';
+import { AffirmBlock, AnswerType, LessonPage, SetBlock } from './models';
 import { kindInfo } from './number-activities';
 
 /**
@@ -80,7 +80,7 @@ export function lessonParts(pages: LessonPage[]): LessonPart[] {
 }
 
 /** What the child sees on a page, for its label in the editor. */
-export type PageKind = 'reading' | 'song' | 'text' | 'route' | 'terms' | 'bullets' | 'steps' | 'numbers' | 'examples' | 'activity';
+export type PageKind = 'reading' | 'song' | 'text' | 'route' | 'terms' | 'bullets' | 'steps' | 'numbers' | 'examples' | 'activity' | 'affirm';
 
 export const PAGE_KIND_LABEL: Record<PageKind, string> = {
   reading: 'Reading Page',
@@ -93,6 +93,7 @@ export const PAGE_KIND_LABEL: Record<PageKind, string> = {
   numbers: 'Number Cards',
   examples: 'Worked Examples',
   activity: 'Activity',
+  affirm: 'Affirmation',
 };
 
 /**
@@ -144,14 +145,20 @@ export function setOf(page: LessonPage): SetBlock | null {
   return (page.blocks ?? []).find((b): b is SetBlock => b.type === 'set') ?? null;
 }
 
+/** The Affirmation on a page, if it is an Affirmation page (it is always on a page of its own). */
+export function affirmOf(page: LessonPage): AffirmBlock | null {
+  return (page.blocks ?? []).find((b): b is AffirmBlock => b.type === 'affirm') ?? null;
+}
+
 /**
  * A page is named after the most telling thing on it: no blocks is a reading page; otherwise an activity first, then
- * a list, else (only Text blocks) a Text Page. The name follows how the phone shows the page.
+ * an Affirmation, then a list, else (only Text blocks) a Text Page. The name follows how the phone shows the page.
  */
 export function pageKind(page: LessonPage): PageKind {
   const blocks = page.blocks ?? [];
   if (!blocks.length) return page.song ? 'song' : 'reading';
   if (blocks.some((b) => b.type === 'set')) return 'activity';
+  if (blocks.some((b) => b.type === 'affirm')) return 'affirm';
   for (const kind of ['steps', 'numbers', 'examples', 'terms', 'bullets', 'route'] as const) {
     if (blocks.some((b) => b.type === kind)) return kind;
   }
@@ -188,6 +195,12 @@ export function pageDetail(page: LessonPage): string {
       return count(items('bullets'), 'point', 'points');
     case 'route':
       return count(items('route'), 'item', 'items');
+    case 'affirm': {
+      // Its heading, else how long the message is.
+      const a = affirmOf(page)!;
+      const words = a.text.split(/\s+/).filter(Boolean).length;
+      return a.title?.trim() ? `“${a.title.trim()}”` : words ? count(words, 'word', 'words') : 'No words yet';
+    }
     case 'song': {
       const verses = page.song?.verses ?? [];
       const sung = verses.filter((v) => !v.koro && v.lines.some((l) => l.trim())).length;
