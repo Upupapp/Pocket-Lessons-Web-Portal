@@ -11,20 +11,20 @@ import type { SubjectKey } from './subjects';
 
 export type TemplateKey = 'blank' | 'aha' | 'story';
 
+/** AHA's routine comes first and is the one chosen (AHA's answer to Q36). */
 export const TEMPLATES: { key: TemplateKey; title: string; detail: string }[] = [
-  { key: 'blank', title: 'Empty lesson', detail: 'Nothing in it yet. Add parts, pages and activities from the ribbon, in any order.' },
   {
     key: 'aha',
-    title: 'AHA lesson routine',
+    title: 'AHA Lesson Routine',
     detail: 'The 7 parts of AHA’s routine, already named: Gawain Checklist, Magic Word, Bata Break, Kwentalakayan, #OOTD, Pabaong Ensayo and Hugot of the Day. Remove the parts you don’t need.',
   },
   { key: 'story', title: 'Story lesson', detail: 'A part called Kuwento with three reading pages for a short story, each with its picture and your voice.' },
+  { key: 'blank', title: 'Empty lesson', detail: 'Nothing in it yet. Add parts, pages and activities from the ribbon, in any order.' },
 ];
 
-/** The templates in the order that suits the subject: for Math, AHA's numeracy routine comes first. */
-export function templatesFor(subject: SubjectKey | null | undefined): typeof TEMPLATES {
-  if (subject !== 'math') return TEMPLATES;
-  return [...TEMPLATES.filter((t) => t.key === 'aha'), ...TEMPLATES.filter((t) => t.key !== 'aha')];
+/** The templates, AHA Lesson Routine first for every subject (AHA's answer to Q36). */
+export function templatesFor(_subject?: SubjectKey | null): typeof TEMPLATES {
+  return TEMPLATES;
 }
 
 /** The pages and part notes a template starts with (an empty lesson has none). */

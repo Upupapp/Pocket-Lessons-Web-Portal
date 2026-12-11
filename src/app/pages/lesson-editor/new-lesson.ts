@@ -51,7 +51,8 @@ import { SUBJECTS, SubjectKey, subjectIcon, subjectOf } from '../../core/subject
         </p>
         <div class="tpl-grid">
           @for (t of templates(); track t.key) {
-            <button type="button" class="tpl" (click)="pick(t.key)">
+            <button type="button" class="tpl" [class.rec]="t.key === 'aha'" [attr.autofocus]="t.key === 'aha' ? '' : null" (click)="pick(t.key)">
+              @if (t.key === 'aha') { <span class="tpl-rec">AHA’s standard · recommended</span> }
               <span class="tpl-art" aria-hidden="true">
                 @switch (t.key) {
                   @case ('blank') { <i class="pg empty-pg"></i> }

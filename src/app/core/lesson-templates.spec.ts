@@ -11,8 +11,8 @@ describe('one kind of lesson, started from a template', () => {
   });
 
   it("offers AHA's routine first for Math, and the usual order for other subjects", () => {
-    expect(templatesFor('math').map((t) => t.key)).toEqual(['aha', 'blank', 'story']);
-    expect(templatesFor('english').map((t) => t.key)).toEqual(['blank', 'aha', 'story']);
+    expect(templatesFor('math').map((t) => t.key)).toEqual(['aha', 'story', 'blank']);
+    expect(templatesFor('english').map((t) => t.key)).toEqual(['aha', 'story', 'blank']);
   });
 
   it("starts AHA's routine with its 7 parts named, and AHA's line for each", () => {

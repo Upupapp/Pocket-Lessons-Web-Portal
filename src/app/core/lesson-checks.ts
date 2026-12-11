@@ -3,23 +3,24 @@
  * skipped with "Publish anyway", what the child gets if it is, and which fix the editor can offer.
  * Keep the keys and the required list in step with the server (src/teaching/pack-checks.ts).
  */
-import { Activity, Lesson, MAX_CHOICES, MIN_CHOICES, PACK_LIMIT_BYTES, uid } from './models';
+import { Activity, Lesson, MAX_CHOICES, MAX_PAIRS, MIN_CHOICES, MIN_PAIRS, PACK_LIMIT_BYTES, uid } from './models';
 import { needsVoice, partName } from './lesson-parts';
 import { clock, shortTimers } from './part-timers';
 import type { SubjectKey } from './subjects';
 
-export type CheckKey = 'pages' | 'title' | 'subject' | 'text' | 'voice' | 'timer' | 'activities' | 'checkpoint' | 'review' | 'class' | 'size';
+export type CheckKey = 'pages' | 'title' | 'subject' | 'source' | 'text' | 'voice' | 'timer' | 'activities' | 'checkpoint' | 'review' | 'class' | 'size';
 
 /**
  * These can never be skipped: there would be nothing to play, no world to show it in, nobody would get it,
  * a child would get stuck, or it is too heavy.
  */
-export const REQUIRED_CHECKS: readonly CheckKey[] = ['pages', 'subject', 'activities', 'class', 'size'];
+export const REQUIRED_CHECKS: readonly CheckKey[] = ['pages', 'subject', 'source', 'activities', 'class', 'size'];
 
 export const CHECK_LABELS: Record<CheckKey, string> = {
   pages: 'Lesson has at least one page',
   title: 'Lesson has a title',
   subject: 'Subject chosen',
+  source: 'Story source given',
   text: 'Every page has text',
   voice: 'Every reading page has your recorded voice',
   timer: 'Part timers are longer than your voice in them',
@@ -35,6 +36,7 @@ export const IF_SKIPPED: Record<CheckKey, string> = {
   pages: '',
   title: 'The lesson shows the unit title and part number instead.',
   subject: '',
+  source: '',
   text: 'Pages without text show only the picture and your voice; activities without an instruction start straight with the questions.',
   voice: 'Those reading pages play silently: the words still light up, but children who cannot read yet will need help.',
   timer: 'The time can run out while your voice still plays. With “Let the child finish” the child still finishes; with “Move on” they may miss the end.',
@@ -92,6 +94,15 @@ const snippet = (text: string) => {
 
 function questionProblem(a: Activity): string {
   if (!a.prompt.trim()) return 'Write the question';
+  if (a.kind === 'match') {
+    const pairs = a.pairs ?? [];
+    if (pairs.length < MIN_PAIRS || pairs.length > MAX_PAIRS) return 'Needs 2 to 4 pairs';
+    if (pairs.some((p) => !p.left.trim() || !p.right.trim())) return 'A pair is not complete';
+    const rights = pairs.map((p) => p.right.trim().toLowerCase());
+    if (new Set(rights).size < rights.length) return 'Two pairs have the same right-hand side';
+    return '';
+  }
+  if (a.kind === 'truefalse') return a.answer === 0 || a.answer === 1 ? '' : 'Tick true or false';
   if (a.choices.length < MIN_CHOICES || a.choices.length > MAX_CHOICES) return 'Needs 2 to 4 choices';
   if (a.choices.some((c) => !c.trim())) return 'A choice is empty';
   if (a.answer < 0 || a.answer >= a.choices.length) return 'Tick the right answer';
@@ -102,6 +113,11 @@ function questionProblem(a: Activity): string {
  * Every missing part of the lesson, required ones first.
  * canSendToClass: the teacher has at least one class to send to (otherwise the fix is "Ask your administrator").
  */
+/** A lesson with a story: at least one reading page with words. Keep in step with the server (pack-checks.ts). */
+export function hasStory(lesson: Lesson): boolean {
+  return lesson.pages.some((p) => needsVoice(p) && !!p.text?.trim());
+}
+
 export function lessonIssues(lesson: Lesson, bytes: number, canSendToClass: boolean): Issue[] {
   const out: Issue[] = [];
   const checkpoint = lesson.kind === 'checkpoint';
@@ -112,6 +128,9 @@ export function lessonIssues(lesson: Lesson, bytes: number, canSendToClass: bool
     out.push({ id: 'pages', check: 'pages', required: true, where: 'Pages', what: 'The lesson is empty: add a page or a part', target: 'start-empty' });
   }
   if (!lesson.subject) out.push({ id: 'subject', check: 'subject', required: true, where: 'Lesson basics', what: 'No subject chosen', target: 'f-subject', focus: 'select', fix: 'subject' });
+  if (hasStory(lesson) && !lesson.storySource?.trim()) {
+    out.push({ id: 'source', check: 'source', required: true, where: 'Lesson basics', what: 'Say where the story comes from: "Original", or the book\u2019s title and author', target: 'f-source', focus: 'input' });
+  }
   lesson.activities.forEach((a, i) => {
     const problem = questionProblem(a);
     if (problem) {
@@ -214,6 +233,8 @@ export function packChecks(lesson: Lesson, bytes: number): PackCheck[] {
     line('pages', 'Add a page or a part from the ribbon'),
     line('title'),
     line('subject', 'Choose a subject in Lesson basics'),
+    // A lesson with a story needs its source, as the server checks (pack-checks.ts).
+    ...(hasStory(lesson) ? [line('source', 'Say where the story comes from in Lesson basics')] : []),
     line('text', `${count('text')} page(s) without text or an instruction`),
     line('voice', `${count('voice')} reading page(s) need a recording`),
     ...(Object.keys(lesson.partTimers ?? {}).length ? [line('timer', `${count('timer')} part timer(s) shorter than your voice`)] : []),

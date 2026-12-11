@@ -19,6 +19,7 @@ const base = (over: Partial<Lesson> = {}): Lesson => ({
   assignedLevels: ['Letter'],
   classIds: ['cls_a'],
   subject: 'math',
+  storySource: 'Original',
   createdAt: '2026-11-25T00:00:00Z',
   updatedAt: '2026-11-25T00:00:00Z',
   ...over,
@@ -71,6 +72,16 @@ describe('what is missing in a lesson', () => {
     expect(issues.find((i) => i.check === 'class')!.fix).toBe('ask-admin');
     expect(issues.find((i) => i.check === 'activities')!.what).toBe('A choice is empty');
     expect(issues.filter((i) => !i.required).map((i) => i.check)).toEqual(['title']);
+  });
+
+  it('a lesson with a story needs its source before it is ready, as the server checks', () => {
+    const l = base({ storySource: '  ' });
+    expect(lessonIssues(l, 1000, true).filter((i) => i.required).map((i) => i.check)).toEqual(['source']);
+    expect(packChecks(l, 1000).find((c) => c.key === 'source')).toMatchObject({ ok: false, required: true });
+    expect(failingChecks(l, 1000)).toEqual(['source']);
+    // No reading page with words: no story, so no source is asked for.
+    const noStory = base({ storySource: undefined, pages: [{ id: 'p1', text: 'Ones: Isahan', blocks: [{ type: 'terms', items: [{ term: 'Ones', meaning: 'Isahan' }] }] }] });
+    expect(packChecks(noStory, 1000).some((c) => c.key === 'source')).toBe(false);
   });
 
   it('an empty lesson can never be published, not even "anyway"', () => {
