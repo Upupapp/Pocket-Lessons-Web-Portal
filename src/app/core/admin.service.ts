@@ -1,5 +1,5 @@
 import { Injectable, signal } from '@angular/core';
-import { AdminDemoError, AdminDemoState, AdminDemoStore, sampleState, upgradeState } from './admin-demo';
+import { AdminDemoError, AdminDemoState, AdminDemoStore, DEMO_PROGRAMS, DEMO_SCHOOL_YEARS, sampleState, upgradeState } from './admin-demo';
 import {
   ActivationCodeInfo,
   AdminCenter,
@@ -10,7 +10,16 @@ import {
   AdminStudent,
   AuditEntry,
   ClassInput,
+  Enrollment,
+  EnrollStatus,
+  ImportPreviewRow,
+  ImportResult,
+  ImportRow,
+  Program,
+  SchoolYear,
+  SchoolYearInput,
   FamilyInput,
+  FamilyPatch,
   SetupLinkInfo,
   StaffInput,
   StaffPatch,
@@ -36,6 +45,11 @@ export function adminError(err: unknown): string {
   if (err instanceof ApiError || err instanceof AdminDemoError) return err.message;
   return OFFLINE_MESSAGE;
 }
+
+/** The browser-only preview keeps the lists to read; changing them needs the server. */
+const needsServer = (): never => {
+  throw new AdminDemoError('This works with the Pocket Lessons server (not in the browser-only preview).');
+};
 
 const qs = (params: Record<string, string | boolean | undefined>) => {
   const p = Object.entries(params).filter(([, v]) => v !== undefined && v !== '' && v !== false);
@@ -129,6 +143,10 @@ export class AdminService {
     return this.run(() => api.post<{ family: AdminFamily; code: ActivationCodeInfo }>('/admin/families', input), (d) => d.createFamily(input));
   }
 
+  updateFamily(familyId: string, patch: FamilyPatch): Promise<AdminFamily> {
+    return this.run(() => api.patch<AdminFamily>(`/admin/families/${familyId}`, patch), (d) => d.updateFamily(familyId, patch));
+  }
+
   newCode(familyId: string): Promise<{ code: ActivationCodeInfo }> {
     return this.run(() => api.post<{ code: ActivationCodeInfo }>(`/admin/families/${familyId}/code`, {}), (d) => d.newCode(familyId));
   }
@@ -153,6 +171,52 @@ export class AdminService {
     const s = await this.run(() => api.post<AdminStudent>(`/admin/parent-added/${studentId}/review`, {}), (d) => d.markReviewed(studentId));
     void this.refreshBadge();
     return s;
+  }
+
+  // ---------------------------------------------------------------- programs, school years, enrollments, import (Plan 02)
+  /** The program list: the active ones for the class form, or every one (with class counts) for the Programs page. */
+  programs(all = false): Promise<Program[]> {
+    return this.run(
+      () => api.get<Program[]>(all ? '/admin/programs' : '/programs'),
+      () => DEMO_PROGRAMS.map((name, i) => ({ id: `prg_demo_${i}`, name, active: true, sortOrder: i + 1, classes: 0 })),
+    );
+  }
+
+  addProgram(name: string): Promise<Program> {
+    return this.run(() => api.post<Program>('/admin/programs', { name }), needsServer);
+  }
+
+  updateProgram(id: string, patch: { name?: string; active?: boolean; sortOrder?: number }): Promise<Program> {
+    return this.run(() => api.patch<Program>(`/admin/programs/${id}`, patch), needsServer);
+  }
+
+  schoolYears(): Promise<SchoolYear[]> {
+    return this.run(() => api.get<SchoolYear[]>('/admin/school-years'), () => DEMO_SCHOOL_YEARS);
+  }
+
+  addSchoolYear(input: SchoolYearInput): Promise<SchoolYear> {
+    return this.run(() => api.post<SchoolYear>('/admin/school-years', input), needsServer);
+  }
+
+  updateSchoolYear(id: string, patch: Partial<SchoolYearInput> & { current?: true }): Promise<SchoolYear> {
+    return this.run(() => api.patch<SchoolYear>(`/admin/school-years/${id}`, patch), needsServer);
+  }
+
+  /** Enrols a child in one more class (or back in an ended one). Returns all of the child's classes. */
+  enrol(studentId: string, classId: string, startedOn?: string): Promise<Enrollment[]> {
+    return this.run(() => api.post<Enrollment[]>(`/admin/students/${studentId}/enrollments`, { classId, startedOn }), needsServer);
+  }
+
+  updateEnrollment(id: string, patch: { status?: EnrollStatus; startedOn?: string; endedOn?: string | null; reason?: string }): Promise<Enrollment[]> {
+    return this.run(() => api.patch<Enrollment[]>(`/admin/enrollments/${id}`, patch), needsServer);
+  }
+
+  importPreview(rows: ImportRow[], centerId?: string): Promise<ImportPreviewRow[]> {
+    return this.run(() => api.post<ImportPreviewRow[]>('/admin/import/preview', { rows, centerId }), needsServer);
+  }
+
+  importCommit(rows: ImportRow[], centerId?: string): Promise<ImportResult> {
+    return this.run(() => api.post<ImportResult>('/admin/import/commit', { rows, centerId }), needsServer);
   }
 
   audit(centerId?: string, limit = 100): Promise<AuditEntry[]> {

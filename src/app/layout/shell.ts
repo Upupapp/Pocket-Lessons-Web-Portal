@@ -13,14 +13,21 @@ interface NavItem {
   label: string;
   icon: string;
   exact?: boolean;
+  /** Only for the Center Lead (who approves the center's hours). */
+  lead?: boolean;
+  /** Also for an M&E Officer, who follows centers' trackers and teaches no class. */
+  me?: boolean;
 }
 
 const NAV: NavItem[] = [
-  { link: '/app', label: 'Dashboard', exact: true, icon: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z' },
+  { link: '/app', label: 'Dashboard', exact: true, me: true, icon: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z' },
   { link: '/app/lessons', label: 'Lessons', icon: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11' },
   { link: '/app/learners', label: 'Learners', icon: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-4-5.6' },
   { link: '/app/assess', label: 'Check reading', icon: 'M4 5h16v11H8l-4 4zM8 10h8M8 13h5' },
-  { link: '/trackers', label: 'Trackers', icon: 'M4 5h16v14H4zM4 10h16M4 15h16M10 5v14' },
+  { link: '/trackers', label: 'Trackers', me: true, icon: 'M4 5h16v14H4zM4 10h16M4 15h16M10 5v14' },
+  { link: '/app/time', label: 'My time log', icon: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2' },
+  { link: '/app/time-logs', label: 'Time logs', lead: true, icon: 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11' },
+  { link: '/app/super-parents', label: 'Super Parents', icon: 'M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20a6 6 0 0 1 12 0M12 20a6 6 0 0 1 10 0' },
 ];
 
 @Component({
@@ -33,7 +40,7 @@ const NAV: NavItem[] = [
         <pl-wave-bg class="side-wave" corners="tl" [wash]="false" />
         <a routerLink="/app" class="brand" (click)="menuOpen.set(false)"><pl-logo /></a>
         <nav aria-label="Main">
-          @for (item of nav; track item.link) {
+          @for (item of nav(); track item.link) {
             <a class="item" [routerLink]="item.link" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: !!item.exact }" (click)="menuOpen.set(false)">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path [attr.d]="item.icon" /></svg>
               {{ item.label }}
@@ -43,10 +50,12 @@ const NAV: NavItem[] = [
             </a>
           }
         </nav>
+        @if (teaches()) {
         <a class="new btn btn-primary" routerLink="/edit/new" (click)="menuOpen.set(false)">
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" /></svg>
           New lesson
         </a>
+        }
         <div class="me">
           <span class="avatar" aria-hidden="true">{{ initials() }}</span>
           <div>
@@ -188,7 +197,15 @@ export class Shell {
   readonly data = inject(DataService);
   private readonly router = inject(Router);
   private readonly processing = inject(Processing);
-  readonly nav = NAV;
+  /** The menu for this role. A Center Lead or an M&E Officer opens the list of their centers' trackers. */
+  readonly nav = computed(() => {
+    const role = this.auth.user()?.role;
+    const wide = role === 'Center Lead' || role === 'M&E Officer';
+    return NAV.filter((i) => (!i.lead || role === 'Center Lead') && (role !== 'M&E Officer' || i.me)).map((i) =>
+      wide && i.link === '/trackers' ? { ...i, link: '/app/center-trackers' } : i,
+    );
+  });
+  readonly teaches = computed(() => this.auth.user()?.role !== 'M&E Officer');
   readonly apiMode = apiMode;
   readonly menuOpen = signal(false);
   readonly initials = computed(() =>

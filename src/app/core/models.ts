@@ -93,7 +93,7 @@ export interface User {
   passwordHash?: string;
   center: string;
   centerId?: string;
-  role: 'Teacher' | 'Facilitator' | 'Program staff' | 'Admin';
+  role: 'Teacher' | 'Facilitator' | 'Center Lead' | 'M&E Officer' | 'Admin';
 }
 
 export interface Learner {
@@ -264,11 +264,32 @@ export interface Song {
 }
 
 /** A tap question. Children answer by tapping one of 2 to 4 choices, never by typing. */
+/** How the child answers a question: tap one choice (the default), true or false, or match the pairs. */
+export type ActivityKind = 'choice' | 'truefalse' | 'match';
+
+export interface MatchPair {
+  left: string;
+  right: string;
+}
+
+export const MIN_PAIRS = 2;
+export const MAX_PAIRS = 4;
+
+/** True or false in the lesson's language. */
+export function trueFalseWords(language: string | undefined): [string, string] {
+  return /^english$/i.test(language ?? '') ? ['True', 'False'] : ['Tama', 'Mali'];
+}
+
 export interface Activity {
   id: string;
   prompt: string;
+  /** Choices: the choices. True or false: the two words. Matching: the right-hand items, in pair order. */
   choices: string[];
+  /** The right choice (true or false: 0 is true). Matching: always 0. */
   answer: number;
+  kind?: ActivityKind;
+  /** Matching: 2 to 4 pairs, each left item with its right one. The phone mixes up the right-hand column. */
+  pairs?: MatchPair[];
   /** The teacher reading the question aloud (optional). */
   audioId?: string;
   audioBytes?: number;
@@ -313,6 +334,8 @@ export interface Lesson {
   reviewWords?: string[];
   /** The subject world children see it in. Needed before publishing. */
   subject?: SubjectKey;
+  /** Where the story comes from: "Original", or the book's title and author. Needed before publishing a lesson with a story. */
+  storySource?: string;
   /** Math lessons: AHA's numeracy level. */
   numeracyLevel?: NumeracyLevel;
   /** How the phone shows the words (pad paper when not set). */

@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { Confirm } from '../../core/confirm';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { ActivationCodeInfo, AdminCenter, AdminClass, AdminFamily, fmtDate } from '../../core/admin-models';
+import { ActivationCodeInfo, AdminCenter, AdminClass, AdminFamily, fmtDate, formalName } from '../../core/admin-models';
 import { KidAvatar } from '../../shared/kid-avatar';
 import { AdminService, adminError } from '../../core/admin.service';
 import { plural } from '../../core/models';
@@ -12,12 +12,34 @@ import { FormDialog } from '../../shared/form-dialog';
 
 interface ChildRow {
   name: string;
+  surname: string;
+  middleInitial: string;
   grade: number;
   classId: string | null;
   avatar: string | null;
+  school: string;
+  assentSigned: boolean;
 }
 
-/** A-10/A-11/A-12 Parents and families: add a parent with children, print the activation code, new code, reset PIN. */
+/** The "Edit" pop-up: the parent's details and AHA's paper forms. */
+interface EditForm {
+  id: string;
+  parentName: string;
+  phone: string;
+  address: string;
+  consent: boolean;
+  consentOn: string;
+  children: { id: string; name: string; surname: string; middleInitial: string; school: string; assentSigned: boolean }[];
+}
+
+/** Today in the Philippines, "2026-12-11". */
+const todayPh = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
+
+/**
+ * A-10/A-11/A-12 Parents and families: add a parent with children, print the activation code, new code, reset PIN.
+ * Also AHA's paper forms (Q1, Q3): the parent's consent form with its date and each child's assent form, ticked from
+ * the paper, and the details AHA keeps (Q2): the parent's address and each child's school.
+ */
 @Component({
   selector: 'pl-admin-families',
   imports: [FormsModule, CopyButton, KidAvatar, FormDialog],
@@ -58,11 +80,20 @@ interface ChildRow {
           <label class="field"><span>Parent's name</span><input class="input" name="p" [(ngModel)]="form.parentName" placeholder="e.g. Mercy Santos" maxlength="120" /></label>
           <label class="field"><span>Phone number (optional)</span><input class="input" name="ph" [(ngModel)]="form.phone" placeholder="0917 …" maxlength="40" inputmode="tel" /></label>
         </div>
+        <div class="dlg-grid consent-row">
+          <label class="field"><span>Home address (optional)</span><input class="input" name="ad" [(ngModel)]="form.address" maxlength="300" placeholder="Street, barangay, city" /></label>
+          <div class="paper">
+            <label class="check"><input type="checkbox" name="cs" [(ngModel)]="form.consent" (ngModelChange)="$event && !form.consentOn && (form.consentOn = today)" /><span>Consent form signed (paper)</span></label>
+            @if (form.consent) { <label class="field on-date"><span>Date on the form</span><input class="input" type="date" name="co" [(ngModel)]="form.consentOn" [max]="today" /></label> }
+          </div>
+        </div>
         <h3 class="kids-title">Children</h3>
         <div class="kids">
           @for (k of form.children; track $index; let i = $index) {
             <div class="kid">
+              <label class="field"><span>Surname</span><input class="input" [name]="'ksn' + i" [(ngModel)]="k.surname" maxlength="80" /></label>
               <label class="field"><span>First name</span><input class="input" [name]="'kn' + i" [(ngModel)]="k.name" maxlength="60" /></label>
+              <label class="field"><span>M.I. (optional)</span><input class="input" [name]="'kmi' + i" [(ngModel)]="k.middleInitial" maxlength="10" /></label>
               <label class="field"><span>Grade</span>
                 <select class="select" [name]="'kg' + i" [(ngModel)]="k.grade">
                   @for (g of [1, 2, 3, 4]; track g) { <option [ngValue]="g">Grade {{ g }}</option> }
@@ -74,25 +105,57 @@ interface ChildRow {
                   @for (cl of classesFor(form.centerId); track cl.id) { <option [ngValue]="cl.id">{{ cl.name }} · {{ cl.program }}</option> }
                 </select>
               </label>
-              <label class="field"><span>Avatar</span>
-                <input class="input" value="Default" disabled title="The child picks an avatar on the phone" />
-              </label>
+              <label class="field"><span>School (optional)</span><input class="input" [name]="'ks' + i" [(ngModel)]="k.school" maxlength="160" placeholder="e.g. Tondo Elementary School" /></label>
               @if (form.children.length > 1) {
                 <button type="button" class="btn btn-ghost btn-sm remove" (click)="form.children.splice(i, 1)" [attr.aria-label]="'Remove child ' + (i + 1)">Remove</button>
               }
+              <label class="check assent"><input type="checkbox" [name]="'ka' + i" [(ngModel)]="k.assentSigned" /><span>Assent form signed (paper)</span></label>
             </div>
           }
         </div>
         @if (form.children.length < 8) {
           <button type="button" class="btn btn-ghost btn-sm" (click)="form.children.push(blankChild())">+ Add another child</button>
         }
-        <p class="hint dlg-note">Parents can also add more children themselves on the phone, even without signal. Those children are approved automatically.</p>
+        <p class="hint dlg-note">Tick the forms from AHA's signed paper forms. Each child picks an avatar on the phone (no photos). Parents can also add more children themselves on the phone, even without signal.</p>
         @if (formError()) { <p class="dlg-error" role="alert">{{ formError() }}</p> }
         <div class="dlg-actions">
           <button type="button" class="btn btn-ghost" (click)="fd.close()">Cancel</button>
           <button class="btn btn-primary" type="submit" [disabled]="busy()">Add family and make the code</button>
         </div>
       </form>
+      </pl-form-dialog>
+    }
+
+    @if (editing(); as e) {
+      <pl-form-dialog #ed class="no-print" [title]="'Edit ' + e.parentName + '’s family'" lead="The parent's details and AHA's paper forms. Every change is kept in the audit log." [wide]="true" (closed)="editing.set(null)">
+        <form (ngSubmit)="saveEdit($event)" novalidate>
+          <div class="dlg-grid three">
+            <label class="field"><span>Parent's name</span><input class="input" name="ep" [(ngModel)]="e.parentName" maxlength="120" /></label>
+            <label class="field"><span>Phone number</span><input class="input" name="eph" [(ngModel)]="e.phone" maxlength="40" inputmode="tel" /></label>
+            <label class="field"><span>Home address</span><input class="input" name="ead" [(ngModel)]="e.address" maxlength="300" placeholder="Street, barangay, city" /></label>
+          </div>
+          <div class="paper">
+            <label class="check"><input type="checkbox" name="ecs" [(ngModel)]="e.consent" (ngModelChange)="$event && !e.consentOn && (e.consentOn = today)" /><span>Consent form signed (paper)</span></label>
+            @if (e.consent) { <label class="field on-date"><span>Date on the form</span><input class="input" type="date" name="eco" [(ngModel)]="e.consentOn" [max]="today" /></label> }
+          </div>
+          <h3 class="kids-title">Children</h3>
+          <div class="kids">
+            @for (k of e.children; track k.id; let i = $index) {
+              <div class="kid edit">
+                <strong class="kid-name">{{ k.name }}</strong>
+                <label class="field"><span>Surname</span><input class="input" [name]="'esn' + i" [(ngModel)]="k.surname" maxlength="80" /></label>
+                <label class="field"><span>M.I.</span><input class="input" [name]="'emi' + i" [(ngModel)]="k.middleInitial" maxlength="10" /></label>
+                <label class="field"><span>School</span><input class="input" [name]="'es' + i" [(ngModel)]="k.school" maxlength="160" /></label>
+                <label class="check"><input type="checkbox" [name]="'ea' + i" [(ngModel)]="k.assentSigned" /><span>Assent form signed (paper)</span></label>
+              </div>
+            }
+          </div>
+          @if (formError()) { <p class="dlg-error" role="alert">{{ formError() }}</p> }
+          <div class="dlg-actions">
+            <button type="button" class="btn btn-ghost" (click)="ed.close()">Cancel</button>
+            <button class="btn btn-primary" type="submit" [disabled]="busy()">Save changes</button>
+          </div>
+        </form>
       </pl-form-dialog>
     }
 
@@ -108,20 +171,26 @@ interface ChildRow {
       </div>
       @if (rows().length) {
         <table class="table stack-md">
-          <thead><tr><th>Parent</th><th>Children</th><th class="hide-xs">Phone</th><th class="hide-xs hide-md">PIN</th><th class="hide-xs hide-md">Center</th><th></th></tr></thead>
+          <thead><tr><th>Parent</th><th>Children</th><th class="hide-xs">Consent</th><th class="hide-xs">Phone</th><th class="hide-xs hide-md">PIN</th><th class="hide-xs hide-md">Center</th><th></th></tr></thead>
           <tbody>
             @for (f of rows(); track f.id) {
               <tr>
-                <td><strong>{{ f.parentName }}</strong><span class="adm-sub">{{ f.phone || 'No phone number' }}</span></td>
+                <td><strong>{{ f.parentName }}</strong><span class="adm-sub">{{ f.phone || 'No phone number' }}</span>@if (f.address) { <span class="adm-sub">{{ f.address }}</span> }</td>
                 <td>
                   <div class="chips">
                     @for (k of f.children; track k.id) {
                       <span class="adm-chip" [title]="k.addedBy === 'parent' ? 'Added by the parent on the phone' : ''">
-                        <pl-kid class="adm-avatar" [avatar]="k.avatar" [name]="k.name" [size]="20" aria-hidden="true" />{{ k.name }}
+                        <pl-kid class="adm-avatar" [avatar]="k.avatar" [name]="k.name" [size]="20" aria-hidden="true" />{{ full(k) }}
                         @if (k.addedBy === 'parent') { <span class="tag">by parent</span> }
+                        @if (k.assentSigned) { <span class="tag ok" title="Assent form signed (paper)">assent ✓</span> }
                       </span>
                     }
                   </div>
+                </td>
+                <td class="hide-xs" data-label="Consent">
+                  @if (f.consentSignedOn) { <span class="pill pill-teal" title="AHA's consent form, signed on paper">Form signed {{ fmt(f.consentSignedOn) }}</span> }
+                  @else { <span class="pill pill-sun">No consent form yet</span> }
+                  @if (f.phoneConsent; as pc) { <span class="adm-sub">Agreed on the phone {{ fmt(pc.at) }}</span> }
                 </td>
                 <td class="hide-xs">
                   @if (f.activated) { <span class="pill pill-teal">Linked {{ fmt(f.activatedAt) }}</span> }
@@ -136,6 +205,7 @@ interface ChildRow {
                 <td class="small hide-xs hide-md" data-label="Center">{{ f.center }}</td>
                 <td>
                   <div class="adm-actions">
+                    <button type="button" class="btn btn-ghost btn-sm" (click)="openEdit(f)" [disabled]="busy()">Edit</button>
                     <button type="button" class="btn btn-ghost btn-sm" (click)="newCode(f, $event)" [disabled]="busy()">New code</button>
                     @if (f.pinSet) {
                       <button type="button" class="btn btn-danger btn-sm" (click)="resetPin(f, $event)" [disabled]="busy()">Reset PIN</button>
@@ -157,15 +227,25 @@ interface ChildRow {
     .row-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
     .kids-title { font-size: 15px; margin: 18px 0 8px; }
     .kids { display: grid; gap: 10px; margin-bottom: 10px; }
-    .kid { display: grid; grid-template-columns: minmax(0, 1.2fr) 118px minmax(0, 1.3fr) minmax(0, 1.3fr) auto; gap: 10px; align-items: end; background: var(--cream); border-radius: var(--r-md); padding: 10px; }
+    .kid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.3fr) 84px 118px; gap: 10px; align-items: end; background: var(--cream); border-radius: var(--r-md); padding: 10px; }
+    .kid .assent { grid-column: 1 / -1; }
+    .kid.edit { grid-template-columns: minmax(0, .8fr) minmax(0, 1fr) 70px minmax(0, 1.4fr) auto; align-items: end; }
+    .kid-name { font-size: 15px; }
+    .consent-row { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); margin-top: 12px; align-items: end; }
+    .paper { display: flex; gap: 14px; align-items: end; flex-wrap: wrap; margin-top: 10px; }
+    .check { display: inline-flex; gap: 8px; align-items: center; min-height: 40px; font-weight: 600; }
+    .check input { width: 18px; height: 18px; accent-color: var(--accent); }
+    .on-date { min-width: 170px; }
+    .tag.ok { color: var(--teal-dark, var(--title)); background: var(--accent-tint, #e6f2ee); }
     .remove { align-self: end; }
     .dlg-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; }
     .tag { font-size: 11px; font-weight: 700; color: var(--amber); background: var(--sun-soft); border-radius: 999px; padding: 1px 6px; }
     /* In the family pop-up: each child's row folds to two columns, then one, as the pop-up gets narrower. */
     .fam-form { container: famform / inline-size; }
-    @container famform (max-width: 680px) { .kid { grid-template-columns: 1fr 1fr; } .dlg-grid.three { grid-template-columns: 1fr 1fr; } }
+    @container famform (max-width: 680px) { .kid { grid-template-columns: 1fr 1fr; } .dlg-grid.three { grid-template-columns: 1fr 1fr; } .consent-row { grid-template-columns: 1fr; } }
     @container famform (max-width: 520px) { .kid, .dlg-grid.three { grid-template-columns: 1fr; } .remove { justify-self: start; } }
+    @media (max-width: 640px) { .kid.edit, .consent-row { grid-template-columns: 1fr; } }
     /* Phones: nothing to read under 12 px. */
     @media (max-width: 599px) { .tag { font-size: 12px; } }
     @media print { .code-card { border: 2px solid #000; box-shadow: none; margin: 40px auto; max-width: 520px; } }
@@ -186,16 +266,19 @@ export class AdminFamiliesPage {
   readonly formError = signal('');
   readonly code = signal<ActivationCodeInfo | null>(null);
   readonly codeFamily = signal('');
+  readonly editing = signal<EditForm | null>(null);
+  readonly today = todayPh();
+  readonly full = formalName;
   readonly center = signal('');
   readonly q = signal('');
-  form = { centerId: '', parentName: '', phone: '', children: [this.blankChild()] as ChildRow[] };
+  form = { centerId: '', parentName: '', phone: '', address: '', consent: false, consentOn: '', children: [this.blankChild()] as ChildRow[] };
 
   readonly rows = computed(() => {
     const q = this.q().trim().toLowerCase();
     return this.families().filter(
       (f) =>
         (!this.center() || f.centerId === this.center()) &&
-        (!q || f.parentName.toLowerCase().includes(q) || f.children.some((k) => k.name.toLowerCase().includes(q))),
+        (!q || f.parentName.toLowerCase().includes(q) || f.children.some((k) => formalName(k).toLowerCase().includes(q))),
     );
   });
 
@@ -207,7 +290,7 @@ export class AdminFamiliesPage {
   }
 
   blankChild(): ChildRow {
-    return { name: '', grade: 1, classId: null, avatar: null };
+    return { name: '', surname: '', middleInitial: '', grade: 1, classId: null, avatar: null, school: '', assentSigned: false };
   }
 
   classesFor(centerId: string): AdminClass[] {
@@ -233,7 +316,7 @@ export class AdminFamiliesPage {
   }
 
   openAdd(): void {
-    this.form = { centerId: this.center() || this.form.centerId, parentName: '', phone: '', children: [this.blankChild()] };
+    this.form = { centerId: this.center() || this.form.centerId, parentName: '', phone: '', address: '', consent: false, consentOn: '', children: [this.blankChild()] };
     this.code.set(null);
     this.formError.set('');
     this.adding.set(true);
@@ -245,6 +328,7 @@ export class AdminFamiliesPage {
     const parent = this.form.parentName.trim();
     if (!this.form.centerId || !parent) return this.formError.set("Fill in the center and the parent's name.");
     if (!children.length) return this.formError.set("Add at least one child's first name.");
+    if (this.form.consent && !this.form.consentOn) return this.formError.set('Enter the date on the consent form.');
     this.busy.set(true);
     const r = await this.processing.run({
       title: `Adding ${parent}'s family`,
@@ -252,7 +336,14 @@ export class AdminFamiliesPage {
       from: event,
       errorText: adminError,
       run: async () => {
-        const res = await this.admin.createFamily({ centerId: this.form.centerId, parentName: parent, phone: this.form.phone.trim(), children });
+        const res = await this.admin.createFamily({
+          centerId: this.form.centerId,
+          parentName: parent,
+          phone: this.form.phone.trim(),
+          address: this.form.address.trim(),
+          consentSignedOn: this.form.consent ? this.form.consentOn : null,
+          children: children.map((k) => ({ ...k, school: k.school.trim() })),
+        });
         this.codeFamily.set(res.family.parentName);
         this.code.set(res.code);
         this.families.set(await this.admin.families());
@@ -263,6 +354,66 @@ export class AdminFamiliesPage {
     this.busy.set(false);
     if (!r.ok) return this.formError.set(r.error);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  openEdit(f: AdminFamily): void {
+    this.formError.set('');
+    this.editing.set({
+      id: f.id,
+      parentName: f.parentName,
+      phone: f.phone,
+      address: f.address ?? '',
+      consent: !!f.consentSignedOn,
+      consentOn: f.consentSignedOn ?? '',
+      children: f.children.map((k) => ({
+        id: k.id,
+        name: k.name,
+        surname: k.surname ?? '',
+        middleInitial: k.middleInitial ?? '',
+        school: k.school ?? '',
+        assentSigned: !!k.assentSigned,
+      })),
+    });
+  }
+
+  async saveEdit(event?: Event): Promise<void> {
+    const e = this.editing();
+    const before = this.families().find((f) => f.id === e?.id);
+    if (!e || !before) return;
+    this.formError.set('');
+    if (!e.parentName.trim()) return this.formError.set("Enter the parent's name.");
+    if (e.consent && !e.consentOn) return this.formError.set('Enter the date on the consent form.');
+    const consentOn = e.consent ? e.consentOn : null;
+    const kids = e.children.filter((k) => {
+      const was = before.children.find((x) => x.id === k.id);
+      return (
+        k.school.trim() !== (was?.school ?? '') ||
+        k.assentSigned !== !!was?.assentSigned ||
+        k.surname.trim() !== (was?.surname ?? '') ||
+        k.middleInitial.trim() !== (was?.middleInitial ?? '')
+      );
+    });
+    this.busy.set(true);
+    const r = await this.processing.run({
+      title: 'Saving the family',
+      detail: e.parentName.trim(),
+      from: event,
+      errorText: adminError,
+      run: async () => {
+        const updated = await this.admin.updateFamily(e.id, {
+          parentName: e.parentName.trim(),
+          phone: e.phone.trim(),
+          address: e.address.trim(),
+          ...(consentOn !== (before.consentSignedOn ?? null) ? { consentSignedOn: consentOn } : {}),
+          ...(kids.length ? { children: kids.map((k) => ({ id: k.id, school: k.school.trim(), assentSigned: k.assentSigned, surname: k.surname.trim(), middleInitial: k.middleInitial.trim() })) } : {}),
+        });
+        this.families.update((list) => list.map((x) => (x.id === e.id ? updated : x)));
+        this.editing.set(null);
+      },
+      done: { title: 'Family saved', detail: e.parentName.trim() },
+    });
+    this.busy.set(false);
+    if (!r.ok) this.formError.set(r.error);
   }
 
   async newCode(f: AdminFamily, event?: Event): Promise<void> {

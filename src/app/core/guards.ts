@@ -10,6 +10,12 @@ export const signedInGuard: CanActivateFn = (_route, state) => {
   return auth.isAdmin() ? inject(Router).createUrlTree(['/admin']) : true;
 };
 
+/** Pages every signed-in staff member opens, the administrator too (the tracker page: AHA's answer to Q4). */
+export const anyStaffGuard: CanActivateFn = (_route, state) => {
+  const auth = inject(AuthService);
+  return auth.signedIn() ? true : inject(Router).createUrlTree(['/sign-in'], { queryParams: { next: state.url } });
+};
+
 /** The administrator area: the AHA-wide administrator only. Teachers are sent to their workspace. */
 export const adminGuard: CanActivateFn = (_route, state) => {
   const auth = inject(AuthService);

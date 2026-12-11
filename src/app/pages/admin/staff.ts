@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { Confirm } from '../../core/confirm';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { AdminCenter, AdminStaff, SetupLinkInfo, STAFF_ROLES, StaffPatch, StaffRoleKey, fmtDate } from '../../core/admin-models';
+import { AdminCenter, AdminStaff, ROLE_HELP, SetupLinkInfo, STAFF_ROLES, StaffPatch, StaffRoleKey, fmtDate } from '../../core/admin-models';
 import { AdminService, adminError } from '../../core/admin.service';
 import { Processing } from '../../core/processing';
 import { CopyButton } from '../../shared/copy-button';
@@ -65,6 +65,21 @@ import { FormDialog } from '../../shared/form-dialog';
               </select>
             </label>
           </div>
+          <p class="hint dlg-note">{{ roleHelp[form.role] }}</p>
+          @if (form.role === 'ME_OFFICER') {
+            <fieldset class="follow">
+              <legend>Centers they follow</legend>
+              <p class="hint">They open and edit these centers' trackers. Their own center is always included.</p>
+              <div class="follow-list">
+                @for (c of centers(); track c.id) {
+                  <label class="check">
+                    <input type="checkbox" [checked]="c.id === form.centerId || form.follow.includes(c.id)" [disabled]="c.id === form.centerId" (change)="toggleFollow(c.id, $any($event.target).checked)" />
+                    <span>{{ c.name }}</span>
+                  </label>
+                }
+              </div>
+            </fieldset>
+          }
           @if (d === 'edit' && movingCenter()) { <p class="hint dlg-note">Moving to another center: their classes at {{ editCenter }} keep their children but will need a new teacher.</p> }
           @if (formError()) { <p class="dlg-error" role="alert">{{ formError() }}</p> }
           <div class="dlg-actions">
@@ -93,7 +108,7 @@ import { FormDialog } from '../../shared/form-dialog';
               <tr [class.dim]="!s.active">
                 <td><strong>{{ s.name }}</strong><span class="adm-sub">{{ s.email }}</span></td>
                 <td class="small hide-xs" data-label="Center">{{ s.center }}</td>
-                <td class="small" data-label="Role">{{ s.role }}</td>
+                <td class="small" data-label="Role">{{ s.role }}@if (s.roleKey === 'ME_OFFICER' && s.followCenters?.length) { <span class="adm-sub">Follows {{ s.followCenters!.join(', ') }}</span> }</td>
                 <td class="small hide-xs" data-label="Classes">{{ s.classes.join(', ') || '—' }}</td>
                 <td class="hide-xs">
                   @if (!s.active) { <span class="pill pill-grey">Turned off</span> }
@@ -127,6 +142,10 @@ import { FormDialog } from '../../shared/form-dialog';
     .text { flex: 1 1 360px; display: grid; gap: 10px; }
     .row-actions { display: flex; gap: 8px; flex-wrap: wrap; }
     tr.dim td { opacity: .6; }
+    .follow { border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 14px 12px; margin: 6px 0 4px; }
+    .follow legend { font-weight: 700; font-size: 14px; padding: 0 6px; }
+    .follow-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px 14px; margin-top: 8px; }
+    .check { display: flex; gap: 8px; align-items: center; min-height: 32px; }
   `,
 })
 export class AdminStaffPage {
@@ -150,7 +169,8 @@ export class AdminStaffPage {
   readonly linkFor = signal('');
   readonly center = signal('');
   readonly q = signal('');
-  form = { name: '', email: '', centerId: '', role: 'TEACHER' as StaffRoleKey };
+  readonly roleHelp = ROLE_HELP;
+  form = { name: '', email: '', centerId: '', role: 'TEACHER' as StaffRoleKey, follow: [] as string[] };
 
   readonly rows = computed(() => {
     const q = this.q().trim().toLowerCase();
@@ -183,8 +203,17 @@ export class AdminStaffPage {
     return this.form.centerId !== this.editCenterId && !!this.staff().find((s) => s.id === this.editId)?.classes.length;
   }
 
+  /** The centers an M&E Officer follows, always with their own center. */
+  followIds(): string[] {
+    return [...new Set([this.form.centerId, ...this.form.follow].filter(Boolean))];
+  }
+
+  toggleFollow(id: string, on: boolean): void {
+    this.form.follow = on ? [...new Set([...this.form.follow, id])] : this.form.follow.filter((x) => x !== id);
+  }
+
   openAdd(): void {
-    this.form = { name: '', email: '', centerId: this.center() || this.form.centerId || this.centers()[0]?.id || '', role: 'TEACHER' };
+    this.form = { name: '', email: '', centerId: this.center() || this.form.centerId || this.centers()[0]?.id || '', role: 'TEACHER', follow: [] };
     this.link.set(null);
     this.formError.set('');
     this.dialog.set('add');
@@ -195,7 +224,7 @@ export class AdminStaffPage {
     this.editName = s.name;
     this.editCenter = s.center;
     this.editCenterId = s.centerId;
-    this.form = { name: s.name, email: s.email, centerId: s.centerId, role: s.roleKey };
+    this.form = { name: s.name, email: s.email, centerId: s.centerId, role: s.roleKey, follow: [...(s.followCenterIds ?? [])] };
     this.formError.set('');
     this.dialog.set('edit');
   }
@@ -213,7 +242,8 @@ export class AdminStaffPage {
       from: event,
       errorText: adminError,
       run: async () => {
-        const res = await this.admin.createStaff({ ...this.form, name, email });
+        const { follow, ...rest } = this.form;
+        const res = await this.admin.createStaff({ ...rest, name, email, ...(rest.role === 'ME_OFFICER' ? { followCenterIds: follow } : {}) });
         this.linkFor.set(res.staff.name);
         this.link.set(res.setupLink);
         this.staff.set(await this.admin.staff());
@@ -238,6 +268,10 @@ export class AdminStaffPage {
     if (email !== before.email) patch.email = email;
     if (this.form.centerId !== before.centerId) patch.centerId = this.form.centerId;
     if (this.form.role !== before.roleKey) patch.role = this.form.role;
+    if (this.form.role === 'ME_OFFICER') {
+      const had = [...(before.followCenterIds ?? [])].sort().join(), now = this.followIds().sort().join();
+      if (had !== now) patch.followCenterIds = this.followIds();
+    }
     if (!Object.keys(patch).length) return this.dialog.set(null);
     const center = this.centers().find((c) => c.id === this.form.centerId)?.name ?? '';
     this.busy.set(true);

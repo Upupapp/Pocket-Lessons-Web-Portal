@@ -15,6 +15,7 @@ import {
   AuditEntry,
   ClassInput,
   FamilyInput,
+  FamilyPatch,
   SetupLinkInfo,
   STAFF_ROLES,
   StaffInput,
@@ -54,6 +55,8 @@ interface DFamily {
   centerId: string;
   parentName: string;
   phone: string;
+  address?: string;
+  consentSignedOn?: string | null;
   activatedAt: string | null;
   pinSet: boolean;
   pinResetAt: string | null;
@@ -68,6 +71,8 @@ interface DStudent {
   classId: string | null;
   familyId: string | null;
   caregiver: string;
+  school?: string;
+  assentSignedAt?: string | null;
   addedBy: 'staff' | 'parent';
   reviewedAt: string | null;
   leftAt: string | null;
@@ -99,6 +104,35 @@ export interface AdminDemoState {
 }
 
 export class AdminDemoError extends Error {}
+
+/** AHA's programs and school year, as the server starts with them (Plan 02). */
+export const DEMO_PROGRAMS = [
+  'TaRL Pagbasa',
+  'TaRL Reading',
+  'TaRL Numeracy',
+  'Alpabasa',
+  'Achievers English',
+  'Achievers Math',
+  'SEL',
+  'Arts',
+  'Dance',
+  'Basic Computer',
+  'Digital Lipad',
+  'ABKS',
+  'Suporta Eskwela',
+];
+export const DEMO_SCHOOL_YEARS = [
+  {
+    id: '2026-2027',
+    label: 'A.Y. 2026–2027',
+    startsOn: '2026-06-01',
+    endsOn: '2027-03-31',
+    reenrollOn: '2027-01-04',
+    summerFrom: '2027-04-01',
+    summerTo: '2027-05-31',
+    current: true,
+  },
+];
 
 const DAY = 86_400_000;
 const iso = (offsetDays = 0) => new Date(Date.now() + offsetDays * DAY).toISOString();
@@ -381,6 +415,9 @@ export class AdminDemoStore {
           center: this.center(f.centerId).name,
           parentName: f.parentName,
           phone: f.phone,
+          address: f.address ?? '',
+          consentSignedOn: f.consentSignedOn ?? null,
+          phoneConsent: null,
           activated: f.activatedAt !== null,
           activatedAt: f.activatedAt,
           codeWaiting: waiting,
@@ -390,7 +427,19 @@ export class AdminDemoStore {
           children: s.students
             .filter((x) => x.familyId === f.id)
             .sort((a, b) => a.name.localeCompare(b.name))
-            .map((x) => ({ id: x.id, name: x.name, grade: x.grade, avatar: x.avatar, classId: x.classId, addedBy: x.addedBy, left: !!x.leftAt })),
+            .map((x) => ({
+              id: x.id,
+              name: x.name,
+              grade: x.grade,
+              avatar: x.avatar,
+              classId: x.classId,
+              classIds: x.classId ? [x.classId] : [],
+              addedBy: x.addedBy,
+              left: !!x.leftAt,
+              school: x.school ?? '',
+              assentSigned: !!x.assentSignedAt,
+              assentSignedOn: x.assentSignedAt?.slice(0, 10) ?? null,
+            })),
         };
       });
   }
@@ -405,6 +454,21 @@ export class AdminDemoStore {
         return {
           id: x.id,
           name: x.name,
+          enrollments: x.classId
+            ? [
+                {
+                  id: `enr_${x.id}`,
+                  classId: x.classId,
+                  className: s.classes.find((c) => c.id === x.classId)?.name ?? '',
+                  program: s.classes.find((c) => c.id === x.classId)?.program ?? '',
+                  schoolYear: '2026-2027',
+                  status: 'active' as const,
+                  startedOn: x.createdAt.slice(0, 10),
+                  endedOn: null,
+                  reason: '',
+                },
+              ]
+            : [],
           grade: x.grade,
           level: x.level,
           avatar: x.avatar,
@@ -414,6 +478,9 @@ export class AdminDemoStore {
           className: s.classes.find((c) => c.id === x.classId)?.name ?? null,
           familyId: x.familyId,
           parentName: fam?.parentName ?? (x.caregiver || null),
+          school: x.school ?? '',
+          assentSigned: !!x.assentSignedAt,
+          parentConsent: fam?.consentSignedOn ?? null,
           addedBy: x.addedBy,
           reviewed: !!x.reviewedAt,
           left: !!x.leftAt,
@@ -553,7 +620,17 @@ export class AdminDemoStore {
     for (const k of kids) {
       if (k.classId && this.state.classes.find((c) => c.id === k.classId)?.centerId !== input.centerId) throw new AdminDemoError('Choose classes from the same center.');
     }
-    const f: DFamily = { id: id('fam'), centerId: input.centerId, parentName: input.parentName.trim(), phone: input.phone.trim(), activatedAt: null, pinSet: false, pinResetAt: null };
+    const f: DFamily = {
+      id: id('fam'),
+      centerId: input.centerId,
+      parentName: input.parentName.trim(),
+      phone: input.phone.trim(),
+      address: input.address?.trim() ?? '',
+      consentSignedOn: input.consentSignedOn ?? null,
+      activatedAt: null,
+      pinSet: false,
+      pinResetAt: null,
+    };
     this.state.families.push(f);
     for (const k of kids) {
       const sid = id('lrn');
@@ -567,6 +644,8 @@ export class AdminDemoStore {
         classId: k.classId,
         familyId: f.id,
         caregiver: f.parentName,
+        school: k.school?.trim() ?? '',
+        assentSignedAt: k.assentSigned ? iso() : null,
         addedBy: 'staff',
         reviewedAt: null,
         leftAt: null,
@@ -585,6 +664,24 @@ export class AdminDemoStore {
     const code = this.issueCode(familyId);
     this.commit('new-activation-code', 'family', familyId, f.centerId);
     return { code };
+  }
+
+  updateFamily(familyId: string, patch: FamilyPatch): AdminFamily {
+    const f = this.state.families.find((x) => x.id === familyId);
+    if (!f) throw new AdminDemoError('That family was not found.');
+    if (patch.parentName !== undefined && !patch.parentName.trim()) throw new AdminDemoError("Enter the parent's name.");
+    if (patch.parentName) f.parentName = patch.parentName.trim();
+    if (patch.phone !== undefined) f.phone = patch.phone.trim();
+    if (patch.address !== undefined) f.address = patch.address.trim();
+    if (patch.consentSignedOn !== undefined) f.consentSignedOn = patch.consentSignedOn;
+    for (const c of patch.children ?? []) {
+      const s = this.state.students.find((x) => x.id === c.id && x.familyId === familyId);
+      if (!s) throw new AdminDemoError('That child is not in this family.');
+      if (c.school !== undefined) s.school = c.school.trim();
+      if (c.assentSigned !== undefined) s.assentSignedAt = c.assentSigned ? (s.assentSignedAt ?? iso()) : null;
+    }
+    this.commit(patch.consentSignedOn !== undefined ? 'consent' : 'update', 'family', familyId, f.centerId);
+    return this.families().find((x) => x.id === familyId)!;
   }
 
   resetPin(familyId: string): AdminFamily {
@@ -607,6 +704,8 @@ export class AdminDemoStore {
     if (patch.classId && this.state.classes.find((c) => c.id === patch.classId)?.centerId !== s.centerId) throw new AdminDemoError('Choose a class from the same center.');
     if (patch.classId !== undefined) s.classId = patch.classId;
     if (patch.left !== undefined) s.leftAt = patch.left ? iso() : null;
+    if (patch.school !== undefined) s.school = patch.school.trim();
+    if (patch.assentSigned !== undefined) s.assentSignedAt = patch.assentSigned ? (s.assentSignedAt ?? iso()) : null;
     this.commit(patch.left ? 'left' : 'update', 'learner', studentId, s.centerId);
     return this.students({ includeLeft: true }).find((x) => x.id === studentId)!;
   }

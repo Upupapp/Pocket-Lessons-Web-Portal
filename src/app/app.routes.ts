@@ -1,6 +1,6 @@
 import { Routes } from '@angular/router';
 import { LOCAL_ONLY_ROUTES } from './local-only.routes';
-import { adminGuard, signedInGuard, signedOutGuard, startRedirect } from './core/guards';
+import { adminGuard, anyStaffGuard, signedInGuard, signedOutGuard, startRedirect } from './core/guards';
 import { AdminShell } from './layout/admin-shell';
 import { Shell } from './layout/shell';
 import { StudioShell } from './layout/studio-shell';
@@ -46,6 +46,10 @@ export const routes: Routes = [
         title: T('Check reading'),
         loadComponent: () => import('./pages/assess/assess').then((m) => m.Assess),
       },
+      { path: 'center-trackers', title: T('Trackers'), loadComponent: () => import('./pages/trackers/tracker-list').then((m) => m.TrackerList) },
+      { path: 'time', title: T('My time log'), loadComponent: () => import('./pages/time/my-time-log').then((m) => m.MyTimeLog) },
+      { path: 'time-logs', title: T('Time logs'), loadComponent: () => import('./pages/time/time-review').then((m) => m.TimeReview) },
+      { path: 'super-parents', title: T('Super Parents'), loadComponent: () => import('./pages/time/super-parents').then((m) => m.SuperParents) },
       // Trackers have their own page now (/trackers), like the lesson editor.
       { path: 'trackers', redirectTo: '/trackers' },
     ],
@@ -69,7 +73,7 @@ export const routes: Routes = [
     // the sheet, and a top bar back to the dashboard.
     path: 'trackers',
     component: StudioShell,
-    canActivate: [signedInGuard],
+    canActivate: [anyStaffGuard],
     children: [
       { path: '', title: T('Attendance & assessment trackers'), loadComponent: () => import('./pages/trackers/trackers').then((m) => m.Trackers) },
       { path: ':id', title: T('Attendance & assessment trackers'), loadComponent: () => import('./pages/trackers/trackers').then((m) => m.Trackers) },
@@ -91,11 +95,16 @@ export const routes: Routes = [
       { path: 'classes', title: T('Classes'), loadComponent: () => import('./pages/admin/classes').then((m) => m.AdminClassesPage) },
       { path: 'families', title: T('Parents and families'), loadComponent: () => import('./pages/admin/families').then((m) => m.AdminFamiliesPage) },
       { path: 'students', title: T('Students'), loadComponent: () => import('./pages/admin/students').then((m) => m.AdminStudentsPage) },
+      { path: 'programs', title: T('Programs and school years'), loadComponent: () => import('./pages/admin/programs').then((m) => m.AdminProgramsPage) },
+      { path: 'import', title: T('Import learners'), loadComponent: () => import('./pages/admin/import').then((m) => m.AdminImportPage) },
       {
         path: 'added-by-parents',
         title: T('Added by parents'),
         loadComponent: () => import('./pages/admin/parent-added').then((m) => m.AdminParentAddedPage),
       },
+      { path: 'trackers', title: T('Trackers'), loadComponent: () => import('./pages/trackers/tracker-list').then((m) => m.TrackerList) },
+      { path: 'time-logs', title: T('Time logs'), loadComponent: () => import('./pages/time/time-review').then((m) => m.TimeReview) },
+      { path: 'super-parents', title: T('Super Parents'), loadComponent: () => import('./pages/time/super-parents').then((m) => m.SuperParents) },
       { path: 'audit', title: T('Audit log'), loadComponent: () => import('./pages/admin/audit').then((m) => m.AdminAuditPage) },
     ],
   },

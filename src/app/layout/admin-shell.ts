@@ -23,7 +23,12 @@ const NAV: NavItem[] = [
   { link: '/admin/classes', label: 'Classes', icon: 'M4 5h16v11H4zM8 20h8M12 16v4M8 9h8M8 12h5' },
   { link: '/admin/families', label: 'Parents and families', icon: 'M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20a6 6 0 0 1 12 0M12 20a6 6 0 0 1 10 0' },
   { link: '/admin/students', label: 'Students', icon: 'M12 3l9 5-9 5-9-5zM7 10.5V15c0 1.7 2.2 3 5 3s5-1.3 5-3v-4.5' },
+  { link: '/admin/programs', label: 'Programs and years', icon: 'M4 4h16v16H4zM4 9h16M9 4v5M8 13h3M8 16h6' },
+  { link: '/admin/import', label: 'Import learners', icon: 'M12 3v12M7 10l5 5 5-5M4 17v3h16v-3' },
   { link: '/admin/added-by-parents', label: 'Added by parents', badge: true, icon: 'M12 21s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.6-7 10-7 10zM12 8v6M9 11h6' },
+  { link: '/admin/trackers', label: 'Trackers', icon: 'M4 5h16v14H4zM4 10h16M4 15h16M10 5v14' },
+  { link: '/admin/time-logs', label: 'Time logs', icon: 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11' },
+  { link: '/admin/super-parents', label: 'Super Parents', icon: 'M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20a6 6 0 0 1 12 0M12 20a6 6 0 0 1 10 0' },
   { link: '/admin/audit', label: 'Audit log', icon: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7' },
 ];
 

@@ -709,6 +709,10 @@ export class DataService {
   createUnit(
     info: Omit<Unit, 'id' | 'createdAt'>,
     plan: UnitPlan,
+    /** From a Word file or slide deck: the saved picture for each of the file's pictures (by index). */
+    pictures?: Map<number, { id: string; bytes: number }>,
+    /** "Original", or the book's title and author (needed before publishing a story). */
+    storySource?: string,
   ): Unit {
     const now = new Date().toISOString();
     const unit: Unit = { ...info, id: uid('unt'), createdAt: now };
@@ -723,6 +727,7 @@ export class DataService {
       createdAt: now,
       updatedAt: now,
       unitId: unit.id,
+      ...(storySource ? { storySource } : {}),
     };
     const lessons: Lesson[] = plan.lessons.map((p, i) => ({
       ...base,
@@ -730,7 +735,10 @@ export class DataService {
       title: p.title,
       objective: `Reads part ${i + 1} of "${info.title}"${p.reviewWords.length ? ` and practises: ${p.reviewWords.join(', ')}` : ''}.`,
       minutes: p.minutes,
-      pages: p.paragraphs.map((text) => ({ id: uid('pg'), text })),
+      pages: p.paragraphs.map((text, j) => {
+        const pic = pictures?.get(p.pictures?.[j] ?? -1);
+        return { id: uid('pg'), text, ...(pic ? { pictureId: pic.id, pictureBytes: pic.bytes } : {}) };
+      }),
       activities: p.practice.map((a) => ({ id: uid('act'), ...a, auto: true })),
       unitIndex: i,
       kind: 'lesson',

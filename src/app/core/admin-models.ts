@@ -1,11 +1,19 @@
 /** What the administrator screens show. The API (`/api/v1/admin/*`) and the browser-only preview return the same shapes. */
 
-export type StaffRoleKey = 'TEACHER' | 'FACILITATOR' | 'PROGRAM_STAFF';
+export type StaffRoleKey = 'TEACHER' | 'FACILITATOR' | 'PROGRAM_STAFF' | 'ME_OFFICER';
 export const STAFF_ROLES: { key: StaffRoleKey; label: string }[] = [
   { key: 'TEACHER', label: 'Teacher' },
   { key: 'FACILITATOR', label: 'Facilitator' },
-  { key: 'PROGRAM_STAFF', label: 'Program staff' },
+  { key: 'PROGRAM_STAFF', label: 'Center Lead' },
+  { key: 'ME_OFFICER', label: 'M&E Officer' },
 ];
+/** What each role opens (AHA's answer to Q4), shown beside the role list. */
+export const ROLE_HELP: Record<StaffRoleKey, string> = {
+  TEACHER: 'Their own classes, lessons and trackers.',
+  FACILITATOR: 'Their own classes, lessons and trackers.',
+  PROGRAM_STAFF: "Every class, lesson and tracker of their center, and approves teachers' monthly hours.",
+  ME_OFFICER: 'Opens and edits the trackers of the centers they follow.',
+};
 
 /** Avatars a child can pick on the phone (the same set as the mobile app). Children never have photos. */
 export const AVATARS = ['butterfly', 'owl', 'fish', 'bird', 'carabao', 'rooster', 'teddy-bear', 'hibiscus', 'robot', 'rocket', 'kite', 'sun-face'] as const;
@@ -35,6 +43,9 @@ export interface AdminStaff {
   /** The classes this teacher teaches (names, and ids for "Give a class"). */
   classes: string[];
   classIds: string[];
+  /** An M&E Officer's centers (their own center first). */
+  followCenterIds?: string[];
+  followCenters?: string[];
   /** Invited by the administrator and has not used the setup link yet. */
   setupPending: boolean;
   createdAt: string;
@@ -57,17 +68,122 @@ export interface AdminClass {
   /** Its teachers (any number, all equal), first assigned first. */
   teacherIds: string[];
   teachers: string[];
+  /** The school year's id, for example "2026-2027". */
+  schoolYear?: string | null;
+  /** Children enrolled (a child can be in several classes). */
   children: number;
+}
+
+/** A program on the administrator's list (Plan 02). Each class belongs to one. */
+export interface Program {
+  id: string;
+  name: string;
+  active?: boolean;
+  sortOrder?: number;
+  classes?: number;
+}
+
+/** AHA's school year: June to March, re-enrollment in January, summer in April and May. */
+export interface SchoolYear {
+  id: string;
+  label: string;
+  startsOn: string;
+  endsOn: string;
+  reenrollOn: string | null;
+  summerFrom: string | null;
+  summerTo: string | null;
+  current: boolean;
+}
+export type SchoolYearInput = Omit<SchoolYear, 'id'>;
+
+export type EnrollStatus = 'active' | 'finished' | 'dropped' | 'moved';
+export const ENROLL_LABEL: Record<EnrollStatus, string> = { active: 'Active', finished: 'Finished', dropped: 'Dropped', moved: 'Moved' };
+
+/** A child's place in one class. */
+export interface Enrollment {
+  id: string;
+  classId: string;
+  className: string;
+  program: string;
+  schoolYear: string | null;
+  status: EnrollStatus;
+  startedOn: string;
+  endedOn: string | null;
+  reason: string;
+}
+
+/** "Dizon, Rosa M." as AHA writes names; just the first name when there is no surname. */
+export function formalName(c: { name: string; surname?: string | null; middleInitial?: string | null }): string {
+  const mi = (c.middleInitial ?? '').replace(/\.$/, '');
+  return c.surname ? `${c.surname}, ${c.name}${mi ? ` ${mi}.` : ''}` : c.name;
+}
+
+/** One student row read from AHA's Centralized Database export. */
+export interface ImportRow {
+  sheetRow: number;
+  center: string;
+  program: string;
+  section: string;
+  teacher: string;
+  surname: string;
+  firstName: string;
+  middleInitial: string;
+  grade: number | null;
+  school: string;
+  parentName: string;
+  phone: string;
+  address: string;
+  skip?: boolean;
+}
+/** What the server says each row would become. */
+export interface ImportPreviewRow {
+  sheetRow: number;
+  name: string;
+  centerId: string | null;
+  center: string;
+  program: string;
+  section: string;
+  classId: string | null;
+  teacher: string;
+  parentName: string;
+  duplicateOf: { id: string; name: string } | null;
+  sameAsRow: number | null;
+  familyId: string | null;
+  problems: string[];
+  notes: string[];
+}
+export interface ImportResult {
+  children: number;
+  families: number;
+  classes: number;
+  enrollments: number;
+  skipped: number;
 }
 
 export interface FamilyChild {
   id: string;
   name: string;
+  surname?: string;
+  middleInitial?: string;
+  /** Every class the child is in now. */
+  classIds?: string[];
   grade: number;
   avatar: string | null;
   classId: string | null;
   addedBy: string;
   left: boolean;
+  /** The school the child attends, and AHA's paper assent form. */
+  school?: string;
+  assentSigned?: boolean;
+  assentSignedOn?: string | null;
+}
+
+/** The parent's answers on the phone's consent screen. */
+export interface PhoneConsent {
+  at: string;
+  progress: boolean;
+  voice: boolean;
+  visits: boolean;
 }
 
 export interface AdminFamily {
@@ -76,6 +192,10 @@ export interface AdminFamily {
   center: string;
   parentName: string;
   phone: string;
+  address?: string;
+  /** The date on AHA's paper consent form (YYYY-MM-DD), once signed. */
+  consentSignedOn?: string | null;
+  phoneConsent?: PhoneConsent | null;
   activated: boolean;
   activatedAt: string | null;
   codeWaiting: boolean;
@@ -93,6 +213,10 @@ export interface ActivationCodeInfo {
 export interface AdminStudent {
   id: string;
   name: string;
+  surname?: string;
+  middleInitial?: string;
+  /** The classes the child is in or was in (a child can be in several programs). */
+  enrollments?: Enrollment[];
   grade: number;
   level: string;
   avatar: string | null;
@@ -102,6 +226,10 @@ export interface AdminStudent {
   className: string | null;
   familyId: string | null;
   parentName: string | null;
+  school?: string;
+  assentSigned?: boolean;
+  /** The date of the parent's paper consent form, if signed. */
+  parentConsent?: string | null;
   addedBy: string;
   reviewed: boolean;
   left: boolean;
@@ -139,6 +267,7 @@ export interface StaffInput {
   email: string;
   centerId: string;
   role: StaffRoleKey;
+  followCenterIds?: string[];
 }
 
 export interface ClassInput {
@@ -148,13 +277,34 @@ export interface ClassInput {
   level: string;
   schedule: string;
   teacherIds: string[];
+  schoolYear?: string | null;
 }
 
 export interface FamilyInput {
   centerId: string;
   parentName: string;
   phone: string;
-  children: { name: string; grade: number; classId: string | null; avatar: string | null }[];
+  address?: string;
+  consentSignedOn?: string | null;
+  children: {
+    name: string;
+    surname?: string;
+    middleInitial?: string;
+    grade: number;
+    classId: string | null;
+    avatar: string | null;
+    school?: string;
+    assentSigned?: boolean;
+  }[];
+}
+
+/** The parent's details and AHA's paper forms. */
+export interface FamilyPatch {
+  parentName?: string;
+  phone?: string;
+  address?: string;
+  consentSignedOn?: string | null;
+  children?: { id: string; school?: string; assentSigned?: boolean; surname?: string; middleInitial?: string }[];
 }
 
 /** Plain-language wording for audit entries, for example "invite" + "user" → "Invited a teacher". */
@@ -170,6 +320,10 @@ export function describeAudit(e: Pick<AuditEntry, 'action' | 'entity'>): string 
     assessment: 'a reading check',
     media: 'a recording or picture',
     'teacher-classes': "a teacher's classes",
+    program: 'a program',
+    'school-year': 'a school year',
+    enrollment: "a child's class",
+    tracker: 'a tracker',
   };
   const what = thing[e.entity] ?? e.entity;
   switch (e.action) {
@@ -197,6 +351,18 @@ export function describeAudit(e: Pick<AuditEntry, 'action' | 'entity'>): string 
       return 'Marked a child added by a parent as seen';
     case 'left':
       return 'Marked a child as left';
+    case 'consent':
+      return "Recorded a family's paper consent form";
+    case 'enrol':
+      return 'Enrolled a child in a class';
+    case 'dropped':
+      return 'Marked a child as dropped from a class';
+    case 'import':
+      return `Imported ${what} from the Centralized Database`;
+    case 'set-current':
+      return 'Made a school year the current one';
+    case 'tracker-link':
+      return "Linked a tracker's rows to children";
     case 'create':
       return `Added ${what}`;
     case 'update':
@@ -257,15 +423,20 @@ export interface StaffPatch {
   role?: StaffRoleKey;
   active?: boolean;
   centerId?: string;
+  followCenterIds?: string[];
 }
 
 /** What the administrator can change about a child. The reading level changes only with reading checks. */
 export interface StudentPatch {
   name?: string;
+  surname?: string;
+  middleInitial?: string;
   grade?: number;
   avatar?: string | null;
   classId?: string | null;
   /** Another learning center: the child moves there with the whole family. */
   centerId?: string;
   left?: boolean;
+  school?: string;
+  assentSigned?: boolean;
 }
