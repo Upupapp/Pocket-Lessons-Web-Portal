@@ -1,0 +1,279 @@
+import { Component, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { Program, SchoolYear, SchoolYearInput, fmtDate } from '../../core/admin-models';
+import { AdminService, adminError } from '../../core/admin.service';
+import { Confirm } from '../../core/confirm';
+import { Processing } from '../../core/processing';
+import { FormDialog } from '../../shared/form-dialog';
+
+/**
+ * Programs and school years (Plan 02, AHA's answers to Q19 and Q22). The administrator keeps the program list (each
+ * class belongs to one) and AHA's school year: enrollment from June, re-enrollment in January, to March, with a
+ * shorter summer in April and May. New classes and trackers take the current year; earlier years stay readable.
+ */
+@Component({
+  selector: 'pl-admin-programs',
+  imports: [FormsModule, RouterLink, FormDialog],
+  template: `
+    <div class="page-head">
+      <div>
+        <h1>Programs and school years</h1>
+        <p>The programs a class can belong to, and AHA's school year. A child can be in classes of several programs.</p>
+      </div>
+      <a class="btn btn-ghost" routerLink="/admin/classes">Classes</a>
+    </div>
+
+    @if (error()) { <p class="adm-msg" role="alert">{{ error() }}</p> }
+
+    @if (renaming(); as p) {
+      <pl-form-dialog #rd [title]="'Rename ' + p.name" [lead]="'Its ' + (p.classes ?? 0) + ' classes and their trackers take the new name.'" (closed)="renaming.set(null)">
+        <form (ngSubmit)="saveRename(p, $event)" novalidate>
+          <label class="field"><span>Program name</span><input class="input" name="rn" [(ngModel)]="renameTo" maxlength="80" autocomplete="off" /></label>
+          @if (formError()) { <p class="dlg-error" role="alert">{{ formError() }}</p> }
+          <div class="dlg-actions">
+            <button type="button" class="btn btn-ghost" (click)="rd.close()">Cancel</button>
+            <button class="btn btn-primary" type="submit" [disabled]="busy()">Save name</button>
+          </div>
+        </form>
+      </pl-form-dialog>
+    }
+
+    @if (yearForm(); as y) {
+      <pl-form-dialog #yd [title]="y.id ? 'Change ' + y.label : 'New school year'" lead="AHA's year: enrollment in June, re-enrollment in January, ends by March; summer in April and May." (closed)="yearForm.set(null)">
+        <form (ngSubmit)="saveYear($event)" novalidate>
+          <div class="dlg-grid">
+            <label class="field span"><span>Name</span><input class="input" name="yl" [(ngModel)]="y.label" maxlength="40" placeholder="A.Y. 2027–2028" /></label>
+            <label class="field"><span>Starts (enrollment)</span><input class="input" type="date" name="ys" [(ngModel)]="y.startsOn" /></label>
+            <label class="field"><span>Ends</span><input class="input" type="date" name="ye" [(ngModel)]="y.endsOn" /></label>
+            <label class="field"><span>Re-enrollment</span><input class="input" type="date" name="yr" [(ngModel)]="y.reenrollOn" /></label>
+            <span></span>
+            <label class="field"><span>Summer from</span><input class="input" type="date" name="yf" [(ngModel)]="y.summerFrom" /></label>
+            <label class="field"><span>Summer to</span><input class="input" type="date" name="yt" [(ngModel)]="y.summerTo" /></label>
+          </div>
+          @if (!y.id) {
+            <label class="check"><input type="checkbox" name="yc" [(ngModel)]="y.current" /><span>Make it the current year (new classes and trackers take it)</span></label>
+          }
+          @if (formError()) { <p class="dlg-error" role="alert">{{ formError() }}</p> }
+          <div class="dlg-actions">
+            <button type="button" class="btn btn-ghost" (click)="yd.close()">Cancel</button>
+            <button class="btn btn-primary" type="submit" [disabled]="busy()">{{ y.id ? 'Save changes' : 'Add school year' }}</button>
+          </div>
+        </form>
+      </pl-form-dialog>
+    }
+
+    <section class="card adm-table">
+      <div class="sec-head">
+        <h2>School years</h2>
+        <button type="button" class="btn btn-ghost btn-sm" (click)="newYear()">+ New school year</button>
+      </div>
+      @if (years().length) {
+        <table class="table stack-md">
+          <thead><tr><th>Year</th><th>Enrollment</th><th class="hide-xs">Re-enrollment</th><th class="hide-xs">Summer</th><th></th></tr></thead>
+          <tbody>
+            @for (y of years(); track y.id) {
+              <tr>
+                <td><strong>{{ y.label }}</strong>@if (y.current) { <span class="pill pill-teal cur">Current</span> }</td>
+                <td data-label="Enrollment">{{ fmt(y.startsOn) }} to {{ fmt(y.endsOn) }}</td>
+                <td class="hide-xs" data-label="Re-enrollment">{{ y.reenrollOn ? fmt(y.reenrollOn) : '—' }}</td>
+                <td class="hide-xs" data-label="Summer">{{ y.summerFrom ? fmt(y.summerFrom) + ' to ' + fmt(y.summerTo) : '—' }}</td>
+                <td>
+                  <div class="adm-actions">
+                    <button type="button" class="btn btn-ghost btn-sm" (click)="editYear(y)" [disabled]="busy()">Change</button>
+                    @if (!y.current) { <button type="button" class="btn btn-ghost btn-sm" (click)="makeCurrent(y, $event)" [disabled]="busy()">Make current</button> }
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      } @else {
+        <div class="empty">{{ loaded() ? 'No school year yet.' : 'Loading…' }}</div>
+      }
+    </section>
+
+    <section class="card adm-table">
+      <div class="sec-head">
+        <h2>Programs</h2>
+        <form class="add" (ngSubmit)="addProgram($event)" novalidate>
+          <input class="input" name="np" [(ngModel)]="newName" maxlength="80" placeholder="New program name" aria-label="New program name" />
+          <button class="btn btn-primary btn-sm" type="submit" [disabled]="busy() || newName.trim().length < 2">+ Add</button>
+        </form>
+      </div>
+      @if (programs().length) {
+        <table class="table stack-md">
+          <thead><tr><th>Program</th><th>Classes</th><th>Shown in the class form</th><th></th></tr></thead>
+          <tbody>
+            @for (p of programs(); track p.id) {
+              <tr [class.dim]="!p.active">
+                <td><strong>{{ p.name }}</strong></td>
+                <td data-label="Classes"><a class="count-link" routerLink="/admin/classes">{{ p.classes ?? 0 }}</a></td>
+                <td data-label="Shown">{{ p.active ? 'Yes' : 'No (hidden)' }}</td>
+                <td>
+                  <div class="adm-actions">
+                    <button type="button" class="btn btn-ghost btn-sm" (click)="startRename(p)" [disabled]="busy()">Rename</button>
+                    <button type="button" class="btn btn-ghost btn-sm" (click)="toggle(p, $event)" [disabled]="busy()">{{ p.active ? 'Hide' : 'Show again' }}</button>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <p class="small muted foot">A hidden program stays on its classes; it is not offered for new ones.</p>
+      } @else {
+        <div class="empty">{{ loaded() ? 'No programs yet.' : 'Loading…' }}</div>
+      }
+    </section>
+  `,
+  styles: `
+    section + section { margin-top: 18px; }
+    .sec-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 14px 8px; }
+    .sec-head h2 { margin: 0; font-size: 18px; }
+    .add { display: flex; gap: 8px; align-items: center; }
+    .add .input { min-width: 220px; }
+    .cur { margin-left: 8px; }
+    .foot { padding: 8px 14px 12px; margin: 0; }
+    tr.dim td { opacity: .6; }
+    .check { display: inline-flex; gap: 8px; align-items: center; min-height: 40px; font-weight: 600; margin-top: 8px; }
+    .check input { width: 18px; height: 18px; accent-color: var(--accent); }
+    @media (max-width: 560px) { .add { width: 100%; } .add .input { min-width: 0; flex: 1; } }
+  `,
+})
+export class AdminProgramsPage {
+  private readonly admin = inject(AdminService);
+  private readonly processing = inject(Processing);
+  private readonly confirm = inject(Confirm);
+  readonly programs = signal<Program[]>([]);
+  readonly years = signal<SchoolYear[]>([]);
+  readonly loaded = signal(false);
+  readonly error = signal('');
+  readonly busy = signal(false);
+  readonly formError = signal('');
+  readonly renaming = signal<Program | null>(null);
+  readonly yearForm = signal<(SchoolYearInput & { id?: string }) | null>(null);
+  readonly fmt = fmtDate;
+  newName = '';
+  renameTo = '';
+
+  constructor() {
+    void this.load();
+  }
+
+  async load(): Promise<void> {
+    try {
+      const [programs, years] = await Promise.all([this.admin.programs(true), this.admin.schoolYears()]);
+      this.programs.set(programs);
+      this.years.set(years);
+    } catch (e) {
+      this.error.set(adminError(e));
+    } finally {
+      this.loaded.set(true);
+    }
+  }
+
+  private async act(title: string, detail: string, run: () => Promise<void>, done: string, event?: Event, onError = (m: string) => this.error.set(m)): Promise<boolean> {
+    this.busy.set(true);
+    this.error.set('');
+    const r = await this.processing.run({ title, detail, from: event, quick: true, errorText: adminError, run, done: { title: done, detail } });
+    this.busy.set(false);
+    if (!r.ok) onError(r.error);
+    return r.ok;
+  }
+
+  async addProgram(event?: Event): Promise<void> {
+    const name = this.newName.trim();
+    if (name.length < 2) return;
+    const ok = await this.act('Adding the program', name, async () => {
+      const p = await this.admin.addProgram(name);
+      this.programs.update((list) => [...list, p]);
+    }, 'Program added', event);
+    if (ok) this.newName = '';
+  }
+
+  startRename(p: Program): void {
+    this.renameTo = p.name;
+    this.formError.set('');
+    this.renaming.set(p);
+  }
+
+  async saveRename(p: Program, event?: Event): Promise<void> {
+    const name = this.renameTo.trim();
+    if (name.length < 2) return this.formError.set('Enter the program name.');
+    if (name === p.name) return this.renaming.set(null);
+    await this.act('Renaming the program', `${p.name} → ${name}`, async () => {
+      const u = await this.admin.updateProgram(p.id, { name });
+      this.programs.update((list) => list.map((x) => (x.id === p.id ? u : x)));
+      this.renaming.set(null);
+    }, 'Program renamed', event, (m) => this.formError.set(m));
+  }
+
+  async toggle(p: Program, event?: Event): Promise<void> {
+    if (
+      p.active &&
+      (p.classes ?? 0) > 0 &&
+      !(await this.confirm.ask({ title: `Hide ${p.name}?`, detail: `Its ${p.classes} classes keep it. It is not offered for new classes.`, action: 'Hide program' }))
+    )
+      return;
+    await this.act(p.active ? 'Hiding the program' : 'Showing the program', p.name, async () => {
+      const u = await this.admin.updateProgram(p.id, { active: !p.active });
+      this.programs.update((list) => list.map((x) => (x.id === p.id ? u : x)));
+    }, p.active ? 'Program hidden' : 'Program shown again', event);
+  }
+
+  newYear(): void {
+    // The next AHA year after the latest one: June to March, re-enrollment in January, summer in April and May.
+    const last = this.years()[0];
+    const y = last ? Number(last.endsOn.slice(0, 4)) : new Date().getFullYear();
+    this.formError.set('');
+    this.yearForm.set({
+      label: `A.Y. ${y}–${y + 1}`,
+      startsOn: `${y}-06-01`,
+      endsOn: `${y + 1}-03-31`,
+      reenrollOn: `${y + 1}-01-04`,
+      summerFrom: `${y + 1}-04-01`,
+      summerTo: `${y + 1}-05-31`,
+      current: false,
+    });
+  }
+
+  editYear(y: SchoolYear): void {
+    this.formError.set('');
+    this.yearForm.set({ ...y });
+  }
+
+  async saveYear(event?: Event): Promise<void> {
+    const y = this.yearForm();
+    if (!y) return;
+    this.formError.set('');
+    if (!y.label.trim() || !y.startsOn || !y.endsOn) return this.formError.set('Fill in the name and the dates.');
+    if (y.startsOn >= y.endsOn) return this.formError.set('The school year ends after it starts.');
+    const body = {
+      label: y.label.trim(),
+      startsOn: y.startsOn,
+      endsOn: y.endsOn,
+      reenrollOn: y.reenrollOn || null,
+      summerFrom: y.summerFrom || null,
+      summerTo: y.summerTo || null,
+    };
+    await this.act(y.id ? 'Saving the school year' : 'Adding the school year', body.label, async () => {
+      if (y.id) await this.admin.updateSchoolYear(y.id, body);
+      else await this.admin.addSchoolYear({ ...body, current: y.current });
+      this.years.set(await this.admin.schoolYears());
+      this.yearForm.set(null);
+    }, y.id ? 'School year saved' : 'School year added', event, (m) => this.formError.set(m));
+  }
+
+  async makeCurrent(y: SchoolYear, event?: Event): Promise<void> {
+    const ok = await this.confirm.ask({
+      title: `Make ${y.label} the current year?`,
+      detail: 'New classes and new trackers take this year. Classes and trackers of earlier years stay as they are and can still be opened.',
+      action: 'Make current',
+    });
+    if (!ok) return;
+    await this.act('Changing the current year', y.label, async () => {
+      await this.admin.updateSchoolYear(y.id, { current: true });
+      this.years.set(await this.admin.schoolYears());
+    }, 'Current year changed', event);
+  }
+}

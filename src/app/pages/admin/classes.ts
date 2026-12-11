@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { Confirm } from '../../core/confirm';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { AdminCenter, AdminClass, AdminStaff } from '../../core/admin-models';
+import { AdminCenter, AdminClass, AdminStaff, Program, SchoolYear } from '../../core/admin-models';
 import { AdminService, adminError } from '../../core/admin.service';
 import { LEVELS, uid } from '../../core/models';
 import { Processing } from '../../core/processing';
@@ -20,9 +20,12 @@ import { FormDialog } from '../../shared/form-dialog';
     <div class="page-head">
       <div>
         <h1>Classes</h1>
-        <p>Groups of children at a center, with their program, level, schedule and teachers.</p>
+        <p>Groups of children at a center, with their program, level, schedule and teachers. A child can be in several classes.</p>
       </div>
-      <button type="button" class="btn btn-primary" (click)="startNew()">+ New class</button>
+      <div class="head-actions">
+        <a class="btn btn-ghost" routerLink="/admin/programs">Programs and school years</a>
+        <button type="button" class="btn btn-primary" (click)="startNew()">+ New class</button>
+      </div>
     </div>
 
     @if (error()) { <p class="adm-msg" role="alert">{{ error() }}</p> }
@@ -37,7 +40,17 @@ import { FormDialog } from '../../shared/form-dialog';
             </select>
           </label>
           <label class="field"><span>Class name</span><input class="input" name="n" [(ngModel)]="form.name" placeholder="e.g. Group D" maxlength="60" /></label>
-          <label class="field"><span>Program</span><input class="input" name="p" [(ngModel)]="form.program" placeholder="e.g. TaRL Filipino" maxlength="80" /></label>
+          <label class="field"><span>Program</span>
+            <select class="select" name="p" [(ngModel)]="form.program">
+              <option value="" disabled>Choose a program</option>
+              @for (p of programChoices(); track p) { <option [value]="p">{{ p }}</option> }
+            </select>
+          </label>
+          <label class="field"><span>School year</span>
+            <select class="select" name="y" [(ngModel)]="form.schoolYear">
+              @for (y of years(); track y.id) { <option [value]="y.id">{{ y.label }}{{ y.current ? ' (current)' : '' }}</option> }
+            </select>
+          </label>
           <label class="field"><span>Reading level</span>
             <select class="select" name="l" [(ngModel)]="form.level">
               @for (lv of levels; track lv) { <option [value]="lv">{{ lv }}</option> }
@@ -108,6 +121,18 @@ import { FormDialog } from '../../shared/form-dialog';
             @for (c of centers(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }
           </select>
         </label>
+        <label class="field"><span>Program</span>
+          <select class="select" [ngModel]="program()" (ngModelChange)="program.set($event)" name="fp">
+            <option value="">All programs</option>
+            @for (p of programsInUse(); track p) { <option [value]="p">{{ p }}</option> }
+          </select>
+        </label>
+        <label class="field"><span>School year</span>
+          <select class="select" [ngModel]="year()" (ngModelChange)="year.set($event)" name="fy">
+            <option value="">All years</option>
+            @for (y of years(); track y.id) { <option [value]="y.id">{{ y.label }}</option> }
+          </select>
+        </label>
       </div>
       @if (rows().length) {
         <table class="table stack-md">
@@ -115,7 +140,7 @@ import { FormDialog } from '../../shared/form-dialog';
           <tbody>
             @for (c of rows(); track c.id) {
               <tr>
-                <td><strong>{{ c.name }}</strong><span class="adm-sub">{{ c.program }}</span></td>
+                <td><strong>{{ c.name }}</strong><span class="adm-sub">{{ c.program }}{{ yearLabel(c.schoolYear) ? ' · ' + yearLabel(c.schoolYear) : '' }}</span></td>
                 <td><span class="lvl" [attr.data-level]="c.level">{{ c.level }}</span></td>
                 <td class="small hide-xs" data-label="Schedule">{{ c.schedule || '—' }}</td>
                 <td class="small hide-xs" data-label="Teachers">{{ c.teachers.length ? c.teachers.join(', ') : 'No teacher yet' }}</td>
@@ -132,13 +157,14 @@ import { FormDialog } from '../../shared/form-dialog';
           </tbody>
         </table>
       } @else {
-        <div class="empty">{{ loaded() ? 'No classes yet.' : 'Loading…' }}</div>
+        <div class="empty">{{ loaded() ? (classes().length ? 'No classes match these choices.' : 'No classes yet.') : 'Loading…' }}</div>
       }
     </div>
   `,
   // The children count is a one- or two-digit link: on touch screens it gets a full 44 px touch area.
   // Tick rows: the same look as the teacher's "Send to classes" list.
   styles: `
+    .head-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     @media (pointer: coarse) { .count-link { position: relative; } .count-link::after { content: ""; position: absolute; inset: -14px -18px; } }
     .picks { border: 0; margin: 0; padding: 0; min-width: 0; }
     .picks legend { padding: 0; margin-bottom: 6px; }
@@ -175,6 +201,11 @@ export class AdminClassesPage {
   readonly editing = signal(false);
   readonly formError = signal('');
   readonly center = signal('');
+  readonly program = signal('');
+  /** The school year shown: the current one at first. */
+  readonly year = signal('');
+  readonly programs = signal<Program[]>([]);
+  readonly years = signal<SchoolYear[]>([]);
   /** "Give a class": the teacher who asked, and the classes ticked for them. */
   readonly giving = signal<AdminStaff | null>(null);
   readonly givePick = signal<string[]>([]);
@@ -190,7 +221,21 @@ export class AdminClassesPage {
   private editKeep: string[] = [];
   form = this.blank();
 
-  readonly rows = computed(() => this.classes().filter((c) => !this.center() || c.centerId === this.center()));
+  readonly rows = computed(() =>
+    this.classes().filter(
+      (c) => (!this.center() || c.centerId === this.center()) && (!this.program() || c.program === this.program()) && (!this.year() || c.schoolYear === this.year()),
+    ),
+  );
+  readonly programsInUse = computed(() => [...new Set([...this.programs().map((p) => p.name), ...this.classes().map((c) => c.program)])]);
+  /** The program list, with a class's older program name kept until it is changed. */
+  programChoices(): string[] {
+    const names = this.programs().map((p) => p.name);
+    return this.form.program && !names.includes(this.form.program) ? [this.form.program, ...names] : names;
+  }
+
+  yearLabel(id: string | null | undefined): string {
+    return (id && this.years().find((y) => y.id === id)?.label) || '';
+  }
 
   constructor() {
     const params = this.route.snapshot.queryParamMap;
@@ -203,7 +248,8 @@ export class AdminClassesPage {
   }
 
   private blank() {
-    return { centerId: '', name: '', program: '', level: 'Word', schedule: '', teacherIds: [] as string[] };
+    const current = this.years().find((y) => y.current)?.id ?? null;
+    return { centerId: '', name: '', program: '', level: 'Word', schedule: '', schoolYear: current as string | null, teacherIds: [] as string[] };
   }
 
   teachersFor(centerId: string): AdminStaff[] {
@@ -226,7 +272,16 @@ export class AdminClassesPage {
 
   async load(): Promise<void> {
     try {
-      const [centers, classes, staff] = await Promise.all([this.admin.centers(), this.admin.classes(), this.admin.staff()]);
+      const [centers, classes, staff, programs, years] = await Promise.all([
+        this.admin.centers(),
+        this.admin.classes(),
+        this.admin.staff(),
+        this.admin.programs(),
+        this.admin.schoolYears(),
+      ]);
+      this.programs.set(programs);
+      this.years.set(years);
+      if (!this.route.snapshot.queryParamMap.get('class')) this.year.set(years.find((y) => y.current)?.id ?? '');
       this.centers.set(centers);
       this.classes.set(classes);
       this.staff.set(staff);
@@ -252,7 +307,15 @@ export class AdminClassesPage {
     // Only teachers of the class's own center can be on it (one who moved to another center drops off when saved).
     const here = new Set(this.staff().filter((s) => s.centerId === c.centerId).map((s) => s.id));
     this.editKeep = c.teacherIds.filter((id) => here.has(id));
-    this.form = { centerId: c.centerId, name: c.name, program: c.program, level: c.level, schedule: c.schedule, teacherIds: [...this.editKeep] };
+    this.form = {
+      centerId: c.centerId,
+      name: c.name,
+      program: c.program,
+      level: c.level,
+      schedule: c.schedule,
+      schoolYear: c.schoolYear ?? null,
+      teacherIds: [...this.editKeep],
+    };
     this.formError.set('');
     this.editing.set(true);
   }
@@ -337,7 +400,7 @@ export class AdminClassesPage {
   async remove(c: AdminClass, event?: Event): Promise<void> {
     const ok = await this.confirm.ask({
       title: `Remove ${c.name}?`,
-      detail: `${c.center}. Its ${c.children} children stay in the program without a class.`,
+      detail: `${c.center}. Its ${c.children} children leave this class; their other classes and records stay.`,
       action: 'Remove class',
     });
     if (!ok) return;
