@@ -5,7 +5,9 @@ import { Subscription } from 'rxjs';
 import { api, ApiError, apiMode, OFFLINE_MESSAGE } from '../../core/api';
 import { AuthService } from '../../core/auth.service';
 import { WaveBand } from '../../shared/wave-band';
+import { WaveBg } from '../../shared/wave-bg';
 import { NewTracker } from './new-tracker';
+import { TrackerLinks } from './tracker-links';
 
 interface TrackerSummary {
   id: string;
@@ -27,12 +29,12 @@ type SaveState = 'saved' | 'saving' | 'error';
  */
 @Component({
   selector: 'pl-trackers',
-  imports: [DatePipe, RouterLink, WaveBand, NewTracker],
+  imports: [DatePipe, RouterLink, WaveBand, WaveBg, NewTracker, TrackerLinks],
   template: `
     <header class="topbar">
       <pl-wave-band variant="bar" />
-      <a routerLink="/app" class="tb-back" title="Back to the dashboard">
-        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg><span class="tb-back-text">Dashboard</span>
+      <a [routerLink]="home().link" class="tb-back" [title]="'Back to ' + home().label">
+        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg><span class="tb-back-text">{{ home().label }}</span>
       </a>
       <span class="tb-rule" aria-hidden="true"></span>
       <span class="tb-undo">
@@ -43,50 +45,68 @@ type SaveState = 'saved' | 'saving' | 'error';
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></svg>
         </button>
       </span>
-      <div class="tb-name">
-        <span class="tb-kick">{{ kicker() }}</span>
-        <h1 class="tb-title">{{ current()?.program || 'Attendance & assessment trackers' }}</h1>
-      </div>
-      @if (list().length > 1) {
-        <label class="tb-pick">
-          <span class="sr-only">Tracker</span>
-          <select [value]="current()?.id ?? ''" (change)="go($any($event.target).value)">
+      <!-- The tracker's name, then where and when; with more than one tracker the name also switches between them. -->
+      <div class="tb-name" [class.switch]="list().length > 1">
+        <h1 class="tb-title">
+          <span class="tb-title-text">{{ current()?.program || 'Attendance & assessment trackers' }}</span>
+          @if (list().length > 1) {
+            <svg class="caret" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 9.5l5.5 5.5 5.5-5.5" /></svg>
+          }
+        </h1>
+        <span class="tb-sub">{{ subtitle() }}</span>
+        @if (list().length > 1) {
+          <select class="tb-pick" [value]="current()?.id ?? ''" (change)="go($any($event.target).value)" aria-label="Switch to another tracker" title="Switch to another tracker">
             @for (t of list(); track t.id) {
-              <option [value]="t.id">{{ t.title }}</option>
+              <option [value]="t.id">{{ t.title }}@if (wide()) { {{ ' · ' + t.ownerName }} }</option>
             }
           </select>
-        </label>
+        }
+      </div>
+      @if (canCreate()) {
+      <button type="button" class="btn btn-ghost btn-sm tb-new" (click)="creating.set(true)" title="Start a tracker for another class or program" aria-label="New tracker">
+        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg><span class="lbl">New tracker</span>
+      </button>
       }
-      <button type="button" class="btn btn-ghost tb-new" (click)="creating.set(true)" title="Start a tracker for another class or program">+ New tracker</button>
       @if (current()) {
         <span class="tb-state" aria-live="polite">
           @switch (save()) {
             @case ('saving') { <span class="pill pill-grey">Saving…</span> }
             @case ('error') { <span class="pill pill-bad" [title]="saveError()">Not saved · will retry</span> }
-            @default { <span class="pill pill-teal">✓ Saved</span> }
+            @default {
+              <span class="pill pill-teal"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 6.5l-10 10-5-5" /></svg>Saved</span>
+            }
           }
-          <span class="small muted saved">{{ savedAt() | date: 'd MMM, h:mm a' }}@if (owner()) { · kept by {{ owner() }} }</span>
+          <span class="saved">{{ savedAt() | date: 'h:mm a' }}@if (owner()) { · kept by {{ owner() }} }</span>
         </span>
       }
       @if (state() !== 'none' && state() !== 'preview') {
       <div class="tb-end">
-        <button type="button" class="btn btn-ghost" (click)="act('cancel')" [disabled]="state() !== 'ready'" title="Cancel a class (C)">
+        <button type="button" class="btn btn-ghost btn-sm" (click)="openLinks()" [disabled]="state() !== 'ready'" title="Link the class sheets to classes and their rows to children">
+          <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></svg>
+          <span class="lbl">Link to classes</span>
+        </button>
+        <button type="button" class="btn btn-ghost btn-sm" (click)="act('cancel')" [disabled]="state() !== 'ready'" title="Cancel a class (C)">
           <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v3M16 3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM9.5 12.5l5 5M14.5 12.5l-5 5" /></svg>
           <span class="lbl">Cancel a class</span>
         </button>
-        <button type="button" class="btn btn-ghost" (click)="act('export')" [disabled]="state() !== 'ready'">
+        <button type="button" class="btn btn-ghost btn-sm" (click)="act('export')" [disabled]="state() !== 'ready'">
           <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 9h16M9 9v11M14 9v11" /></svg>
           <span class="lbl">Export (AHA layout)</span>
         </button>
-        <button type="button" class="btn btn-primary" (click)="act('mark')" [disabled]="state() !== 'ready' || markDisabled()" title="Mark today (M) · all shortcuts: ?">
+        <button type="button" class="btn btn-primary btn-sm" (click)="act('mark')" [disabled]="state() !== 'ready' || markDisabled()" title="Mark today (M) · all shortcuts: ?">
           <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v3M16 3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM8.5 14l2.2 2.2 4.8-4.8" /></svg>
           {{ markLabel() }}
         </button>
       </div>
       }
+      @if (modalOpen()) {
+        <!-- A pop-up is open in the sheet: the top bar dims with it, and a click here closes it. -->
+        <button type="button" class="tb-dim" (click)="act('close')" aria-label="Close the pop-up" tabindex="-1"></button>
+      }
     </header>
 
     <main class="work">
+      <pl-wave-bg [class.under-tabs]="state() === 'ready'" />
       @switch (state()) {
         @case ('loading') {
           <p class="msg" role="status">Opening your tracker…</p>
@@ -95,8 +115,13 @@ type SaveState = 'saved' | 'saving' | 'error';
           <div class="empty">
             <span class="empty-ic" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16M4 15h16M10 5v14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /></svg></span>
             <h2>No tracker yet</h2>
-            <p>Start one for your class: pick the program, set the class days, and list your achievers.</p>
-            <div class="row"><button type="button" class="btn btn-primary" (click)="creating.set(true)">+ Start a tracker</button><a class="btn btn-ghost" routerLink="/app">Back to the dashboard</a></div>
+            @if (canCreate()) {
+              <p>Start one for your class: pick the program, set the class days, and list your achievers.</p>
+              <div class="row"><button type="button" class="btn btn-primary" (click)="creating.set(true)">+ Start a tracker</button><a class="btn btn-ghost" [routerLink]="home().link">Back to {{ home().label }}</a></div>
+            } @else {
+              <p>Teachers start the trackers for their classes. They appear here once they do.</p>
+              <div class="row"><a class="btn btn-ghost" [routerLink]="home().link">Back to {{ home().label }}</a></div>
+            }
           </div>
         }
         @case ('preview') {
@@ -104,7 +129,7 @@ type SaveState = 'saved' | 'saving' | 'error';
             <span class="empty-ic" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16M4 15h16M10 5v14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /></svg></span>
             <h2>Trackers are kept on the server</h2>
             <p>This preview saves in the browser only, so trackers are not shown here.</p>
-            <a class="btn btn-ghost" routerLink="/app">Back to the dashboard</a>
+            <a class="btn btn-ghost" [routerLink]="home().link">Back to {{ home().label }}</a>
           </div>
         }
         @case ('error') {
@@ -112,12 +137,15 @@ type SaveState = 'saved' | 'saving' | 'error';
             <span class="empty-ic" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16M4 15h16M10 5v14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /></svg></span>
             <h2>The tracker did not open</h2>
             <p>{{ error() }}</p>
-            <div class="row"><button type="button" class="btn btn-primary" (click)="load()">Try again</button><a class="btn btn-ghost" routerLink="/app">Back to the dashboard</a></div>
+            <div class="row"><button type="button" class="btn btn-primary" (click)="load()">Try again</button><a class="btn btn-ghost" [routerLink]="home().link">Back to {{ home().label }}</a></div>
           </div>
         }
       }
       <iframe #frame [class.shown]="state() === 'ready'" src="/tracker/index.html?embed=1" title="Attendance and assessment tracker"></iframe>
     </main>
+    @if (linking() && current(); as t) {
+      <pl-tracker-links [trackerId]="t.id" (closed)="linking.set(false)" (saved)="afterLinks()" />
+    }
     @if (creating()) {
       <pl-new-tracker (cancelled)="creating.set(false)" (created)="afterCreate($event)" />
     }
@@ -144,25 +172,44 @@ type SaveState = 'saved' | 'saving' | 'error';
     .tb-icon svg path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     .tb-icon:hover:not(:disabled) { border-color: var(--line); background: var(--surface-2); color: var(--title); }
     .tb-icon:disabled { opacity: .35; cursor: default; }
-    .tb-name { display: grid; min-width: 0; position: relative; }
-    .tb-kick { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .tb-title { margin: 0; font: 700 21px/1.2 var(--serif); color: var(--title); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .tb-pick select { border: 1px solid var(--line-strong); border-radius: 9px; padding: 6px 10px; font: inherit; font-weight: 700; background: var(--surface); }
-    .tb-new { position: relative; }
-    .tb-state { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; position: relative; }
+    /* The name takes the room that is left (up to its full length), so the bar stays one row on a laptop. */
+    .tb-name { display: grid; gap: 1px; flex: 1 1 160px; min-width: 120px; max-width: max-content; position: relative; }
+    .tb-title { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0; font: 700 21px/1.15 var(--serif); color: var(--title); letter-spacing: -0.01em; }
+    .tb-title-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tb-title .caret { flex: none; margin-top: 2px; }
+    .tb-title .caret path { fill: none; stroke: var(--icon, #3f7a6b); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .tb-sub { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* With more than one tracker, the name is the switch: a native list lies over it, invisible. */
+    .tb-name.switch { padding: 3px 8px; margin: -3px -8px; border-radius: 10px; cursor: pointer; }
+    .tb-name.switch:hover { background: var(--surface-2); }
+    .tb-name.switch:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .tb-pick { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font: inherit; border: 0; }
+    .tb-new { position: relative; display: inline-flex; align-items: center; gap: 6px; }
+    .tb-new svg path { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+    .tb-state { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; position: relative; margin-left: auto; }
+    .tb-state .pill { display: inline-flex; align-items: center; gap: 5px; }
+    .tb-state .pill svg path { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+    .tb-state .saved { font-size: 13px; color: var(--muted); }
     .pill-bad { background: var(--bad-bg); color: var(--bad); }
-    .tb-end { margin-left: auto; display: flex; align-items: center; gap: 8px; position: relative; }
+    .tb-end { display: flex; align-items: center; gap: 8px; position: relative; }
     .tb-end .btn { display: inline-flex; align-items: center; gap: 7px; }
     .tb-end svg path { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    /* A pop-up is open in the sheet: the same dim as the sheet's own, over the top bar. */
+    .tb-dim {
+      position: absolute; inset: 0; z-index: 20; border: 0; padding: 0; cursor: default; background: rgba(20, 27, 24, .45);
+      backdrop-filter: blur(2px);
+    }
 
-    .work { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 14px 16px 16px; }
+    /* The sheet sits on the portal's wave background; its tab row is white, so the waves start under it. */
+    .work { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+    pl-wave-bg.under-tabs { top: 46px; }
+    .work > :not(pl-wave-bg) { position: relative; z-index: 1; }
     iframe { flex: 1; min-height: 0; width: 100%; border: 0; display: none; background: transparent; }
     iframe.shown { display: block; }
     .msg { margin: auto; color: var(--muted); padding: 24px 4px; }
     /* No tracker (or it did not open): one card in the very centre of the page. */
     .empty {
-      margin: auto; width: min(520px, 100%); box-sizing: border-box; padding: 36px 32px 32px; display: grid; gap: 12px; justify-items: center;
+      margin: auto; width: min(520px, calc(100% - 24px)); box-sizing: border-box; padding: 36px 32px 32px; display: grid; gap: 12px; justify-items: center;
       text-align: center; background: #fff; border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 12px 32px rgba(20, 40, 34, .07);
     }
     .empty-ic { width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-tint, #edf5f0); color: var(--accent, #146b60); }
@@ -172,6 +219,10 @@ type SaveState = 'saved' | 'saving' | 'error';
     @media (max-width: 599px) { .empty { padding: 28px 18px 22px; } .empty .row .btn { flex: 1 1 100%; } }
     .row { display: flex; gap: 10px; flex-wrap: wrap; }
 
+    @media (max-width: 1360px) {
+      .tb-new { width: 36px; padding: 0; justify-content: center; }
+      .tb-new .lbl { display: none; }
+    }
     @media (max-width: 1100px) {
       .tb-rule, .saved { display: none; }
       .tb-end { order: 5; flex-basis: 100%; margin-left: 0; flex-wrap: wrap; }
@@ -179,11 +230,12 @@ type SaveState = 'saved' | 'saving' | 'error';
     @media (max-width: 640px) {
       .topbar { gap: 8px; padding: 6px 8px; }
       .tb-back { width: 44px; height: 44px; padding: 0; justify-content: center; gap: 0; }
-      .tb-back-text, .tb-kick { display: none; }
+      .tb-back-text, .tb-sub { display: none; }
+      .tb-name { flex-basis: 80px; min-width: 80px; }
+      .tb-new { width: 44px; }
       .tb-title { font-size: 18px; }
       .tb-end .btn-ghost .lbl { display: none; }
       .tb-end .btn-primary { flex: 1; justify-content: center; }
-      .work { padding: 8px 6px 6px; }
     }
   `,
 })
@@ -202,15 +254,36 @@ export class Trackers implements OnInit, OnDestroy {
   readonly markLabel = signal('Mark today');
   readonly markDisabled = signal(true);
   readonly creating = signal(false);
+  /** The "Link to classes" pop-up (Plan 02). */
+  readonly linking = signal(false);
   readonly canUndo = signal(false);
   readonly canRedo = signal(false);
   readonly undoLabel = signal('');
   readonly redoLabel = signal('');
-  readonly kicker = computed(() => {
-    const t = this.current();
+  /** A centred pop-up (or the phone's bottom sheet) is open in the sheet. */
+  readonly modalOpen = signal(false);
+  /** Achievers in the classes today, and the classes, as the sheet counts them. */
+  readonly counts = signal<{ achievers: number; classes: number } | null>(null);
+  /** Under the name: the center and school year (from the title), then the achievers and classes. */
+  readonly subtitle = computed(() => {
+    const t = this.current(), c = this.counts();
     const rest = t ? t.title.split(' · ').slice(1).join(' · ') : '';
-    return `Attendance & Assessment Tracker${rest ? ` · ${rest}` : ''}`;
+    const n = c ? `${c.achievers} achiever${c.achievers === 1 ? '' : 's'} in ${c.classes} class${c.classes === 1 ? '' : 'es'}` : '';
+    return [rest || 'Attendance & Assessment Tracker', n].filter(Boolean).join(' · ');
   });
+  /** Who opens this page: a teacher keeps their own trackers; a Center Lead, an M&E Officer or an administrator opens their centers'. */
+  private readonly role = computed(() => this.auth.user()?.role ?? 'Teacher');
+  readonly wide = computed(() => ['Center Lead', 'M&E Officer', 'Admin'].includes(this.role()));
+  /** Administrators and M&E Officers keep no class, so they start no tracker. */
+  readonly canCreate = computed(() => this.role() !== 'Admin' && this.role() !== 'M&E Officer');
+  /** Where the back button goes: the dashboard, or the list of the centers' trackers. */
+  readonly home = computed(() =>
+    this.role() === 'Admin'
+      ? { link: '/admin/trackers', label: 'Trackers' }
+      : this.wide()
+        ? { link: '/app/center-trackers', label: 'Trackers' }
+        : { link: '/app', label: 'Dashboard' },
+  );
   /** Shown only when the tracker is someone else's (an administrator opening a teacher's tracker). */
   readonly owner = computed(() => {
     const t = this.current();
@@ -235,6 +308,10 @@ export class Trackers implements OnInit, OnDestroy {
       this.canRedo.set(!!e.data.canRedo);
       this.undoLabel.set(String(e.data.undoLabel || ''));
       this.redoLabel.set(String(e.data.redoLabel || ''));
+      const achievers = Number(e.data.achievers), classes = Number(e.data.classes);
+      this.counts.set(Number.isFinite(achievers) && Number.isFinite(classes) && classes > 0 ? { achievers, classes } : null);
+    } else if (e.data.type === 'modal') {
+      this.modalOpen.set(!!e.data.open);
     } else if (e.data.type === 'change') {
       this.pending = e.data.doc;
       this.save.set('saving');
@@ -283,6 +360,23 @@ export class Trackers implements OnInit, OnDestroy {
     await this.router.navigate(['/trackers', id]);
   }
 
+  /** Saves what is waiting first, so the review sees the rows as they are. */
+  async openLinks(): Promise<void> {
+    clearTimeout(this.timer);
+    await this.flush();
+    this.linking.set(true);
+  }
+
+  /** The links changed the tracker on the server (children's ids, rows of enrolled children): open it again. */
+  async afterLinks(): Promise<void> {
+    this.linking.set(false);
+    const id = this.current()?.id;
+    if (!id) return;
+    this.state.set('loading');
+    this.current.set(null);
+    await this.open(id);
+  }
+
   go(id: string): void {
     void this.router.navigate(['/trackers', id]);
   }
@@ -309,7 +403,7 @@ export class Trackers implements OnInit, OnDestroy {
     frame?.focus();
   }
 
-  act(name: 'mark' | 'cancel' | 'export' | 'undo' | 'redo'): void {
+  act(name: 'mark' | 'cancel' | 'export' | 'undo' | 'redo' | 'close'): void {
     this.frame()?.nativeElement.contentWindow?.postMessage({ type: 'action', name }, location.origin);
     this.frame()?.nativeElement.focus();
   }
@@ -318,6 +412,8 @@ export class Trackers implements OnInit, OnDestroy {
     if (this.current()?.id === id && this.state() === 'ready') return;
     await this.flush();
     this.state.set('loading');
+    this.modalOpen.set(false);
+    this.counts.set(null);
     const t = await api.get<TrackerFull>(`/trackers/${id}`);
     this.current.set(t);
     this.savedAt.set(t.updatedAt);
@@ -343,8 +439,10 @@ export class Trackers implements OnInit, OnDestroy {
     this.pending = null;
     this.saving = true;
     try {
-      const res = await api.put<{ updatedAt: string }>(`/trackers/${t.id}`, { data });
+      const res = await api.put<{ updatedAt: string; lids?: Record<string, (string | null)[]> }>(`/trackers/${t.id}`, { data });
       this.savedAt.set(res.updatedAt);
+      // Rows of linked class sheets: the children they are, so the sheet keeps them with its rows.
+      if (res.lids && Object.keys(res.lids).length) this.frame()?.nativeElement.contentWindow?.postMessage({ type: 'lids', lids: res.lids }, location.origin);
       this.current.set({ ...t, data, updatedAt: res.updatedAt });
       if (this.pending === null) this.save.set('saved');
     } catch (err) {
