@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { Confirm } from '../../core/confirm';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { AdminCenter, AdminClass, AdminStaff, Program, SchoolYear } from '../../core/admin-models';
+import { AdminCenter, AdminClass, AdminStaff, Program, SchoolYear, programChoices } from '../../core/admin-models';
 import { AdminService, adminError } from '../../core/admin.service';
 import { LEVELS, uid } from '../../core/models';
 import { Processing } from '../../core/processing';
@@ -41,10 +41,13 @@ import { FormDialog } from '../../shared/form-dialog';
           </label>
           <label class="field"><span>Class name</span><input class="input" name="n" [(ngModel)]="form.name" placeholder="e.g. Group D" maxlength="60" /></label>
           <label class="field"><span>Program</span>
-            <select class="select" name="p" [(ngModel)]="form.program">
+            <select class="select" name="p" [(ngModel)]="form.program" [attr.aria-describedby]="olderProgram && form.program === olderProgram ? 'prog-note' : null">
               <option value="" disabled>Choose a program</option>
-              @for (p of programChoices(); track p) { <option [value]="p">{{ p }}</option> }
+              @for (p of programOptions(); track p) { <option [value]="p">{{ p }}{{ p === olderProgram ? ' (not on the list)' : '' }}</option> }
             </select>
+            @if (olderProgram && form.program === olderProgram) {
+              <span class="hint prog-note" id="prog-note">Not on the programs list — choose one from the list.</span>
+            }
           </label>
           <label class="field"><span>School year</span>
             <select class="select" name="y" [(ngModel)]="form.schoolYear">
@@ -227,10 +230,14 @@ export class AdminClassesPage {
     ),
   );
   readonly programsInUse = computed(() => [...new Set([...this.programs().map((p) => p.name), ...this.classes().map((c) => c.program)])]);
-  /** The program list, with a class's older program name kept until it is changed. */
-  programChoices(): string[] {
-    const names = this.programs().map((p) => p.name);
-    return this.form.program && !names.includes(this.form.program) ? [this.form.program, ...names] : names;
+  /** The class's program when the form opened, if it is not on the programs list (classes made before the list). */
+  olderProgram = '';
+  /** The program list, with the class's older program name first: it saves unchanged until another is picked. */
+  programOptions(): string[] {
+    return programChoices(
+      this.programs().map((p) => p.name),
+      this.olderProgram,
+    );
   }
 
   yearLabel(id: string | null | undefined): string {
@@ -296,6 +303,7 @@ export class AdminClassesPage {
     this.editId = '';
     this.editName = '';
     this.editKeep = [];
+    this.olderProgram = '';
     this.form = { ...this.blank(), centerId: preset.centerId || this.center() || this.centers()[0]?.id || '', teacherIds: preset.teacherIds ?? [] };
     this.formError.set('');
     this.editing.set(true);
@@ -307,6 +315,7 @@ export class AdminClassesPage {
     // Only teachers of the class's own center can be on it (one who moved to another center drops off when saved).
     const here = new Set(this.staff().filter((s) => s.centerId === c.centerId).map((s) => s.id));
     this.editKeep = c.teacherIds.filter((id) => here.has(id));
+    this.olderProgram = this.programs().some((p) => p.name === c.program) ? '' : c.program;
     this.form = {
       centerId: c.centerId,
       name: c.name,

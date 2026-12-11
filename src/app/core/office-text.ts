@@ -229,7 +229,11 @@ export async function docxToText(file: Blob): Promise<OfficeText> {
   return { text: blocks.join('\n\n'), pictures: pictures.list, notes };
 }
 
-/** A slide deck: every slide in the deck's order, its text boxes top to bottom, then its pictures. Speaker notes are left out. */
+/**
+ * A slide deck: every slide in the deck's order, its pictures, then its text boxes top to bottom. Speaker notes are
+ * left out. The lesson reader puts a picture on the story paragraph after it, so a slide's picture comes before
+ * its words: it stays on its own slide's page wherever it sits on the slide.
+ */
 export async function pptxToText(file: Blob): Promise<OfficeText> {
   const buf = await file.arrayBuffer();
   const entries = zipEntries(buf, 'a slide deck (.pptx)');
@@ -251,6 +255,12 @@ export async function pptxToText(file: Blob): Promise<OfficeText> {
     const rels = await relsOf(buf, entries, `${dir}/_rels/${path.slice(path.lastIndexOf('/') + 1)}.rels`, dir);
     tables += byTag(slide, 'tbl').length;
 
+    for (const pic of byTag(slide, 'pic')) {
+      for (const id of pictureIds(pic)) {
+        const m = await pictures.marker(rels.get(id));
+        if (m) blocks.push(m);
+      }
+    }
     // Text boxes in reading order: top to bottom, then left to right (slides keep boxes in drawing order).
     const shapes = byTag(slide, 'sp').map((sp) => {
       const off = byTag(sp, 'off')[0];
@@ -273,12 +283,6 @@ export async function pptxToText(file: Blob): Promise<OfficeText> {
           if (label) text = `${label} ${text.trimStart()}`;
         }
         blocks.push(text);
-      }
-    }
-    for (const pic of byTag(slide, 'pic')) {
-      for (const id of pictureIds(pic)) {
-        const m = await pictures.marker(rels.get(id));
-        if (m) blocks.push(m);
       }
     }
   }

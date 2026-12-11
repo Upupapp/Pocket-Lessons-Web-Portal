@@ -83,6 +83,15 @@ export interface Program {
   classes?: number;
 }
 
+/**
+ * The class form's program choices: the administrator's list, with the class's own older program name first when
+ * it is not on the list (classes made before the list, e.g. "TaRL English"). The class saves with it unchanged
+ * (the server allows that); picking a listed program replaces it, and the older name stays to pick back.
+ */
+export function programChoices(listed: string[], older: string): string[] {
+  return older && !listed.includes(older) ? [older, ...listed] : listed;
+}
+
 /** AHA's school year: June to March, re-enrollment in January, summer in April and May. */
 export interface SchoolYear {
   id: string;
