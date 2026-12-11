@@ -126,6 +126,12 @@
 .choice.right .letter { background: var(--teal); color: #fff; }
 .choice.right .input { border-color: var(--accent); background: var(--accent-tint); }
 .add-choice { justify-self: start; padding: 4px 0; }
+.kind-pick .select { min-height: 34px; padding-block: 4px; font-size: 13.5px; width: auto; }
+.choices.tf { display: flex; flex-wrap: wrap; gap: 10px; }
+.choices.tf .choice { padding: 8px 14px; border: 1.5px solid var(--line); border-radius: 12px; cursor: pointer; font-weight: 700; }
+.choices.tf .choice.right { border-color: var(--teal); background: var(--mint); color: var(--teal); }
+.pair .input { flex: 1; min-width: 0; }
+.pair .arrow { color: var(--muted); font-weight: 700; }
 .none { margin: 4px 0 14px; }
 .looks-right { margin-left: 4px; }
 .cp-banner {
@@ -178,6 +184,7 @@
 .danger-text { color: var(--red, #b3261e); }
 .basics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding-bottom: 8px; }
 .basics .wide { grid-column: 1 / -1; }
+.source-row { display: flex; gap: 8px; align-items: center; .input { flex: 1; min-width: 0; } .btn { white-space: nowrap; } .btn.on { background: var(--mint); border-color: var(--teal); color: var(--teal); } }
 .review { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
 .rw {
   display: inline-flex; align-items: center; gap: 6px; padding: 5px 6px 5px 12px; border-radius: 999px; background: #eef1ee; color: var(--ink-2); font-weight: 700;

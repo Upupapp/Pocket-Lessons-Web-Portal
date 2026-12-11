@@ -192,6 +192,11 @@
   &.bad { border-color: #e9a99d; background: #fdf0ec; box-shadow: 0 calc(var(--u) * 4) 0 #e9a99d; animation: shake .35s; }
   &.dim { opacity: .5; }
 }
+.choices.tf .choice b { border-radius: 50%; }
+.match { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 10); padding-bottom: calc(var(--u) * 8); }
+.match .col { display: grid; gap: calc(var(--u) * 8); align-content: start; }
+.match .choice { min-height: calc(var(--u) * 50); font-size: calc(var(--u) * 15); }
+.match .choice.linked { border-color: #8cc7e8; b { background: #eef7fc; border-color: #8cc7e8; color: #0b3b5c; } }
 .choices:not(.wide) .choice { flex-direction: column; justify-content: center; text-align: center; min-height: calc(var(--u) * 92); font-size: calc(var(--u) * 18); }
 // Questions and answer words in the lesson font, as on the phone.
 .bubble.q > span, .choice > span { font-family: var(--c-title, var(--font)); }

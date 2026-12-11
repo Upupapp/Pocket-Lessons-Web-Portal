@@ -164,7 +164,7 @@
           <div class="ph-text">
             <span class="ph-part">End of the lesson</span>
             <h2>{{ isCheckpoint() ? 'Checkpoint questions' : 'Questions at the end' }}</h2>
-            <span class="ph-detail">The child answers by tapping one of 2 to 4 choices, never by typing. Record yourself reading each question.</span>
+            <span class="ph-detail">The child answers by tapping: one of 2 to 4 choices, true or false, or matching pairs. Never by typing. Record yourself reading each question.</span>
           </div>
           @if (l.activities.length) { <span class="pill pill-grey">{{ recordedQuestions() }} of {{ l.activities.length }} recorded</span> }
         </div>
@@ -172,7 +172,7 @@
           <div class="cp-banner">
             <svg width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" fill="#C99B2E" /></svg>
             <div>
-              <strong>Pass mark {{ passNeeded() }} of {{ l.activities.length }} right (80%, proposed)</strong>
+              <strong>Pass mark {{ passNeeded() }} of {{ l.activities.length }} right (80%, AHA’s pass mark)</strong>
               <p class="small">Passing puts the child on your "Ready to move up" list for an in-person reading check. It never changes their level by itself.</p>
             </div>
           </div>
@@ -182,6 +182,14 @@
             <div class="activity" [id]="'act-' + a.id" [class.land]="landed() === a.id">
               <div class="act-head">
                 <strong>{{ isCheckpoint() ? 'Question' : 'Question' }} {{ i + 1 }}</strong>
+                <label class="kind-pick">
+                  <span class="sr-only">Type of question {{ i + 1 }}</span>
+                  <select class="select sm" [ngModel]="a.kind ?? 'choice'" (ngModelChange)="setActivityKind(i, $event)">
+                    <option value="choice">Choices</option>
+                    <option value="truefalse">True or false</option>
+                    <option value="match">Matching</option>
+                  </select>
+                </label>
                 @if (a.auto) {
                   <span class="pill pill-sun">Suggested · please check</span>
                   <button type="button" class="btn btn-ghost btn-sm looks-right" (click)="patchActivity(i, { auto: false })">Looks right</button>
@@ -196,14 +204,41 @@
                   <button type="button" class="icon danger" (click)="removeActivity(i)" aria-label="Remove">✕</button>
                 </div>
               </div>
-              @if (a.prompt.includes('maririnig mo') && a.choices[a.answer]) {
+              @if ((a.kind ?? 'choice') === 'choice' && a.prompt.includes('maririnig mo') && a.choices[a.answer]) {
                 <p class="say">When you record this question, say: <strong>“Tapikin ang salitang {{ a.choices[a.answer] }}.”</strong> The word isn't written in the question, so the child has to listen for it.</p>
               }
               <label class="field">
                 <span>Question the child hears and reads</span>
-                <input class="input" [ngModel]="a.prompt" (ngModelChange)="patchActivity(i, { prompt: $event, auto: false })" placeholder="e.g. Alin ang pusa?" maxlength="200" />
+                <input class="input" [ngModel]="a.prompt" (ngModelChange)="patchActivity(i, { prompt: $event, auto: false })" [placeholder]="a.kind === 'truefalse' ? 'e.g. Si Mika ay pumunta sa paaralan.' : a.kind === 'match' ? 'e.g. Itugma ang salita sa kahulugan nito.' : 'e.g. Alin ang pusa?'" maxlength="200" />
               </label>
               <pl-voice-recorder [audioId]="a.audioId" label="Record this question" (recorded)="onQuestionRecorded(i, $event)" (removed)="onQuestionRecordingRemoved(i)" />
+              @if (a.kind === 'truefalse') {
+              <fieldset class="choices tf">
+                <legend class="label">The sentence is · tick one</legend>
+                @for (c of a.choices; track $index; let j = $index) {
+                  <label class="choice" [class.right]="a.answer === j">
+                    <input type="radio" [name]="'ans-' + a.id" [checked]="a.answer === j" (change)="patchActivity(i, { answer: j })" />
+                    <span>{{ c }}</span>
+                  </label>
+                }
+              </fieldset>
+              } @else if (a.kind === 'match') {
+              <fieldset class="choices pairs">
+                <legend class="label">Pairs · each left item with its right one (the phone mixes up the right side)</legend>
+                @for (pr of a.pairs ?? []; track $index; let j = $index) {
+                  <div class="choice pair">
+                    <span class="letter">{{ j + 1 }}</span>
+                    <input class="input" [ngModel]="pr.left" (ngModelChange)="setPair(i, j, 'left', $event)" [placeholder]="['matulungin', 'palengke', 'basket', 'kamatis'][j]" maxlength="80" [attr.aria-label]="'Pair ' + (j + 1) + ', left'" />
+                    <span class="arrow" aria-hidden="true">↔</span>
+                    <input class="input" [ngModel]="pr.right" (ngModelChange)="setPair(i, j, 'right', $event)" [placeholder]="['mahilig tumulong', 'pamilihan', 'lalagyan', 'gulay'][j]" maxlength="80" [attr.aria-label]="'Pair ' + (j + 1) + ', right'" />
+                    <button type="button" class="icon" (click)="removePair(i, j)" [disabled]="(a.pairs ?? []).length <= minPairs" [attr.aria-label]="'Remove pair ' + (j + 1)">✕</button>
+                  </div>
+                }
+                @if ((a.pairs ?? []).length < maxPairs) {
+                  <button type="button" class="link add-choice" (click)="addPair(i)">+ Add pair {{ (a.pairs ?? []).length + 1 }}</button>
+                }
+              </fieldset>
+              } @else {
               <fieldset class="choices">
                 <legend class="label">Choices · tick the right one</legend>
                 @for (c of a.choices; track $index; let j = $index) {
@@ -218,6 +253,7 @@
                   <button type="button" class="link add-choice" (click)="addChoice(i)">+ Add choice {{ letters[a.choices.length] }}</button>
                 }
               </fieldset>
+              }
             </div>
           } @empty {
             <p class="small muted none">No questions yet. Add one with Tap Question on the Activities tab, or below.</p>
@@ -546,6 +582,14 @@
             @if (unit()) { Changes all {{ path().length }} lessons in this unit. }
           </span>
         </label>
+        <div class="field wide">
+          <label for="f-source" class="label">Story source</label>
+          <div class="source-row">
+            <input id="f-source" class="input" [class.need]="needsSource()" [ngModel]="l.storySource ?? ''" (ngModelChange)="patch({ storySource: $event })" placeholder="Book title and author, e.g. Ang Pagong at ang Matsing, Jose Rizal" maxlength="300" />
+            <button type="button" class="btn btn-ghost btn-sm" [class.on]="l.storySource === 'Original'" (click)="patch({ storySource: 'Original' })">Original story</button>
+          </div>
+          <span class="hint">{{ needsSource() ? 'Needed before publishing: this lesson has a story.' : 'Credit the book the story comes from, or choose “Original story” when you wrote it.' }}</span>
+        </div>
         @if (isMath()) {
           <label class="field">
             <span>Numeracy level</span>

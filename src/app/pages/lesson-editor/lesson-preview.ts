@@ -1000,6 +1000,55 @@ export class LessonPreview {
     this.picked.set(i);
   }
 
+  // ---------- Matching: tap a left item, then its partner on the right ----------
+  /** The left item tapped first (waiting for its partner). */
+  readonly leftSel = signal<number | null>(null);
+  /** Each left item's chosen partner, by pair index. */
+  readonly links = signal<Record<number, number>>({});
+  /** The right-hand column mixed up: each pair's right item moved one place down (as on the phone). */
+  readonly matchOrder = computed(() => {
+    const n = this.onActivity()?.pairs?.length ?? 0;
+    return Array.from({ length: n }, (_, k) => (k + 1) % n);
+  });
+
+  pickLeft(i: number): void {
+    if (this.moment() || this.feedback() === 'good' || this.feedback() === 'reveal') return;
+    this.feedback.set(null);
+    this.leftSel.set(this.leftSel() === i ? null : i);
+  }
+
+  pickRight(r: number): void {
+    const l = this.leftSel();
+    if (l === null || this.moment() || this.feedback() === 'good' || this.feedback() === 'reveal') return;
+    const next: Record<number, number> = {};
+    for (const [k, v] of Object.entries(this.links())) if (v !== r && +k !== l) next[+k] = v;
+    next[l] = r;
+    this.links.set(next);
+    this.leftSel.set(null);
+    const n = this.onActivity()?.pairs?.length ?? 0;
+    this.picked.set(Object.keys(next).length === n ? 0 : null);
+  }
+
+  /** "matulungin ↔ mahilig tumulong; palengke ↔ pamilihan" for the answer sheet. */
+  pairsText(a: { pairs?: { left: string; right: string }[] }): string {
+    return (a.pairs ?? []).map((p) => `${p.left} ↔ ${p.right}`).join('; ');
+  }
+
+  /** The left item linked to a right item, or null. */
+  leftFor(r: number): number | null {
+    const hit = Object.entries(this.links()).find(([, v]) => v === r);
+    return hit ? +hit[0] : null;
+  }
+
+  matchState(side: 'left' | 'right', i: number): string {
+    const fb = this.feedback();
+    const left = side === 'left' ? i : this.leftFor(i);
+    if (fb === 'good' || fb === 'reveal') return fb === 'good' || (left !== null && this.links()[left] === left) ? 'good' : 'dim';
+    if (fb === 'retry' && left !== null && this.links()[left] !== left) return 'bad';
+    if (side === 'left' && this.leftSel() === i) return 'picked';
+    return left !== null ? 'linked' : '';
+  }
+
   check(): void {
     const a = this.onActivity();
     const p = this.picked();
@@ -1007,7 +1056,11 @@ export class LessonPreview {
     const before = this.guidePose();
     const tries = this.tries() + 1;
     this.tries.set(tries);
-    const right = p === a.answer;
+    const right = a.kind === 'match' ? (a.pairs ?? []).every((_, k) => this.links()[k] === k) : p === a.answer;
+    // On the second miss of a matching question the right pairs are shown.
+    if (a.kind === 'match' && !right && tries >= (this.isCheckpoint() ? 1 : 2)) {
+      this.links.set(Object.fromEntries((a.pairs ?? []).map((_, k) => [k, k])));
+    }
     // Practice allows a second try; the checkpoint gives one try so the score shows real understanding.
     const last = tries >= (this.isCheckpoint() ? 1 : 2);
     if (right || last) this.results.update((r) => ({ ...r, [a.id]: { firstTry: right && tries === 1, correct: right } }));
@@ -1026,6 +1079,9 @@ export class LessonPreview {
   tryAgain(): void {
     this.feedback.set(null);
     this.picked.set(null);
+    // Matching: the right pairs stay; the wrong ones come apart.
+    this.links.set(Object.fromEntries(Object.entries(this.links()).filter(([k, v]) => +k === v)));
+    this.leftSel.set(null);
   }
 
   async playPage(): Promise<void> {
@@ -1085,6 +1141,8 @@ export class LessonPreview {
     clearTimeout(this.momentTimer);
     this.moment.set(null);
     this.picked.set(null);
+    this.links.set({});
+    this.leftSel.set(null);
     this.feedback.set(null);
     this.tries.set(0);
     this.litWord.set(-1);

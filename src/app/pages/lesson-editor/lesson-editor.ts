@@ -10,6 +10,7 @@ import { MediaTrash } from '../../core/media-trash';
 import { clipMediaIds, pastedPage, readClip, writeClip } from '../../core/page-clipboard';
 import {
   Activity,
+  ActivityKind,
   AnswerType,
   Block,
   BlockType,
@@ -20,7 +21,10 @@ import {
   LessonPage,
   Level,
   MAX_CHOICES,
+  MAX_PAIRS,
   MIN_CHOICES,
+  MIN_PAIRS,
+  MatchPair,
   NUMERACY_HINT,
   NUMERACY_LEVELS,
   NumeracyLevel,
@@ -34,6 +38,7 @@ import {
   TimerKind,
   formatBytes,
   plural,
+  trueFalseWords,
   uid,
 } from '../../core/models';
 import { TIMER_CHOICES, TIMER_MAX, TIMER_MIN, clock, kindOf, partTimer, tidyTimers, timedIndexes, timerLabel, timerSummary, voiceSeconds } from '../../core/part-timers';
@@ -53,7 +58,7 @@ import { BlockEditor, blockHasContent } from './block-editor';
 import { blocksText } from '../../core/math-import';
 import { LessonPart, PAGE_KIND_LABEL, affirmOf, asReadingPage, hasParts, isTextPage, lessonParts, needsVoice, pageDetail, pageKind, partName, setOf, takesDisplayStyle } from '../../core/lesson-parts';
 import { SUBJECTS, SubjectKey, isSubject, subjectIcon, subjectOf } from '../../core/subjects';
-import { CHECK_LABELS, CheckKey, IF_SKIPPED, Issue, failingChecks, lessonIssues, suggestQuestions, suggestSubject, suggestTitle } from '../../core/lesson-checks';
+import { CHECK_LABELS, CheckKey, IF_SKIPPED, Issue, failingChecks, hasStory, lessonIssues, suggestQuestions, suggestSubject, suggestTitle } from '../../core/lesson-checks';
 import { FormDialog } from '../../shared/form-dialog';
 import { MissingPanel, PublishState, UnitRow } from './missing-panel';
 import { RecordAll } from './record-all';
@@ -186,6 +191,11 @@ export class LessonEditor {
   }
 
   /** Lessons in the Math world show AHA's numeracy level next to the reading level (which sets the size of the words). */
+  /** The lesson has a story but no source yet (needed before publishing). */
+  readonly needsSource = computed(() => {
+    const l = this.lesson();
+    return !!l && hasStory(l) && !l.storySource?.trim();
+  });
   readonly isMath = computed(() => this.lesson()?.subject === 'math' || !!this.lesson()?.numeracyLevel);
 
   // ---------- The page in the middle, and the phone beside it ----------
@@ -821,6 +831,8 @@ export class LessonEditor {
   readonly fmt = formatBytes;
   readonly minChoices = MIN_CHOICES;
   readonly maxChoices = MAX_CHOICES;
+  readonly minPairs = MIN_PAIRS;
+  readonly maxPairs = MAX_PAIRS;
   readonly letters = 'ABCD';
   readonly subjects = SUBJECTS;
 
@@ -1049,7 +1061,7 @@ export class LessonEditor {
     const t = where.target;
     if (t.startsWith('pg-')) this.select(t.slice(3));
     else if (t.startsWith('act-') || t === 'sec-acts') this.select('questions');
-    else if (t === 'f-subject') this.detailsOpen.set(true);
+    else if (t === 'f-subject' || t === 'f-source') this.detailsOpen.set(true);
     else if (t === 'sec-classes') return this.classesOpen.set(true);
     else if (t === 'sec-pack') return this.ribbonTab.set('review');
     setTimeout(() => this.glow(where), 90);
@@ -1608,6 +1620,51 @@ export class LessonEditor {
 
   patchActivity(index: number, changes: Partial<Activity>): void {
     this.patch({ activities: this.lesson()!.activities.map((a, i) => (i === index ? { ...a, ...changes } : a)) });
+  }
+
+  /**
+   * Changes how the child answers. Choices keep their words; true or false gets the two words in the lesson's
+   * language; matching starts from the choices as right-hand items. Undo brings back what was there.
+   */
+  setActivityKind(index: number, kind: ActivityKind): void {
+    const a = this.lesson()!.activities[index];
+    if ((a.kind ?? 'choice') === kind) return;
+    if (kind === 'truefalse') {
+      this.patchActivity(index, { kind, choices: trueFalseWords(this.lesson()!.language), answer: 0, pairs: undefined });
+    } else if (kind === 'match') {
+      const pairs: MatchPair[] = a.pairs?.length
+        ? a.pairs
+        : Array.from({ length: Math.max(MIN_PAIRS, Math.min(MAX_PAIRS, a.kind === 'truefalse' ? 3 : a.choices.length)) }, (_, j) => ({
+            left: '',
+            right: a.kind === 'truefalse' ? '' : (a.choices[j] ?? ''),
+          }));
+      this.patchActivity(index, { kind, pairs, choices: pairs.map((p) => p.right), answer: 0 });
+    } else {
+      const choices = a.kind === 'match' ? (a.pairs ?? []).map((p) => p.right).slice(0, MAX_CHOICES) : ['', '', ''];
+      this.patchActivity(index, { kind: undefined, pairs: undefined, choices: choices.length >= MIN_CHOICES ? choices : ['', '', ''], answer: 0 });
+    }
+    this.say(`Question ${index + 1} is now ${kind === 'truefalse' ? 'true or false' : kind === 'match' ? 'matching' : 'choices'}.`, true);
+  }
+
+  setPair(index: number, pair: number, side: 'left' | 'right', value: string): void {
+    const a = this.lesson()!.activities[index];
+    const pairs = (a.pairs ?? []).map((p, j) => (j === pair ? { ...p, [side]: value } : p));
+    this.patchActivity(index, { pairs, choices: pairs.map((p) => p.right) });
+  }
+
+  addPair(index: number): void {
+    const a = this.lesson()!.activities[index];
+    if ((a.pairs ?? []).length >= MAX_PAIRS) return;
+    const pairs = [...(a.pairs ?? []), { left: '', right: '' }];
+    this.patchActivity(index, { pairs, choices: pairs.map((p) => p.right) });
+  }
+
+  removePair(index: number, pair: number): void {
+    const a = this.lesson()!.activities[index];
+    if ((a.pairs ?? []).length <= MIN_PAIRS) return;
+    const pairs = (a.pairs ?? []).filter((_, j) => j !== pair);
+    this.patchActivity(index, { pairs, choices: pairs.map((p) => p.right) });
+    this.say(`Pair ${pair + 1} removed.`, true);
   }
 
   setChoice(index: number, choice: number, value: string): void {

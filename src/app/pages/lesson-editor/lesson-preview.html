@@ -366,7 +366,7 @@
             } @else if (onActivity(); as a) {
               <!-- While the guide has its moment after SURIIN (guide-moment.ts) taps wait, and the sheet comes after. -->
               <div class="body" [attr.inert]="moment() ? '' : null">
-                <p class="kicker">{{ isCheckpoint() ? 'Tanong ' + (step()!.n + 1) + ' ng ' + questionCount() : 'Pakinggan at piliin' }}</p>
+                <p class="kicker">{{ isCheckpoint() ? 'Tanong ' + (step()!.n + 1) + ' ng ' + questionCount() : a.kind === 'match' ? 'Itugma' : a.kind === 'truefalse' ? 'Tama o mali?' : 'Pakinggan at piliin' }}</p>
                 <div class="ask">
                   <pl-guide [pose]="guidePose()" [size]="76" height="calc(var(--u) * 76)" [hops]="false" [style.visibility]="flying() ? 'hidden' : null" />
                   <div class="bubble q">
@@ -376,13 +376,33 @@
                     <span>{{ a.prompt || 'Tanong' }}</span>
                   </div>
                 </div>
-                <div class="choices" [class.wide]="wideChoices()">
+                @if (a.kind === 'match') {
+                  <!-- Matching: tap a word on the left, then its partner on the right; the number shows the pair. -->
+                  <div class="match">
+                    <div class="col">
+                      @for (pr of a.pairs ?? []; track $index; let i = $index) {
+                        <button type="button" class="choice" [class]="matchState('left', i)" (click)="pickLeft(i)" [attr.aria-pressed]="leftSel() === i">
+                          <b>{{ i + 1 }}</b><span>{{ pr.left || '…' }}</span>
+                        </button>
+                      }
+                    </div>
+                    <div class="col">
+                      @for (r of matchOrder(); track r) {
+                        <button type="button" class="choice" [class]="matchState('right', r)" (click)="pickRight(r)">
+                          <b>{{ leftFor(r) === null ? '' : leftFor(r)! + 1 }}</b><span>{{ (a.pairs ?? [])[r]?.right || '…' }}</span>
+                        </button>
+                      }
+                    </div>
+                  </div>
+                } @else {
+                <div class="choices" [class.wide]="wideChoices() || a.kind === 'truefalse'" [class.tf]="a.kind === 'truefalse'">
                   @for (c of a.choices; track $index; let i = $index) {
                     <button type="button" class="choice" [class]="choiceState(i)" (click)="pick(i)" [attr.aria-pressed]="picked() === i">
-                      <b>{{ letters[i] }}</b><span>{{ c || '…' }}</span>
+                      @if (a.kind === 'truefalse') { <b>{{ i === 0 ? '✓' : '✕' }}</b> } @else { <b>{{ letters[i] }}</b> }<span>{{ c || '…' }}</span>
                     </button>
                   }
                 </div>
+                }
               </div>
               <div class="foot" [class.wait]="!!moment()" [attr.inert]="moment() ? '' : null">
 @if (canBack()) { <ng-container [ngTemplateOutlet]="balik" /> }
@@ -407,7 +427,13 @@
                   } @else {
                     <div class="sheet-head">
                       <span class="badge">!</span>
-                      <div><strong>Ang tamang sagot:</strong><span>{{ letters[a.answer] }}) {{ a.choices[a.answer] }} · babalikan natin ito</span></div>
+                      @if (a.kind === 'match') {
+                        <div><strong>Ang tamang pares:</strong><span>{{ pairsText(a) }} · babalikan natin ito</span></div>
+                      } @else if (a.kind === 'truefalse') {
+                        <div><strong>Ang tamang sagot:</strong><span>{{ a.choices[a.answer] }} · babalikan natin ito</span></div>
+                      } @else {
+                        <div><strong>Ang tamang sagot:</strong><span>{{ letters[a.answer] }}) {{ a.choices[a.answer] }} · babalikan natin ito</span></div>
+                      }
                     </div>
                     <div class="acts">@if (canBack()) { <ng-container [ngTemplateOutlet]="balik" /> }<button type="button" class="cta" (click)="next()">TULOY</button></div>
                   }
