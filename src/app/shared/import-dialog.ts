@@ -3,7 +3,8 @@ import { ImportDraftData } from '../core/import-draft';
 import { ParsedLesson, parseLessonText } from '../core/lesson-import';
 import { MathLesson, parseMathLesson } from '../core/math-import';
 import { formatBytes, plural, uid } from '../core/models';
-import { pdfToItems, pdfToText } from '../core/pdf-text';
+import { PdfLockedError, pdfToItems, readPdf } from '../core/pdf-text';
+import { OfficeText, docxToText, garbledShare, pptxToText } from '../core/office-text';
 import { ProcessError, Processing } from '../core/processing';
 import { SubjectKey, subjectIcon, subjectOf } from '../core/subjects';
 import { SubjectPicker } from './subject-picker';
@@ -51,21 +52,21 @@ import { SubjectPicker } from './subject-picker';
             (dragleave)="dragging.set(false)"
             (drop)="onDrop($event)"
           >
-            <input type="file" accept=".pdf,.txt,application/pdf,text/plain" class="sr-only" (change)="onFile($event)" [disabled]="busy()" />
+            <input type="file" accept=".pdf,.docx,.pptx,.txt,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation" class="sr-only" (change)="onFile($event)" [disabled]="busy()" />
             @if (theme(); as t) { <img class="hero" [src]="icon(t.hero)" alt="" width="64" height="64" /> }
             @if (busy()) {
               <strong>Reading {{ fileName() }}…</strong>
               <span class="muted small">This takes a few seconds.</span>
             } @else {
-              <strong>Drop the lesson PDF here, or click to choose it</strong>
-              <span class="muted small">PDF or .txt · read in this browser, nothing is uploaded</span>
+              <strong>Drop the lesson file here, or click to choose it</strong>
+              <span class="muted small">Word (.docx from Google Docs), PDF (from Canva), slides (.pptx from Google Slides) or .txt · read in this browser, nothing is uploaded</span>
             }
           </label>
           @if (error()) { <p class="error-text" role="alert">{{ error() }}</p> }
           @if (subject() === 'math') {
             <p class="small muted finds">The portal reads the <strong>AHA Math lesson table</strong>: Magic Word, Bata Break, Kwentalakayan, #OOTD and Pabaong Ensayo, with each <strong>Key to Correction</strong>. Bullets, steps and number lists become their own parts, and the phone checks every answer.</p>
           } @else {
-            <p class="small muted finds">The portal looks for the <strong>Story</strong> (title, author, paragraphs), <strong>Comprehension Questions</strong> with A to D choices, and the <strong>Key to Correction</strong>, as in the AHA lesson template. AHA Math lesson tables are read too.</p>
+            <p class="small muted finds">The portal looks for the <strong>Story</strong> (title, author, paragraphs), <strong>Comprehension Questions</strong> with A to D choices, and the <strong>Key to Correction</strong>, as in the AHA lesson template (Word, PDF or slides). The template's <strong>Story source</strong> and <strong>Magic Words</strong> are read, and pictures in a Word file or slide deck come in on their pages. AHA Math lesson tables are read too.</p>
           }
           <div class="actions">
             <button type="button" class="btn btn-ghost" (click)="step.set('subject')">Back</button>
@@ -181,12 +182,17 @@ export class ImportDialog {
     this.fileName.set(file.name);
     const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
     const isText = file.type.startsWith('text/') || /\.txt$/i.test(file.name);
-    if (!isPdf && !isText) return this.error.set('Choose a PDF or a .txt file. For a Word file, save it as PDF first.');
+    const isDocx = /\.docx$/i.test(file.name);
+    const isPptx = /\.pptx$/i.test(file.name);
+    if (/\.(doc|ppt)$/i.test(file.name)) return this.error.set('This is an old Word or PowerPoint file. Save it as .docx or .pptx (or as PDF) and choose that.');
+    if (!isPdf && !isText && !isDocx && !isPptx) return this.error.set('Choose a Word file (.docx), a PDF, a slide deck (.pptx) or a .txt file.');
     if (file.size > 15 * 1024 * 1024) return this.error.set('That file is larger than 15 MB. Lesson files are usually under 1 MB.');
     this.busy.set(true);
     let text = '';
     let parsed = null as ParsedLesson | null; // filled in by a step below
     let math = null as MathLesson | null; // an AHA Math lesson (the section table), found in the first step
+    let office = null as OfficeText | null; // a Word file or slide deck: its text, pictures and layout notes
+    let notes: string[] = [];
     const r = await this.processing.run({
       title: 'Reading your lesson file',
       detail: file.name,
@@ -194,11 +200,18 @@ export class ImportDialog {
       errors: 'inline',
       steps: [
         {
-          label: isPdf ? 'Opening the PDF' : 'Opening the text file',
+          label: isPdf ? 'Opening the PDF' : isDocx ? 'Opening the Word file' : isPptx ? 'Opening the slides' : 'Opening the text file',
           detail: `${formatBytes(file.size)} · read in this browser, nothing is uploaded`,
           run: async () => {
+            if (isDocx || isPptx) {
+              office = await (isDocx ? docxToText(file) : pptxToText(file));
+              text = office.text;
+              notes = office.notes;
+              return;
+            }
             if (isPdf) math = parseMathLesson(await pdfToItems(file), uid);
-            if (!math) text = isPdf ? await pdfToText(file) : await file.text();
+            if (!math && isPdf) ({ text, notes } = await readPdf(file));
+            else if (!math) text = await file.text();
           },
         },
         {
@@ -213,10 +226,28 @@ export class ImportDialog {
               return;
             }
             if (!text.trim()) {
-              throw new ProcessError('No text could be read from this file. It may be a scanned picture of the page: save the lesson from Word or Google Docs as PDF and upload that.');
+              throw new ProcessError(
+                isPdf
+                  ? 'No text could be read from this file. It may be a scanned picture of the page, or a Canva design saved with its text turned into pictures: download the lesson from Google Docs as Word (.docx) and upload that.'
+                  : 'No text was found in this file.',
+              );
+            }
+            // Decorative fonts (often in Canva PDFs) can come out as nonsense letters.
+            const garbled = garbledShare(text);
+            if (garbled > 0.5) {
+              throw new ProcessError(
+                'The words in this file came out as nonsense letters. This happens with decorative fonts in Canva: change the story text to a plain font (such as Nunito or Arial) and download the PDF again, or put the lesson in the AHA lesson template in Google Docs and upload the Word file.',
+              );
             }
             parsed = parseLessonText(text);
             if (!parsed.paragraphs.length) throw new ProcessError(parsed.warnings[0] ?? 'No story text was found.');
+            if (garbled > 0.12) {
+              parsed.warnings.unshift(
+                `Some words (about ${Math.round(garbled * 100)}%) came out as nonsense letters, likely from a decorative font. Check the pages and fix those words, or change the font to a plain one and upload again.`,
+              );
+            }
+            parsed.warnings.push(...notes);
+            if (office?.pictures.length) parsed.pictures = office.pictures;
           },
         },
         {
@@ -237,9 +268,9 @@ export class ImportDialog {
       ],
       done: () => ({ title: 'Lesson file read', detail: math?.title ?? parsed?.title, quiet: true }),
       errorText: (err) => {
-        if (err instanceof ProcessError) return err.message;
+        if (err instanceof ProcessError || err instanceof PdfLockedError) return err.message;
         console.error(err);
-        return 'This file could not be read. Try saving it again as PDF.';
+        return isDocx || isPptx ? 'This file could not be read. Open it and save it again as .docx or .pptx, or as PDF.' : 'This file could not be read. Try saving it again as PDF.';
       },
     });
     this.busy.set(false);

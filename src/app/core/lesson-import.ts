@@ -20,6 +20,14 @@ export interface ParsedLesson {
   paragraphs: string[];
   questions: ImportedQuestion[];
   warnings: string[];
+  /** Where the story comes from, when the file says ("Story source: …"). */
+  source?: string;
+  /** The Magic Word part: new words and their meanings. They are practised first. */
+  magicWords?: { word: string; meaning: string }[];
+  /** Pictures read from a Word file or slide deck (set by the import pop-up). */
+  pictures?: Blob[];
+  /** For each paragraph: the index of its picture in `pictures`, or -1. */
+  pictureOf?: number[];
 }
 
 export interface PlannedLesson {
@@ -29,6 +37,8 @@ export interface PlannedLesson {
   minutes: number;
   reviewWords: string[];
   practice: { prompt: string; choices: string[]; answer: number }[];
+  /** For each paragraph: the index of its picture in the file's pictures, or -1. */
+  pictures: number[];
 }
 
 export interface UnitPlan {
@@ -39,6 +49,15 @@ export interface UnitPlan {
 const STORY_MARK = /^(story|kuwento|kwento)$/i;
 const QUESTIONS_MARK = /^(comprehension questions|questions|mga tanong|tanong)\b/i;
 const KEY_MARK = /^(key to corrections?|answer key|susi sa pagwawasto|susi)\b/i;
+/** AHA's routine part for new words (the standard lesson template). */
+const MAGIC_MARK = /^(magic words?|mga bagong salita)\b/i;
+/** The other routine parts: read past (they are made in the editor), and named on the review page. */
+const OTHER_MARK = /^(gawain checklist|bata break|#?\s?ootd|pabaong ensayo|hugot of the day)\b/i;
+const SOURCE_LINE = /^(story source|source of the story|pinagmulan ng kuwento|pinagmulan)\s*[:：]\s*(.*)$/i;
+const MAGIC_LINE = /^(?:[-•*]|\d{1,2}[.)])?\s*(.+?)\s+[-–—:=]\s+(.+)$/;
+const PICTURE_MARK = /^\[\[picture:(\d+)\]\]$/;
+/** A note for the teacher in the standard template, "[ … ]": never part of the lesson. */
+const NOTE_LINE = /^\[(?!\[)[^\]]*\]$/;
 const QUESTION_LINE = /^(\d{1,2})[.)]\s+(.+)$/;
 const OPTION_LINE = /^([A-Da-d])[.)]\s+(.+)$/;
 const KEY_LINE = /^(\d{1,2})[.)]?\s*[-:]?\s*\(?([A-Da-d])\)?(?:[\s.)]|$)/;
@@ -94,8 +113,15 @@ export function parseLessonText(text: string): ParsedLesson {
   const paragraphs: string[] = [];
   const questionLines: string[] = [];
   const keyLines: string[] = [];
+  let source = '';
+  const magicWords: { word: string; meaning: string }[] = [];
+  const otherParts: string[] = [];
+  // Pictures wait for the next story paragraph (a picture usually stands above the words it shows).
+  const pictureOf: number[] = [];
+  const pending: number[] = [];
+  let picturesLeft = 0;
 
-  type Section = 'head' | 'story' | 'questions' | 'key';
+  type Section = 'head' | 'story' | 'questions' | 'key' | 'magic' | 'other';
   let section: Section = 'head';
   const all = blocks(text);
   const hasStoryMark = all.some((b) => b.some((l) => STORY_MARK.test(l)));
@@ -104,14 +130,42 @@ export function parseLessonText(text: string): ParsedLesson {
   for (const block of all) {
     let storyLines: string[] = [];
     const flushStory = () => {
-      if (storyLines.length) paragraphs.push(joinLines(storyLines));
+      if (storyLines.length) {
+        paragraphs.push(joinLines(storyLines));
+        pictureOf.push(pending.length ? pending.shift()! : -1);
+      }
       storyLines = [];
     };
     for (const line of block) {
-      if (STORY_MARK.test(line)) { section = 'story'; continue; }
-      if (QUESTIONS_MARK.test(line)) { flushStory(); section = 'questions'; continue; }
+      const pic = PICTURE_MARK.exec(line);
+      if (pic) {
+        flushStory();
+        if (section === 'head' || section === 'story') pending.push(+pic[1]);
+        else picturesLeft++;
+        continue;
+      }
+      const src = SOURCE_LINE.exec(line);
+      if (src) {
+        if (src[2].trim()) source = clean(src[2]).replace(/^[“"]|[”"]$/g, '');
+        continue;
+      }
+      if (STORY_MARK.test(line)) { flushStory(); section = 'story'; continue; }
+      if (QUESTIONS_MARK.test(line) || /^(kwentalakayan|kuwentalakayan)\b/i.test(line)) { flushStory(); section = 'questions'; continue; }
       if (KEY_MARK.test(line)) { flushStory(); section = 'key'; continue; }
-      if (RULE_LINE.test(line)) continue;
+      if (MAGIC_MARK.test(line) && line.length < 60) { flushStory(); section = 'magic'; continue; }
+      if (OTHER_MARK.test(line) && line.length < 70) {
+        flushStory();
+        section = 'other';
+        otherParts.push(line.split(/[:·–—]/)[0].trim());
+        continue;
+      }
+      if (RULE_LINE.test(line) || NOTE_LINE.test(line)) continue;
+      if (section === 'other') continue;
+      if (section === 'magic') {
+        const m = MAGIC_LINE.exec(line);
+        if (m && m[1].length <= 30) magicWords.push({ word: clean(m[1]), meaning: clean(m[2]) });
+        continue;
+      }
 
       if (section === 'head') {
         if (LABEL_LINE.test(line) && line.length < 60) labelParts.push(line);
@@ -123,6 +177,8 @@ export function parseLessonText(text: string): ParsedLesson {
           title = line;
           continue;
         }
+        // The story's title again, above the story (the template has the lesson title at the top too).
+        if (title && !paragraphs.length && !storyLines.length && line.toLowerCase() === title.toLowerCase()) continue;
         if (!author && !paragraphs.length && !storyLines.length && (/^\(.{2,60}\)$/.test(line) || /^(ni|by|isinulat ni)\s/i.test(line))) {
           author = line.replace(/^\(|\)$/g, '').replace(/^(ni|by|isinulat ni)\s+/i, '').trim();
           continue;
@@ -170,6 +226,10 @@ export function parseLessonText(text: string): ParsedLesson {
     if (a !== undefined && a < q.choices.length) q.answer = a;
   }
 
+  // Pictures after the last paragraph go on the last pages that have none.
+  for (let i = paragraphs.length - 1; i >= 0 && pending.length; i--) if (pictureOf[i] < 0) pictureOf[i] = pending.pop()!;
+  picturesLeft += pending.length;
+
   if (!paragraphs.length) warnings.push('No story text was found. Check that the file has a "Story" section.');
   if (!title) warnings.push('No story title was found. Type one in before creating the unit.');
   if (!questions.length) warnings.push('No comprehension questions were found. The checkpoint will need questions added by hand.');
@@ -178,8 +238,32 @@ export function parseLessonText(text: string): ParsedLesson {
   const odd = questions.filter((q) => q.choices.length < 2 || q.choices.length > 4).map((q) => q.number);
   if (odd.length) warnings.push(`Question ${odd.join(', ')} needs 2 to 4 choices.`);
   for (const p of paragraphs) if (p.length > 400) { warnings.push('Some paragraphs are long; they were split into shorter pages.'); break; }
+  if (picturesLeft) warnings.push(`${picturesLeft === 1 ? '1 picture' : `${picturesLeft} pictures`} outside the story (in the questions or other parts) ${picturesLeft === 1 ? 'was' : 'were'} left out. Add ${picturesLeft === 1 ? 'it' : 'them'} in the editor if needed.`);
+  if (otherParts.length) {
+    const named = [...new Set(otherParts)].filter((n) => !(paragraphs.length && /^bata break/i.test(n)));
+    if (named.length) warnings.push(`Read past: ${named.join(', ')}. These parts are not made into pages by the import yet; add them in the editor.`);
+  }
 
-  return { title: toTitle(title), author, label: labelParts.map(toTitle).join(' · '), paragraphs: paragraphs.flatMap(splitLong), questions, warnings };
+  // Long paragraphs become several pages; the picture stays with the first.
+  const pages: string[] = [];
+  const pics: number[] = [];
+  paragraphs.forEach((p, i) =>
+    splitLong(p).forEach((part, j) => {
+      pages.push(part);
+      pics.push(j === 0 ? pictureOf[i] : -1);
+    }),
+  );
+  return {
+    title: toTitle(title),
+    author,
+    label: labelParts.map(toTitle).join(' · '),
+    paragraphs: pages,
+    questions,
+    warnings,
+    ...(source ? { source } : {}),
+    ...(magicWords.length ? { magicWords } : {}),
+    ...(pics.some((n) => n >= 0) ? { pictureOf: pics } : {}),
+  };
 }
 
 /** "HATING KAPATID" becomes "Hating Kapatid"; mixed-case titles are kept. */
@@ -292,11 +376,23 @@ export function planUnit(parsed: ParsedLesson, lessonCount: number, title = pars
   const groups = splitParagraphs(parsed.paragraphs, lessonCount);
   const vocab = vocabulary(parsed.paragraphs);
   const taken = new Set<string>();
-  const words = groups.map((g) => pickReviewWords(g, vocab, taken).map((w) => (taken.add(w), w)));
+  // The file's Magic Words come first, in the part where each one is first read.
+  const magic = (parsed.magicWords ?? []).map((m) => m.word.toLowerCase()).filter((w) => /^[\p{L}'’-]+$/u.test(w));
+  const words = groups.map((g) => {
+    const inPart = new Set(tokenize(g.join(' ')).map((w) => w.toLowerCase()));
+    const first = magic.filter((w) => inPart.has(w) && !taken.has(w)).slice(0, 3);
+    first.forEach((w) => taken.add(w));
+    return [...first, ...pickReviewWords(g, vocab, taken, 3 - first.length).map((w) => (taken.add(w), w))];
+  });
   const pool = [...taken];
+  // Groups are the paragraphs in order, so each group's pictures are the next slice of pictureOf.
+  let offset = 0;
   const lessons = groups.map((g, i): PlannedLesson => {
     const n = g.reduce((s, p) => s + countWords(p), 0);
+    const pictures = g.map((_, j) => parsed.pictureOf?.[offset + j] ?? -1);
+    offset += g.length;
     return {
+      pictures,
       title: `${title || 'Story'} · Part ${i + 1}`,
       paragraphs: g,
       words: n,

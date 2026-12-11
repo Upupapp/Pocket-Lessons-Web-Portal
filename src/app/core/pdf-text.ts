@@ -2,7 +2,32 @@
  * Reads the text of a PDF in the browser with pdf.js (no server needed).
  * Lines are rebuilt from the text positions; a wider gap between lines becomes a blank line (a new paragraph).
  * Small print (footers) and lines repeated on every page are left out.
+ * The reader also notes layouts it can't follow (two columns, tables) and how many lines it left out, for the review page.
  */
+
+/** A PDF locked with a password (pdf.js names its error PasswordException). */
+export class PdfLockedError extends Error {
+  constructor() {
+    super('This PDF is locked with a password. Open it, save a copy without the password (or print it to a new PDF), and upload that copy.');
+  }
+}
+
+async function openPdf(file: Blob) {
+  const pdfjs = await import('pdfjs-dist');
+  pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
+  try {
+    return await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  } catch (err) {
+    if ((err as { name?: string })?.name === 'PasswordException') throw new PdfLockedError();
+    throw err;
+  }
+}
+
+export interface PdfText {
+  text: string;
+  /** Layout warnings for the review page. */
+  notes: string[];
+}
 
 interface Line {
   page: number;
@@ -17,9 +42,7 @@ const CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
 
 /** Every piece of text on every page, with its position (for the Math lesson table, see math-import.ts). */
 export async function pdfToItems(file: Blob): Promise<import('./math-import').TextItem[][]> {
-  const pdfjs = await import('pdfjs-dist');
-  pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  const doc = await openPdf(file);
   const pages = [];
   for (let n = 1; n <= doc.numPages; n++) {
     const content = await (await doc.getPage(n)).getTextContent();
@@ -37,13 +60,21 @@ export async function pdfToItems(file: Blob): Promise<import('./math-import').Te
 }
 
 export async function pdfToText(file: Blob): Promise<string> {
-  const pdfjs = await import('pdfjs-dist');
-  pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  return (await readPdf(file)).text;
+}
+
+/** Text pieces further apart than this (in PDF points) are in different columns or table cells. */
+const COLUMN_GAP = 24;
+
+export async function readPdf(file: Blob): Promise<PdfText> {
+  const doc = await openPdf(file);
 
   const lines: Line[] = [];
+  let twoColumnPages = 0;
+  let tablePages = 0;
   for (let n = 1; n <= doc.numPages; n++) {
     const page = await doc.getPage(n);
+    const width = page.getViewport({ scale: 1 }).width;
     const content = await page.getTextContent();
     const rows: { y: number; height: number; parts: { x: number; end: number; str: string }[] }[] = [];
     for (const item of content.items) {
@@ -59,6 +90,20 @@ export async function pdfToText(file: Blob): Promise<string> {
       } else rows.push({ y, height: item.height, parts: [part] });
     }
     rows.sort((a, b) => b.y - a.y);
+    // Layout: a row made of pieces far apart is two columns side by side, or the cells of a table.
+    let twoCols = 0;
+    let cells = 0;
+    for (const r of rows) {
+      const parts = [...r.parts].sort((a, b) => a.x - b.x);
+      const starts = [parts[0].x];
+      parts.forEach((p, i) => {
+        if (i && p.x - parts[i - 1].end > COLUMN_GAP) starts.push(p.x);
+      });
+      if (starts.length >= 3) cells++;
+      else if (starts.length === 2 && starts[1] > width * 0.35 && starts[1] < width * 0.65) twoCols++;
+    }
+    if (rows.length >= 6 && twoCols >= Math.max(6, rows.length * 0.4)) twoColumnPages++;
+    if (cells >= Math.max(4, rows.length * 0.25)) tablePages++;
     for (const r of rows) {
       r.parts.sort((a, b) => a.x - b.x);
       const text = r.parts.reduce((acc, p, i) => {
@@ -70,7 +115,7 @@ export async function pdfToText(file: Blob): Promise<string> {
     }
   }
   await doc.destroy();
-  if (!lines.length) return '';
+  if (!lines.length) return { text: '', notes: [] };
 
   // Body text size: the most common line height.
   const counts = new Map<number, number>();
@@ -102,5 +147,16 @@ export async function pdfToText(file: Blob): Promise<string> {
     else if (prev.page !== l.page) out += (TERMINAL.test(prev.text) ? '\n\n' : '\n') + l.text;
     else out += (prev.y - l.y > step * 1.5 ? '\n\n' : '\n') + l.text;
   });
-  return out;
+
+  const notes: string[] = [];
+  const pages = (n: number) => (n === 1 ? '1 page' : `${n} pages`);
+  if (twoColumnPages) notes.push(`${pages(twoColumnPages)} of the file ${twoColumnPages === 1 ? 'has' : 'have'} two columns side by side: the lines were read across both columns. Check the story reads in the right order, or put it in one column and upload it again.`);
+  if (tablePages) notes.push(`${pages(tablePages)} of the file ${tablePages === 1 ? 'has' : 'have'} a table: its cells were read row by row. Check that the questions and choices came out right.`);
+  // Page numbers are always left out and need no word; other left-out lines might be part of the lesson.
+  const left = lines.filter((l) => !kept.includes(l) && !/^(page\s*|pahina\s*)?\d{1,3}(\s*(of|\/)\s*\d{1,3})?$/i.test(l.text));
+  if (left.length) {
+    const sample = [...new Set(left.map((l) => l.text))].slice(0, 2).map((t) => `“${t.length > 40 ? t.slice(0, 40) + '…' : t}”`).join(', ');
+    notes.push(`${left.length === 1 ? '1 line was' : `${left.length} lines were`} left out as headers, footers or small print (for example ${sample}). Check that no story lines are missing.`);
+  }
+  return { text: out, notes };
 }

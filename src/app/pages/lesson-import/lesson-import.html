@@ -193,6 +193,7 @@
             <div><strong>{{ totalWords() }}</strong><span>words</span></div>
             <div><strong>{{ p.questions.length }}</strong><span>questions</span></div>
             <div [class.warn]="keyed() < p.questions.length"><strong>{{ keyed() }} / {{ p.questions.length }}</strong><span>answers in the key</span></div>
+            @if (pictureCount()) { <div><strong>{{ pictureCount() }}</strong><span>{{ pictureCount() === 1 ? 'picture' : 'pictures' }}</span></div> }
           </div>
           @for (w of p.warnings; track w) { <p class="warning" role="alert">{{ w }}</p> }
         </section>
@@ -233,6 +234,14 @@
             </label>
             <pl-language-field [value]="language()" (changed)="language.set($event)" />
             <div class="field wide">
+              <label class="label" for="story-source">Story source</label>
+              <div class="source-row">
+                <input id="story-source" class="input" [class.need]="!storySource().trim()" [ngModel]="storySource()" (ngModelChange)="storySource.set($event)" placeholder="Book title and author" maxlength="300" />
+                <button type="button" class="btn btn-ghost btn-sm" [class.on]="storySource() === 'Original'" (click)="storySource.set('Original')">Original story</button>
+              </div>
+              <span class="hint">{{ storySource().trim() ? 'Saved in every lesson of this story.' : 'Needed before publishing: credit the book, or choose “Original story”. You can also add it later.' }}</span>
+            </div>
+            <div class="field wide">
               <span class="label" id="count-label">Short lessons</span>
               <div class="seg" role="radiogroup" aria-labelledby="count-label">
                 @for (n of counts(); track n) {
@@ -257,7 +266,7 @@
                   <div class="node-body">
                     <div class="node-top">
                       <strong>{{ l.title }}</strong>
-                      <span class="pill pill-grey">{{ l.paragraphs.length }} {{ l.paragraphs.length === 1 ? 'page' : 'pages' }} · {{ l.words }} words · {{ l.minutes }} min</span>
+                      <span class="pill pill-grey">{{ l.paragraphs.length }} {{ l.paragraphs.length === 1 ? 'page' : 'pages' }} · {{ l.words }} words · {{ l.minutes }} min@if (picturesIn(l)) { · {{ picturesIn(l) }} {{ picturesIn(l) === 1 ? 'picture' : 'pictures' }} }</span>
                     </div>
                     <p class="quote">{{ excerpt(l.paragraphs[0]) }}</p>
                     @if (l.reviewWords.length) {

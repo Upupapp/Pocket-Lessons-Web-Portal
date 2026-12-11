@@ -75,11 +75,12 @@ describe('parseLessonText', () => {
   });
 
   it('drops the invisible characters a PDF leaves for icons (the server cannot store U+0000)', () => {
-    // As in "LESSON 1 - MATH KS1 - Number Form.pdf": each section heading starts with an icon that has no letter.
-    const p = parseLessonText('Ang Bola\n\n\u0000 Magic Word: bola.\n\n\u0000 Bata Break: May bola si Ana.\u0007');
+    // As in "LESSON 1 - MATH KS1 - Number Form.pdf": each section starts with an icon that has no letter.
+    // (Lines that start with an AHA routine part, like "Magic Word:", are read as parts since Plan 04, so plain lines here.)
+    const p = parseLessonText('Ang Bola\n\n\u0000 Ito ang bola.\n\n\u0000 May bola si Ana.\u0007');
     const all = [p.title, ...p.paragraphs].join(' ');
     expect(all).not.toMatch(/[\u0000-\u0008]/);
-    expect(p.paragraphs).toEqual(['Magic Word: bola.', 'Bata Break: May bola si Ana.']);
+    expect(p.paragraphs).toEqual(['Ito ang bola.', 'May bola si Ana.']);
   });
 });
 

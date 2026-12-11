@@ -41,6 +41,8 @@ h2 { font-family: var(--serif); font-size: 21px; margin-bottom: 6px; }
 .warning { margin-top: 10px; padding: 10px 12px; border-radius: var(--r-md); background: var(--amber-bg); color: var(--amber); font-size: 14px; font-weight: 700; }
 
 .settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 12px; }
+.settings .wide { grid-column: 1 / -1; }
+.source-row { display: flex; gap: 8px; align-items: center; .input { flex: 1; min-width: 0; } .btn { white-space: nowrap; } .btn.on { background: var(--mint); border-color: var(--teal); color: var(--teal); } }
 .wide { grid-column: 1 / -1; }
 .seg { display: flex; flex-wrap: wrap; gap: 8px; }
 .seg button {

@@ -6,15 +6,18 @@ import { ImportDialog } from '../../shared/import-dialog';
 import { DataService } from '../../core/data.service';
 import {
   ParsedLesson,
+  PlannedLesson,
   WORDS_PER_LESSON,
   countWords,
   planUnit,
   suggestedLessonCount,
 } from '../../core/lesson-import';
-import { AnswerType, BlockType, LEVELS, LEVEL_HINT, LessonPage, Level, NUMERACY_HINT, NUMERACY_LEVELS, NumeracyLevel, PASS_MARK, Unit, plural } from '../../core/models';
+import { AnswerType, BlockType, LEVELS, LEVEL_HINT, LessonPage, Level, NUMERACY_HINT, NUMERACY_LEVELS, NumeracyLevel, PASS_MARK, Unit, plural, uid } from '../../core/models';
 import { ANSWER_TYPES, MathLesson, setsOf } from '../../core/math-import';
 import { apiMode } from '../../core/api';
 import { Processing } from '../../core/processing';
+import { media } from '../../core/storage';
+import { shrinkPicture } from '../../shared/picture';
 import { Guide } from '../../shared/guide';
 import { SubjectPicker } from '../../shared/subject-picker';
 import { SubjectKey, detectLanguage, subjectOf, suggestSubject } from '../../core/subjects';
@@ -66,6 +69,10 @@ export class LessonImport {
     return lv ? NUMERACY_HINT[lv] : "AHA's level for these Math lessons. You can also set it later in each lesson.";
   });
   readonly language = signal<string>('Tagalog');
+  /** "Original", or the book's title and author: from the file's "Story source" line, or its title and author. */
+  readonly storySource = signal('');
+  /** Pictures from a Word file or slide deck that stand on a story page. */
+  readonly pictureCount = computed(() => new Set((this.parsed()?.pictureOf ?? []).filter((n) => n >= 0)).size);
   readonly count = signal(1);
   readonly suggested = signal(1);
   /** The subject world the teacher confirmed. Lessons can't be created until there is one. */
@@ -117,6 +124,7 @@ export class LessonImport {
     this.math.set(null);
     this.parsed.set(parsed);
     this.title.set(parsed.title);
+    this.storySource.set(parsed.source ?? (parsed.author ? `${parsed.title}, ${parsed.author}` : ''));
     this.subject.set(d.subject);
     this.changing.set(false);
     const lang = detectLanguage(parsed.paragraphs.join(' '));
@@ -221,12 +229,33 @@ export class LessonImport {
     const p = parsed.paragraphs.length;
     const lessons = `${n} short lesson${n === 1 ? '' : 's'}`;
     let unit: Unit | undefined;
+    // Pictures from a Word file or slide deck: made phone-sized and saved before the lessons that show them.
+    const used = [...new Set((parsed.pictureOf ?? []).filter((i) => i >= 0 && parsed.pictures?.[i]))];
+    const saved = new Map<number, { id: string; bytes: number }>();
     await this.processing.run({
       title: 'Creating your lessons',
       detail: `${title} · from ${this.fileName() || 'your file'}`,
       from: event,
       steps: [
         { label: 'Reading the story and questions', detail: `${p} paragraph${p === 1 ? '' : 's'} and ${q} question${q === 1 ? '' : 's'} found` },
+        ...(used.length
+          ? [
+              {
+                label: `Adding ${plural(used.length, 'picture')} to the pages`,
+                detail: apiMode ? 'Made phone-sized and sent to the server' : 'Made phone-sized for the phone',
+                run: async () => {
+                  for (const i of used) {
+                    if (saved.has(i)) continue;
+                    const src = parsed.pictures![i];
+                    const blob = await shrinkPicture(new File([src], `picture-${i + 1}`, { type: src.type }));
+                    const id = uid('img');
+                    await media.put(id, blob);
+                    saved.set(i, { id, bytes: blob.size });
+                  }
+                },
+              },
+            ]
+          : []),
         {
           label: `Splitting it into ${lessons}`,
           detail: `${plan.lessons.map((_, i) => `Part ${i + 1}`).join(', ')} and a checkpoint`,
@@ -242,6 +271,8 @@ export class LessonImport {
                 subject,
               },
               plan,
+              saved,
+              this.storySource().trim() || undefined,
             );
           },
         },
@@ -260,6 +291,10 @@ export class LessonImport {
       ],
       done: { title: `${n} lesson${n === 1 ? '' : 's'} created`, detail: `${title} · ${world.childEn}` },
     });
+  }
+
+  picturesIn(l: PlannedLesson): number {
+    return l.pictures.filter((n) => n >= 0).length;
   }
 
   subjectName(key: SubjectKey): string {
