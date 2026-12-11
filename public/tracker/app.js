@@ -29,7 +29,8 @@
   const NUM_LEVELS = ['Beginner', '1-Digit Recognition', '2-Digit Recognition', 'Subtraction', 'Division', 'Word Problem'];
   let LEVELS = READ_LEVELS;
   const ROUND = { bl: 'Baseline', ml: 'Midline', el: 'Endline' };
-  const REASONS = ['Sick', 'Family matter', 'Weather or flood', 'Transportation', 'School activity', 'Not known yet', 'Others'];
+  // AHA's reasons for Excused and Absent (their answer to Q6). Marks made earlier keep the reason they have.
+  const REASONS = ['Sick', 'Relocated', 'Schedule Conflict', 'Weather', 'Employment', 'Unavailability of Parents', 'Transportation'];
   // AHA's own CDT dropdown lists (Sunrise "Copy of CDT").
   const CDT_SCHED = ['Morning', 'Afternoon', 'Whole Day'];
   const CDT_REASONS = ['Natl. Holiday', 'Local Holiday', 'Community Event', 'Natural Disaster', 'Fire'];
@@ -51,8 +52,34 @@
   const addDays = (iso, n) => { const d = new Date(`${iso}T00:00`); d.setDate(d.getDate() + n); return localIso(d); };
   const isIso = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
   const dayLabel = (days) => days.slice().sort((a, b) => a - b).map((i) => DAY[i]).join(', ');
-  const cf = (v) => (v >= 75 ? 'cf-g' : v >= 50 ? 'cf-y' : v > 0 ? 'cf-r' : 'cf-0'); // AHA's colour rule for rates
+  const rateCls = (v) => (v >= 75 ? 'c-good' : v >= 50 ? 'c-warn' : v > 0 ? 'c-bad' : 'c-faint'); // AHA's colour rule for rates
   const normMi = (v) => (/^[A-Za-zÑñ]\.?$/.test(v) ? `${v.replace('.', '').toUpperCase()}.` : v);
+  // The portal's icons, stroked on a 24 grid.
+  const I = {
+    check: '<path d="M19.5 6.5 9.5 16.5 4.5 11.5"/>',
+    calx: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="m10 13 4 4m0-4-4 4"/>',
+    cal: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+    mark: '<rect x="4.5" y="4" width="15" height="17" rx="2.5"/><path d="M9 3h6v2.5H9z"/><path d="m8.8 13.2 2.2 2.2 4.4-4.6"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    keys: '<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9"/>',
+    chart: '<path d="M5 20v-8"/><path d="M12 20V5"/><path d="M19 20v-5"/>',
+    hist: '<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3.5 4.5v4h4"/><path d="M12 8v4.2l3 1.8"/>',
+    sliders: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+    x: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+    up: '<path d="M12 19V5.5"/><path d="m6.5 11 5.5-5.5 5.5 5.5"/>',
+    dn: '<path d="M12 5v13.5"/><path d="m6.5 13 5.5 5.5 5.5-5.5"/>',
+    right: '<path d="M5 12h13.5"/><path d="m13 6.5 5.5 5.5-5.5 5.5"/>',
+    info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><path d="M12 7.8v.1"/>',
+    down: '<path d="m6.5 9.5 5.5 5.5 5.5-5.5"/>',
+    warn: '<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.5"/><path d="M12 17.2v.1"/>',
+    pen: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+    undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+    redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>',
+  };
+  const ord = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
+  const ic = (n, cls = '') => `<svg class="i${cls ? ` ${cls}` : ''}" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+  // Six levels, light to dark green: the portal's level ramp (checked for colour-blind readers, 7 Dec mock-ups).
+  const LVHEX = ['#b5dccb', '#86bfa9', '#5da58c', '#3b8a70', '#216f57', '#0f5241'];
   function classDays(from, to, days) {
     const out = [];
     for (let d = from, n = 0; d <= to && n < 800; d = addDays(d, 1), n++) if (days.includes(weekday(d))) out.push(d);
@@ -125,15 +152,18 @@
   if (DS !== 'server') { try { S = JSON.parse(localStorage.getItem(KEY)); } catch { S = null; } }
   if (!S || S.v !== 3 || S.day !== TODAY) S = fresh(); // a new day starts from the file again
   S.history = S.history || [];
+  S.part = S.part === 'lev' ? 'lev' : 'att'; // a class sheet's two views: Attendance, or Levels & anecdotes
   // The tracker as the server keeps it: every class's dates (with those still to come), the CDT list, the history.
   function toDoc() {
     const sections = {};
     for (const [k, s] of Object.entries(S.secs)) {
       sections[k] = {
         name: s.name, teacher: s.teacher, dates: fullDates(s), ...(s.days ? { days: s.days } : {}),
+        // Linked to a class in Pocket Lessons (Plan 02): each row is a child enrolled in it.
+        ...(s.classId ? { classId: s.classId } : {}),
         rows: s.rows.map((r) => ({
           sur: r.sur, first: r.first, mi: r.mi, marks: fullMarks(s, r), notes: r.notes, bl: r.bl, ml: r.ml, el: r.el, anec: r.anec,
-          ...(r.joined ? { joined: r.joined } : {}), ...(r.left ? { left: r.left } : {}),
+          ...(r.joined ? { joined: r.joined } : {}), ...(r.left ? { left: r.left } : {}), ...(r.lid ? { lid: r.lid } : {}),
         })),
       };
     }
@@ -149,6 +179,16 @@
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* private window: works without saving */ }
   };
   if (DS === 'server') {
+    // After a save: the children the server matched or made for the rows of linked class sheets (same rows, same order).
+    window.addEventListener('message', (e) => {
+      if (e.origin !== location.origin || !e.data || e.data.type !== 'lids') return;
+      for (const [k, list] of Object.entries(e.data.lids || {})) {
+        const s = S.secs[k];
+        if (!s || !Array.isArray(list) || list.length !== s.rows.length) continue;
+        s.rows.forEach((r, i) => { if (list[i]) r.lid = list[i]; });
+      }
+      lastDoc = JSON.stringify(toDoc());
+    });
     window.addEventListener('message', (e) => {
       if (e.origin !== location.origin || !e.data || e.data.type !== 'status') return;
       const el = $('#saveState');
@@ -271,105 +311,177 @@
   const compact = () => window.innerWidth < 860;
   const schedText = (s) => [s.meta.label, s.meta.time].filter(Boolean).join(' · ');
 
-  // ------------------------------------------------------------------ the sheet
-  const W = { date: 26, dp: 50, pc: 66, bl: 116, ml: 116, el: 96, pn: 30, res: 92, anec: 230 };
-  const leftCols = () => (compact() ? [26, 132, 8] : [30, 106, 118, 36, 12]);
-  const lefts = () => { const w = leftCols(); return w.map((_, i) => w.slice(0, i).reduce((a, b) => a + b, 0)); };
+  // ------------------------------------------------------------------ the class sheet (AHA's columns, the portal's look)
+  // Two views of the same rows, as in AHA's sheet: Attendance (a column per class day, the whole-year totals pinned on
+  // the right) and Levels & anecdotes (the totals again, then Baseline, Midline, Endline, progress and the anecdote).
+  const DW = 38, CXW = 24, RW = [88, 84]; // a class day, a day with no class, the two whole-year columns
+  const nameCols = () => (compact() ? [30, 132] : [38, 124, 132, 40]);
+  const nameLefts = () => { const w = nameCols(); return w.map((_, i) => w.slice(0, i).reduce((a, b) => a + b, 0)); };
+  const frozenW = () => nameCols().reduce((a, b) => a + b, 0);
+  const teacherText = (t) => (!t ? '' : /^(tr\.?|teacher)\s/i.test(t) ? t : `Teacher ${t}`);
+  const pct2 = (v) => `${v.toFixed(2)}%`;
+  /** A frozen (sticky) cell on the left: No. and the name columns. */
+  function fzCell(i, cls, inner, tag = 'td', attrs = '', span = 1) {
+    const L = nameLefts(), last = L.length - 1;
+    return `<${tag} class="fz${i === 0 ? ' f0' : ''}${i + span - 1 === last ? ' freeze' : ''}${cls ? ` ${cls}` : ''}" style="left:${L[i]}px"${span > 1 ? ` colspan="${span}"` : ''}${attrs}>${inner}</${tag}>`;
+  }
+  function nameHead() {
+    return compact() ? fzCell(0, '', 'No.', 'th') + fzCell(1, 'l', 'Name', 'th')
+      : fzCell(0, '', 'No.', 'th') + fzCell(1, 'l', 'Surname', 'th') + fzCell(2, 'l', 'First Name', 'th') + fzCell(3, '', 'M.I.', 'th');
+  }
+  function nameRow(s, r, i, withFlags) {
+    const sk = streak(s, r), lo = leftOf(r), gone = dropped(r);
+    const flag = !withFlags ? (gone ? '<span class="pill pill-grey">Dropped</span>' : '')
+      : gone ? '<span class="pill pill-grey">Dropped</span>' : lo ? `<span class="pill pill-grey">Leaves ${short(lo)}</span>`
+        : r.joined && r.joined > TODAY ? `<span class="pill pill-grey">From ${short(r.joined)}</span>` : sk >= 3 ? `<span class="pill pill-red">${sk} in a row</span>` : '';
+    const selF = (f) => (SEL && SEL.r === i && SEL.f === f ? ' sel' : '');
+    const edf = (f) => ` data-r="${i}" data-f="${f}" title="Click to correct"`;
+    const no = fzCell(0, 'no', i + 1, 'td', ` data-row="${i}" title="Achiever details: name, joining, Dropped"`);
+    if (compact()) return no + fzCell(1, 'nm', `${esc(r.sur)}, ${esc(r.first)}${flag}`, 'td', ` data-row="${i}"`);
+    return no + fzCell(1, `nm ed${selF('sur')}`, esc(r.sur), 'td', edf('sur')) + fzCell(2, `nm ed${selF('first')}`, esc(r.first) + flag, 'td', edf('first'))
+      + fzCell(3, `mi ed${selF('mi')}`, esc(r.mi), 'td', edf('mi'));
+  }
 
-  function renderSheet() {
-    const s = sec(), c = compact(), L = lefts(), n = s.dates.length;
-    const fz = (i, cls, inner, span = 1, tag = 'th', attrs = '') => `<${tag} class="fz ${cls}" style="left:${L[i]}px"${span > 1 ? ` colspan="${span}"` : ''}${attrs}>${inner}</${tag}>`;
-    const strip = L.length - 1, st = s.dates.map((_, k) => colState(s, k));
-    const h = {};
-    h[1] = fz(0, 'dk', '', L.length) + `<th class="dk att" colspan="${n + 2}">ATTENDANCE</th>`;
-    h[2] = fz(0, 'dk', '', L.length);
-    h[3] = fz(0, 'dk sec', `${esc(s.name)}<small>${esc(schedText(s))}</small><em>Class details</em>`, L.length - 1, 'th', ' title="Class details: name, teacher, class days"') + fz(strip, 'dk', '');
-    h[4] = c ? fz(0, 'dk lab', `Teacher · ${esc(s.teacher)}`, 2) + fz(strip, 'dk pl P', 'P')
-      : fz(0, 'dk', '') + fz(1, 'dk lab', 'Teacher') + fz(2, 'dk tn', esc(s.teacher), 2) + fz(strip, 'dk pl P', 'P');
-    h[5] = fz(0, 'dk lab', "Achiever's Name", L.length - 1) + fz(strip, 'dk pl E', 'E');
-    h[6] = c ? fz(0, 'dk lab', 'No.') + fz(1, 'dk lab', 'Name') + fz(strip, 'dk pl A', 'A')
-      : fz(0, 'dk lab', 'No.') + fz(1, 'dk lab', 'Surname') + fz(2, 'dk lab', 'First Name') + fz(3, 'dk lab', 'M.I.') + fz(strip, 'dk pl A', 'A');
-    for (let k = 0; k < n; k++) {
-      const t = st[k], show = t === 'held' || (t === 'today' && marked(s) > 0);
-      const tip = t === 'today' ? `Today · ${long(s.dates[k])}` : t === 'cancelled' ? `No class · ${cancelledOn(s, k).reason || 'cancelled'} (CDT)` : t === 'blank' ? `${long(s.dates[k])} · not marked yet` : long(s.dates[k]);
-      const cls = t === 'today' ? ' tdy' : t === 'blank' ? ' nr' : t === 'cancelled' ? ' cx' : '';
-      h[2] += `<th class="sno${cls}" data-k="${k}" title="${esc(tip)} · click for this day's options">${k + 1}</th>`;
-      h[3] += `<th class="sdt${cls}" data-k="${k}" title="${esc(tip)} · click for this day's options"><span class="rot">${t === 'cancelled' ? `No class · ${short(s.dates[k])}` : long(s.dates[k])}</span></th>`;
-      for (const [row, m] of [[4, 'P'], [5, 'E'], [6, 'A']]) h[row] += `<th class="c${m}" data-k="${k}">${show ? colCount(s, k, m) : ''}</th>`;
+  function renderAtt(s) {
+    const n = s.dates.length, NW = nameCols(), st = s.dates.map((_, k) => colState(s, k));
+    const ms = (k) => k > 0 && ymd(s.dates[k])[1] !== ymd(s.dates[k - 1])[1];
+    const cc = (k) => `${st[k] === 'cancelled' ? 'cx' : ''}${ms(k) ? ' mstart' : ''}${st[k] === 'today' ? ' today' : ''}${st[k] === 'blank' ? ' nr' : ''}`;
+    const widths = s.dates.map((_, k) => (st[k] === 'cancelled' ? CXW : DW));
+
+    let band = fzCell(0, 'grp', "Achiever's Name", 'th', '', NW.length);
+    for (let k = 0; k < n;) {
+      let e = k;
+      const m = ymd(s.dates[k])[1];
+      while (e < n && ymd(s.dates[e])[1] === m) e++;
+      const w = widths.slice(k, e).reduce((a, b) => a + b, 0);
+      band += `<th colspan="${e - k}" class="month${k ? ' mstart' : ''}">${w >= 70 ? MON[m - 1] : w >= 30 ? MON[m - 1].slice(0, 3) : ''}</th>`;
+      k = e;
     }
-    const total = (m) => s.rows.reduce((a, r) => a + [...r.marks].filter((x) => x === m).length, 0);
-    h[2] += '<th class="dk hdp" rowspan="2"><span class="rot">NO. OF DAYS PRESENT</span></th><th class="hpc" rowspan="5" id="pcHead"><span class="rot">EQUIVALENT PERCENTAGE</span></th>';
-    h[4] += `<th class="cP">${total('P')}</th>`; h[5] += `<th class="cE">${total('E')}</th>`; h[6] += `<th class="cA">${total('A')}</th>`;
-    const head = (cls, txt, sub = '', id = '') => `<th class="dk hl ${cls}" rowspan="5"${id ? ` id="${id}"` : ''}>${txt}${sub ? `<small>${sub}</small>` : ''}</th>`;
-    const PAIR = [['BL - ML', 'cbl'], ['ML - EL', 'cml'], ['BL - EL', 'cel']];
-    h[1] += '<th class="dk"></th>'.repeat(10);
-    const all = fullDates(s), startMonth = all.length ? MON[ymd(all[0])[1] - 1] : 'July'; // the baseline is taken when the class starts
-    h[2] += head('cbl', 'Baseline Learning Level', startMonth, 'blHead') + head('cml', 'Midline Learning Level', 'November') + head('cel', 'Endline Learning Level', 'usually in March')
-      + PAIR.map(([p, cls]) => `<th class="dk hl hpn ${cls}" rowspan="5" style="padding:0"><span class="rot">${p} Progress / Regress Level</span></th>`).join('')
-      + PAIR.map(([p, cls]) => head(`hres ${cls}`, `${p} Learning Progress`)).join('') + head('han', 'Anecdote');
+    band += `<th class="fill"></th><th colspan="2" class="pin pinl p0 grp" style="right:0">Whole year</th>`;
+
+    let cols = nameHead();
+    for (let k = 0; k < n; k++) {
+      const t = st[k], iso = s.dates[k], cx = t === 'cancelled' ? cancelledOn(s, k) : null;
+      const tip = t === 'today' ? `Today · ${long(iso)}` : cx ? `No class · ${cx.reason || 'cancelled'} (CDT)` : t === 'blank' ? `${long(iso)} · not marked yet` : long(iso);
+      cols += `<th class="d ${cc(k)}" data-k="${k}" title="Session ${k + 1} · ${esc(tip)} · click for this day's options">`
+        + (cx ? ic('calx') : `<span class="sn">${t === 'today' ? 'Today' : `#${k + 1}`}</span><span class="wd">${dayName(iso)}</span><span class="dn">${ymd(iso)[2]}</span>`) + '</th>';
+    }
+    cols += `<th class="fill"></th><th class="l2 pin pinl" style="right:${RW[1]}px">No. of days<br>present</th><th class="l2 pin p0" id="pcHead" style="right:0">Equivalent<br>percentage</th>`;
 
     const body = s.rows.map((r, i) => {
-      const sk = streak(s, r), lo = leftOf(r);
-      const flag = dropped(r) ? '<span class="flag mute">Dropped</span>' : lo ? `<span class="flag mute">Leaves ${short(lo)}</span>`
-        : r.joined && r.joined > TODAY ? `<span class="flag mute">From ${short(r.joined)}</span>` : sk >= 3 ? `<span class="flag">${sk} in a row</span>` : '';
-      const edf = (f) => ` data-r="${i}" data-f="${f}" title="Click to correct"`;
-      let tr = fz(0, 'no', i + 1, 1, 'td', ` data-row="${i}" title="Achiever details: name, joining, Dropped"`);
-      tr += c ? fz(1, 'nm', `${esc(r.sur)}, ${esc(r.first)}${flag}`, 1, 'td', ` data-row="${i}"`) + fz(strip, 'dk', '', 1, 'td')
-        : fz(1, 'nm ed', esc(r.sur), 1, 'td', edf('sur')) + fz(2, 'nm ed', esc(r.first) + flag, 1, 'td', edf('first')) + fz(3, 'nm c ed', esc(r.mi), 1, 'td', edf('mi')) + fz(strip, 'dk', '', 1, 'td');
+      let tr = nameRow(s, r, i, true);
       for (let k = 0; k < n; k++) {
         const m = r.marks[k], t = st[k], sel = SEL && SEL.r === i && SEL.k === k ? ' sel' : '';
-        if (t === 'cancelled') { tr += `<td class="mk cx lock" data-r="${i}" data-k="${k}"></td>`; continue; }
-        if (!inClass(r, s.dates[k])) { tr += `<td class="mk out lock${t === 'today' ? ' tdy' : ''}" data-r="${i}" data-k="${k}">${m === '.' ? '–' : m}</td>`; continue; }
-        const cls = `mk${m !== '.' ? ` ${m}` : ''}${r.notes[k] ? ' nt' : ''}${m === '.' && t === 'held' ? ' gr' : ''}${t === 'today' ? ' tdy' : ''}${sel}`;
-        tr += `<td class="${cls}" data-r="${i}" data-k="${k}">${m === '.' ? '' : m}</td>`;
+        if (t === 'cancelled') { tr += `<td class="mk lock ${cc(k)}" data-r="${i}" data-k="${k}"></td>`; continue; }
+        if (!inClass(r, s.dates[k])) { tr += `<td class="mk out lock ${cc(k)}" data-r="${i}" data-k="${k}"><b>${m === '.' ? '–' : m}</b></td>`; continue; }
+        const cls = `mk${m !== '.' ? ` ${m}` : ''}${r.notes[k] ? ' nt' : ''}${m === '.' && t === 'held' ? ' gr' : ''} ${cc(k)}${sel}`;
+        tr += `<td class="${cls}" data-r="${i}" data-k="${k}"><b>${m === '.' ? '' : m}</b></td>`;
       }
       const dn = den(s, r), v = dn ? (pres(r) / dn) * 100 : 0;
-      tr += `<td class="dp">${pres(r)}</td><td class="pc ${dn ? cf(v) : 'cf-0'}">${dn ? `${v.toFixed(2)}%` : '—'}</td>`;
-      const selF = (f) => (SEL && SEL.r === i && SEL.f === f ? ' sel' : '');
-      for (const f of ['bl', 'ml', 'el']) tr += `<td class="lv ed${selF(f)}" data-r="${i}" data-f="${f}">${r[f] === 'No Assessment' ? '<span class="caret">▾</span>' : esc(r[f])}</td>`;
-      const pr = [prog(r, 'bl', 'ml'), prog(r, 'ml', 'el'), prog(r, 'bl', 'el')];
-      tr += pr.map((p) => (p ? `<td class="fx">${p[0]}</td>` : '<td class="gr"></td>')).join('');
-      tr += pr.map((p) => (p ? `<td class="fx">${p[1]}</td>` : '<td class="gr"></td>')).join('');
-      tr += `<td class="an ed${selF('anec')}" data-r="${i}" data-f="anec" title="${esc(r.anec)}">${esc(r.anec)}</td>`;
-      return `<tr>${tr}</tr>`;
+      tr += `<td class="fill"></td><td class="calc pin pinl" style="right:${RW[1]}px">${pres(r)}<span class="of"> / ${dn}</span></td>`
+        + `<td class="calc pin p0" style="right:0">${dn ? `<span class="${dropped(r) ? 'c-faint' : rateCls(v)}">${pct2(v)}</span>` : '<span class="c-faint">—</span>'}</td>`;
+      return `<tr${dropped(r) ? ' class="gone"' : ''}>${tr}</tr>`;
     }).join('');
     const addRow = s.rows.length < MAX_ROWS
-      ? `<tr class="addrow">${fz(0, 'addc', `<button data-act="add">+ Add achiever</button>`, L.length, 'td')}<td colspan="${n + 12}"></td></tr>` : '';
+      ? `<tr class="addrow">${fzCell(0, 'addc', `<button data-act="add">${ic('plus')}Add achiever</button>`, 'td', '', NW.length)}<td colspan="${n + 3}"></td></tr>` : '';
 
-    let b57 = fz(0, 'dk blab', 'Present', L.length), b58 = fz(0, 'dk blab', 'Rate · present ÷ enrolled', L.length);
-    for (let k = 0; k < n; k++) {
-      const p = colCount(s, k, 'P'), enrolled = s.rows.filter((r) => inClass(r, s.dates[k])).length;
-      const done = st[k] === 'held' || (st[k] === 'today' && marked(s) === toMark(s) && toMark(s) > 0);
-      b57 += `<th class="dk b57v">${st[k] === 'held' || (st[k] === 'today' && marked(s)) ? p : ''}</th>`;
-      b58 += done && enrolled ? `<th class="b58v ${cf((p / enrolled) * 100)}">${Math.round((p / enrolled) * 100)}%</th>` : '<th class="dk"></th>';
-    }
+    const total = (m) => s.rows.reduce((a, r) => a + [...r.marks].filter((x) => x === m).length, 0);
     const sumDen = s.rows.reduce((a, r) => a + den(s, r), 0), secRate = sumDen ? (total('P') / sumDen) * 100 : 0;
-    b57 += '<th class="dk"></th><th class="dk"></th>' + '<th class="dk"></th>'.repeat(10);
-    b58 += `<th class="dk"></th><th class="b58v ${cf(secRate)}" title="Class rate">${secRate.toFixed(2)}%</th>` + '<th class="dk"></th>'.repeat(10);
+    const foot = [['P', 'Present'], ['E', 'Excused'], ['A', 'Absent'], ['R', 'Rate · present ÷ enrolled']].map(([m, lab]) => {
+      let tr = fzCell(0, 'lab', lab, 'td', '', NW.length);
+      for (let k = 0; k < n; k++) {
+        const t = st[k], shown = t === 'held' || (t === 'today' && marked(s) > 0);
+        if (t === 'cancelled') { tr += `<td class="${cc(k)}"></td>`; continue; }
+        if (m !== 'R') { tr += `<td class="${cc(k)}">${shown ? colCount(s, k, m) : ''}</td>`; continue; }
+        const p = colCount(s, k, 'P'), enrolled = s.rows.filter((r) => inClass(r, s.dates[k])).length;
+        const done = t === 'held' || (t === 'today' && marked(s) === toMark(s) && toMark(s) > 0);
+        tr += `<td class="${cc(k)}">${done && enrolled ? `<span class="${rateCls((p / enrolled) * 100)}">${Math.round((p / enrolled) * 100)}%</span>`
+          : t === 'today' ? `<span class="c-faint" title="Marked so far">${marked(s)}/${toMark(s)}</span>` : ''}</td>`;
+      }
+      tr += `<td class="fill"></td><td class="pin pinl" style="right:${RW[1]}px">${m === 'R' ? '' : total(m)}</td>`
+        + `<td class="pin p0" style="right:0">${m === 'R' ? `<span class="${rateCls(secRate)}" title="This class's rate">${pct2(secRate)}</span>` : ''}</td>`;
+      return `<tr>${tr}</tr>`;
+    }).join('');
 
-    const cols = leftCols().concat(Array(n).fill(W.date), [W.dp, W.pc, W.bl, W.ml, W.el, W.pn, W.pn, W.pn, W.res, W.res, W.res, W.anec]);
-    return `<table class="xg" style="width:${cols.reduce((a, b) => a + b, 0)}px"><colgroup>${cols.map((w) => `<col style="width:${w}px">`).join('')}</colgroup>
-      <thead>${[1, 2, 3, 4, 5, 6].map((i) => `<tr class="h${i}">${h[i]}</tr>`).join('')}</thead><tbody>${body}${addRow}</tbody>
-      <tfoot><tr class="b57">${b57}</tr><tr class="b58">${b58}</tr></tfoot></table>`;
+    const all = NW.concat(widths, [0], RW);
+    return `<table class="grid att" style="width:${all.reduce((a, b) => a + b, 0)}px"><colgroup>${all.map((w, j) => (j === NW.length + n ? '<col>' : `<col style="width:${w}px">`)).join('')}</colgroup>
+      <thead><tr class="mband">${band}</tr><tr class="cols">${cols}</tr></thead><tbody>${body}${addRow}</tbody><tfoot>${foot}</tfoot></table>`;
+  }
+
+  function lvCell(v) {
+    const k = LEVELS.indexOf(v);
+    if (k >= 0) return `<span class="lv"><i style="background:${LVHEX[k]}"></i><span>${esc(v)}</span></span>`;
+    if (v === 'Dropped') return '<span class="lv drop"><i></i><span>Dropped</span></span>';
+    if (!v || v === 'No Assessment') return `<span class="lv none">—${ic('down', 'car')}</span>`;
+    return `<span class="lv"><span>${esc(v)}</span></span>`;
+  }
+  // AHA's two progress columns (the levels moved, and the word) in one cell; the export keeps both.
+  function pgCell(p) {
+    if (!p) return '<span class="pg na">—</span>';
+    if (p[1] === 'Not Applicable') return '<span class="pg na">Not Applicable</span>';
+    const d = +p[0];
+    return d > 0 ? `<span class="pg up">${ic('up')}+${d} Increased</span>` : d === 0 ? `<span class="pg kept">${ic('right')}0 Retained</span>`
+      : `<span class="pg down">${ic('dn')}−${-d} Decreased</span>`;
+  }
+  function renderLev(s) {
+    const NW = nameCols(), all = fullDates(s), startMonth = all.length ? MON[ymd(all[0])[1] - 1] : 'July'; // the baseline is taken when the class starts
+    const LVW = 178, PGW = 184, ANW = 290;
+    const PAIRS = [['bl', 'ml', 'BL – ML', 'Baseline to Midline'], ['ml', 'el', 'ML – EL', 'Midline to Endline'], ['bl', 'el', 'BL – EL', 'the whole year']];
+    const band = fzCell(0, 'grp', "Achiever's Name", 'th', '', NW.length) + '<th colspan="2" class="grp mstart">Attendance</th>'
+      + '<th colspan="3" class="grp mstart">Learning level</th><th colspan="3" class="grp mstart">Learning progress</th><th class="mstart"></th><th class="fill"></th>';
+    const cols = nameHead() + '<th class="l2 mstart">No. of days<br>present</th><th class="l2">Equivalent<br>percentage</th>'
+      + `<th class="lh mstart" id="blHead">Baseline<small>${startMonth}</small></th><th class="lh">Midline<small>November</small></th><th class="lh">Endline<small>usually in March</small></th>`
+      + PAIRS.map(([, , t, sub], j) => `<th class="lh${j === 0 ? ' mstart' : ''}">${t}<small>${sub}</small></th>`).join('')
+      + '<th class="lh mstart">Anecdote</th><th class="fill"></th>';
+    const body = s.rows.map((r, i) => {
+      const gone = dropped(r), selF = (f) => (SEL && SEL.r === i && SEL.f === f ? ' sel' : '');
+      const dn = den(s, r), v = dn ? (pres(r) / dn) * 100 : 0;
+      let tr = nameRow(s, r, i, false);
+      tr += `<td class="calc mstart">${pres(r)}<span class="of"> / ${dn}</span></td><td class="calc">${dn ? `<span class="${gone ? 'c-faint' : rateCls(v)}">${pct2(v)}</span>` : '<span class="c-faint">—</span>'}</td>`;
+      tr += ['bl', 'ml', 'el'].map((f, j) => `<td class="lvc ed${j === 0 ? ' mstart' : ''}${selF(f)}" data-r="${i}" data-f="${f}" title="${ROUND[f]}: click, or type 1 to ${LEVELS.length}">${lvCell(r[f])}</td>`).join('');
+      tr += PAIRS.map(([a, b], j) => `<td class="pgc${j === 0 ? ' mstart' : ''}">${pgCell(prog(r, a, b))}</td>`).join('');
+      tr += `<td class="an ed mstart${selF('anec')}${r.anec ? '' : ' empty'}" data-r="${i}" data-f="anec" title="${esc(r.anec || 'Click to add an anecdote')}">${r.anec ? esc(r.anec) : 'Add an anecdote'}</td><td class="fill"></td>`;
+      return `<tr${gone ? ' class="gone"' : ''}>${tr}</tr>`;
+    }).join('');
+    const totalP = s.rows.reduce((a, r) => a + pres(r), 0), sumDen = s.rows.reduce((a, r) => a + den(s, r), 0), secRate = sumDen ? (totalP / sumDen) * 100 : 0;
+    const rec = (f) => `${s.rows.filter((r) => LEVELS.includes(r[f])).length} of ${s.rows.filter((r) => r[f] !== 'Dropped').length} recorded`;
+    const moved = (a, b) => {
+      const x = [0, 0, 0];
+      for (const r of s.rows) { const p = prog(r, a, b); if (p && p[1] !== 'Not Applicable') x[+p[0] > 0 ? 0 : +p[0] === 0 ? 1 : 2]++; }
+      return x[0] + x[1] + x[2] ? `${x[0]} up · ${x[1]} kept${x[2] ? ` · ${x[2]} down` : ''}` : '<span class="c-faint">—</span>';
+    };
+    const foot = `<tr>${fzCell(0, 'lab', 'This class', 'td', '', NW.length)}<td class="mstart">${totalP}</td><td><span class="${rateCls(secRate)}">${pct2(secRate)}</span></td>`
+      + ['bl', 'ml', 'el'].map((f, j) => `<td class="lvt${j === 0 ? ' mstart' : ''}">${rec(f)}</td>`).join('')
+      + PAIRS.map(([a, b], j) => `<td class="lvt${j === 0 ? ' mstart' : ''}">${moved(a, b)}</td>`).join('') + '<td class="mstart"></td><td class="fill"></td></tr>';
+    const widths = NW.concat(RW, [LVW, LVW, LVW, PGW, PGW, PGW, ANW]);
+    return `<table class="grid lev" style="width:${widths.reduce((a, b) => a + b, 0)}px"><colgroup>${widths.map((w) => `<col style="width:${w}px">`).join('')}<col></colgroup>
+      <thead><tr class="mband">${band}</tr><tr class="cols">${cols}</tr></thead><tbody>${body}</tbody><tfoot>${foot}</tfoot></table>`;
   }
 
   // ------------------------------------------------------------------ phone list (today's class)
   function renderList() {
     const s = sec();
-    const add = s.rows.length < MAX_ROWS ? '<button class="btn sm" data-act="add" style="justify-self:start">+ Add achiever</button>' : '';
-    if (s.today < 0) return `<div class="empty">${esc(s.name)} has no class today (${esc(s.meta.label)}).<br><br><button class="btn" data-act="sheet">Open the sheet</button></div>`;
-    if (cancelledOn(s, s.today)) return `<div class="empty">Today's class for ${esc(s.name)} is cancelled (CDT).<br><br><button class="btn" data-act="sheet">Open the sheet</button></div>`;
-    const k = s.today, left = toMark(s) - marked(s);
+    const sw = '<div class="pseg"><button class="on" data-act="list" aria-pressed="true">Today\'s list</button><button data-act="sheet" aria-pressed="false">Sheet</button></div>';
+    const add = s.rows.length < MAX_ROWS ? `<button class="btn sm" data-act="add">${ic('plus')}Add achiever</button>` : '';
+    const none = (title, text) => `<div class="plist">${sw}<div class="pcard pempty"><b>${title}</b>${text}<br><button class="btn" data-act="sheet">Open the sheet</button></div></div>`;
+    if (s.today < 0) return none('No class today', `${esc(s.name)} meets ${esc(s.meta.label || 'on its class days')}.`);
+    if (cancelledOn(s, s.today)) return none('No class today', `Today's class for ${esc(s.name)} is cancelled (in the CDT).`);
+    const k = s.today, left = toMark(s) - marked(s), nOut = s.rows.filter(dropped).length;
+    const P = colCount(s, k, 'P'), E = colCount(s, k, 'E'), A = colCount(s, k, 'A');
     const rows = s.rows.map((r, i) => {
       const m = r.marks[k], out = !inClass(r, TODAY), note = r.notes[k], sk = streak(s, r);
       const sub = dropped(r) ? 'Dropped · not on today\'s list' : out ? `In the class from ${short(r.joined)}` : note ? note.split('\n')[0] : sk >= 3 ? `${sk} absences in a row` : '';
-      return `<div class="lrow${out ? ' left' : ''}"><span class="no" data-row="${i}">${i + 1}</span><div class="who" data-row="${i}"><b>${esc(fullName(r))}</b>${sub ? `<small class="${m === 'A' || (!out && !note) ? 'bad' : ''}">${esc(sub)}</small>` : ''}</div>
-        <div class="pea">${['P', 'E', 'A'].map((x) => `<button class="${x}${m === x ? ' on' : ''}${m === x && note ? ' nt' : ''}" data-pea="${x}" data-r="${i}" ${out ? 'disabled' : ''} aria-label="${x}">${x}</button>`).join('')}</div></div>`;
+      const word = { P: 'Present', E: 'Excused', A: 'Absent' };
+      return `<div class="prow${out ? ' left' : ''}"><span class="no" data-row="${i}">${i + 1}</span><div class="who" data-row="${i}"><b>${esc(fullName(r))}</b>${sub ? `<span class="${m === 'A' || (!out && !note) ? 'bad' : ''}">${esc(sub)}</span>` : ''}</div>
+        <div class="pea">${['P', 'E', 'A'].map((x) => `<button class="${x}${m === x ? ' on' : ''}${m === x && note ? ' nt' : ''}" data-pea="${x}" data-r="${i}" ${out ? 'disabled' : ''} aria-pressed="${m === x}" aria-label="${word[x]}: ${esc(fullName(r))}">${x}</button>`).join('')}</div></div>`;
     }).join('');
-    return `<div class="plist"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:15px">Session ${k + 1} · Today, ${short(TODAY)}</b>
-        <button class="btn sm" data-act="fill" style="margin-left:auto" ${left ? '' : 'disabled'}>Fill the rest with P</button></div>
-      <div class="counts"><span class="cnt P">P ${colCount(s, k, 'P')}</span><span class="cnt E">E ${colCount(s, k, 'E')}</span><span class="cnt A">A ${colCount(s, k, 'A')}</span><span class="cnt N">${left} not yet</span></div>
-      <div class="lbox"><div class="lhead"><span class="no">No.</span><span class="who">Achiever's Name</span><span class="pea"><i class="P">P</i><i class="E">E</i><i class="A">A</i></span></div>${rows}</div>${add}</div>`;
+    const seg = (n, color) => (n ? `<i style="flex:${n};background:${color}"></i>` : '');
+    return `<div class="plist">${sw}
+      <div class="pcard sess"><h3>Session ${k + 1} · ${dayName(TODAY)}, ${short(TODAY)}</h3><div class="m">${[schedText(s), `${toMark(s)} achiever${toMark(s) === 1 ? '' : 's'}`, nOut ? `${nOut} dropped` : ''].filter(Boolean).map(esc).join(' · ')}</div>
+        <div class="pbar" aria-hidden="true">${seg(P, 'var(--good)')}${seg(E, '#d9a93a')}${seg(A, 'var(--bad)')}${seg(left, 'transparent')}</div>
+        <div class="counts"><span class="pill pill-good">${P} present</span><span class="pill pill-sun">${E} excused</span><span class="pill pill-red">${A} absent</span><span class="pill pill-grey">${left} not yet</span></div></div>
+      <div class="pcard lbox">${rows}</div>${add}</div>
+      <div class="pfoot"><div class="t"><b>${left ? `${left} not marked yet` : 'Everyone is marked'}</b>${left ? 'Tap P, E or A for each child' : `Session ${k + 1} is fully marked.`}</div><button class="btn primary" data-act="fill" ${left ? '' : 'disabled'}>Fill the rest with P</button></div>`;
   }
 
   // ------------------------------------------------------------------ summary sheet (all classes)
@@ -383,8 +495,8 @@
       const n = enrolledNow(s), hi = s.rows.filter((r) => inClass(r, TODAY) && den(s, r) && (pres(r) / den(s, r)) * 100 >= 75).length;
       tP += P; tE += E; tA += A; tDen += D; tN += n; tHi += hi;
       const held = heldCount(s) + (s.today >= 0 && marked(s) ? 1 : 0), blank = blankPast(s).length;
-      return `<tr><td class="l">${esc(s.name)}</td><td class="l">${esc(s.teacher)}</td><td class="l">${esc(schedText(s))}</td><td>${n}</td><td>${held}${blank ? ` <small style="color:var(--warn)">(+${blank} not marked)</small>` : ''}</td>
-        <td class="P">${P}</td><td class="E">${E}</td><td class="A">${A}</td><td class="${cf(rate)}" style="font-weight:800">${rate.toFixed(2)}%</td><td>${hi} of ${n}</td></tr>`;
+      return `<tr><td class="l"><b>${esc(s.name)}</b></td><td class="l">${esc(s.teacher)}</td><td class="l">${esc(schedText(s))}</td><td>${n}</td><td>${held}${blank ? ` <span class="pill pill-sun" title="Class days with a date but no marks yet">+${blank} not marked</span>` : ''}</td>
+        <td class="P">${P}</td><td class="E">${E}</td><td class="A">${A}</td><td class="l">${rateBar(rate)}</td><td>${hi} of ${n}</td></tr>`;
     }).join('');
     const tRate = tDen ? (tP / tDen) * 100 : 0;
     const F3 = ['bl', 'ml', 'el'];
@@ -392,7 +504,7 @@
     const lv = keys.map((k) => F3.map((f, j) => {
       const s = S.secs[k], row = [...LEVELS.map((l) => s.rows.filter((r) => r[f] === l).length), s.rows.filter((r) => r[f] === 'No Assessment').length, s.rows.filter((r) => r[f] === 'Dropped').length];
       row.forEach((v, i) => { lvTot[f][i] += v; });
-      return `<tr>${j === 0 ? `<td class="l" rowspan="3">${esc(s.name)}</td>` : ''}<td class="l">${ROUND[f]}</td>${row.map((v) => `<td>${v}</td>`).join('')}<td style="font-weight:800">${row.reduce((a, b) => a + b, 0)}</td></tr>`;
+      return `<tr>${j === 0 ? `<td class="l" rowspan="3"><b>${esc(s.name)}</b></td>` : ''}<td class="l">${ROUND[f]}</td>${row.map((v) => `<td>${v || '<span class="c-faint">0</span>'}</td>`).join('')}<td><b>${row.reduce((a, b) => a + b, 0)}</b></td></tr>`;
     }).join('')).join('');
     const pr = keys.map((k) => {
       const c = [0, 0, 0, 0];
@@ -400,36 +512,65 @@
       return c;
     });
     const prTot = [0, 1, 2, 3].map((i) => pr.reduce((a, c) => a + c[i], 0));
+    const nOut = keys.reduce((a, k) => a + S.secs[k].rows.filter(dropped).length, 0);
+    const made = S.cdt.filter((c) => c.status === 'Done').length;
+    const unused = RAW.unused || [];
+    const unusedText = unused.length ? ` · ${unused.length > 1 ? `${unused[0]} to ${unused[unused.length - 1]} are` : `${unused[0]} is`} not used` : '';
+    const lvHead = (l, n) => `<th><span class="lvh"><i style="background:${LVHEX[n]}"></i>${esc(l)}</span></th>`;
     return `<div class="page">
-      <div><h3>Attendance</h3><div class="note">Rates are present ÷ enrolled achievers, over the class days that have marks. (AHA's sheet divides by 50 rows.)</div>
-        <table class="st"><tr><th class="l">Class</th><th class="l">Teacher</th><th class="l">Schedule</th><th>Achievers</th><th>Sessions marked</th><th>P</th><th>E</th><th>A</th><th>Attendance rate</th><th>Achievers at 75% or more</th></tr>${att}
-        <tr class="tot"><td class="l" colspan="3">${esc(RAW.center)} · ${esc(RAW.program)}</td><td>${tN}</td><td></td><td>${tP}</td><td>${tE}</td><td>${tA}</td><td class="${cf(tRate)}">${tRate.toFixed(2)}%</td><td>${tHi} of ${tN}</td></tr></table></div>
-      <div><h3>Learning levels</h3><div class="note">Baseline, Midline and Endline (usually in March).</div>
-        <table class="st"><tr><th class="l">Class</th><th class="l">Assessment</th>${LEVELS.map((l) => `<th>${l.replace(' w/ ', ' w/<br>')}</th>`).join('')}<th>No Assessment</th><th>Dropped</th><th>Total</th></tr>${lv}
-        ${F3.map((f, j) => `<tr class="tot">${j === 0 ? '<td class="l" rowspan="3">TOTAL</td>' : ''}<td class="l">${ROUND[f]}</td>${lvTot[f].map((v) => `<td>${v}</td>`).join('')}<td>${lvTot[f].reduce((a, b) => a + b, 0)}</td></tr>`).join('')}</table></div>
-      <div><h3>Progress status · baseline to midline</h3>
-        <table class="st"><tr><th class="l">Class</th><th>↑ Increased</th><th>→ Retained</th><th>↓ Decreased</th><th>Not Applicable</th></tr>
-        ${keys.map((k, i) => `<tr><td class="l">${esc(S.secs[k].name)}</td>${pr[i].map((v) => `<td>${v}</td>`).join('')}</tr>`).join('')}
-        <tr class="tot"><td class="l">TOTAL</td>${prTot.map((v) => `<td>${v}</td>`).join('')}</tr></table></div></div>`;
+      <div class="sumhead"><h2>Attendance &amp; Assessment Summary</h2><p>All ${keys.length} class${keys.length === 1 ? '' : 'es'} of ${esc(RAW.program)} at ${esc(RAW.center)} · worked out from the class sheets${esc(unusedText)}</p></div>
+      <div class="card glance">
+        <div><div class="v">${tN}</div><div class="k">achievers in ${keys.length} class${keys.length === 1 ? '' : 'es'}${nOut ? ` · ${nOut} dropped` : ''}</div></div>
+        <div><div class="v">${tDen ? pct2(tRate) : '—'}</div><div class="k">attendance · present ÷ enrolled</div></div>
+        <div><div class="v">${prTot[0]} <small>of ${prTot[0] + prTot[1] + prTot[2]}</small></div><div class="k">moved up a level, Baseline → Midline</div></div>
+        <div><div class="v">${S.cdt.length}</div><div class="k">class${S.cdt.length === 1 ? '' : 'es'} cancelled (CDT)${S.cdt.length ? ` · ${made} made up` : ''}</div></div>
+      </div>
+      <section class="card tcard"><div class="tc-h"><h3>Attendance</h3><p>Rates are present ÷ enrolled achievers, over the class days that have marks (AHA's answer: ÷ enrolled, not ÷ 50).</p></div>
+        <div class="tscroll"><table class="st"><thead><tr><th class="l">Class</th><th class="l">Teacher</th><th class="l">Schedule</th><th>Achievers</th><th>Sessions marked</th><th>P</th><th>E</th><th>A</th><th class="l">Attendance rate</th><th>Achievers at 75% or more</th></tr></thead><tbody>${att}
+        <tr class="tot"><td class="l" colspan="3">${esc(RAW.center)} · ${esc(RAW.program)}</td><td>${tN}</td><td></td><td class="P">${tP}</td><td class="E">${tE}</td><td class="A">${tA}</td><td class="l">${rateBar(tRate)}</td><td>${tHi} of ${tN}</td></tr></tbody></table></div></section>
+      <section class="card tcard"><div class="tc-h"><h3>Learning levels</h3><p>Baseline, Midline and Endline (usually in March), in each class.</p></div>
+        <div class="tscroll"><table class="st"><thead><tr><th class="l">Class</th><th class="l">Assessment</th>${LEVELS.map(lvHead).join('')}<th>No Assessment</th><th>Dropped</th><th>Total</th></tr></thead><tbody>${lv}
+        ${F3.map((f, j) => `<tr class="tot">${j === 0 ? '<td class="l" rowspan="3">TOTAL</td>' : ''}<td class="l">${ROUND[f]}</td>${lvTot[f].map((v) => `<td>${v}</td>`).join('')}<td>${lvTot[f].reduce((a, b) => a + b, 0)}</td></tr>`).join('')}</tbody></table></div></section>
+      <section class="card tcard"><div class="tc-h"><h3>Progress status · Baseline to Midline</h3><p>How many achievers moved up, stayed or moved down a level.</p></div>
+        <div class="tscroll"><table class="st"><thead><tr><th class="l">Class</th><th><span class="pg up">${ic('up')}Increased</span></th><th><span class="pg kept">${ic('right')}Retained</span></th><th><span class="pg down">${ic('dn')}Decreased</span></th><th>Not Applicable</th></tr></thead><tbody>
+        ${keys.map((k, i) => `<tr><td class="l"><b>${esc(S.secs[k].name)}</b></td>${pr[i].map((v) => `<td>${v}</td>`).join('')}</tr>`).join('')}
+        <tr class="tot"><td class="l">TOTAL</td>${prTot.map((v) => `<td>${v}</td>`).join('')}</tr></tbody></table></div></section></div>`;
+  }
+  // A rate with a short bar, in AHA's colours: green from 75%, yellow from 50%, red below.
+  function rateBar(v) {
+    const cls = v >= 75 ? 'g' : v >= 50 ? 'y' : 'r';
+    return `<span class="rate"><span class="${rateCls(v)}">${pct2(v)}</span><span class="rbar" aria-hidden="true"><i class="${cls}" style="width:${Math.max(0, Math.min(100, v)).toFixed(1)}%"></i></span></span>`;
   }
 
   // ------------------------------------------------------------------ CDT (Class Disruption Tracker)
+  // AHA's CDT columns: Center (the tracker's, in the heading), Date, Teacher, Section, Schedule, Reason, Make-up Class, Status.
   function renderCdt() {
-    const rows = S.cdt.map((c, i) => [c, i]).sort((a, b) => a[0].date.localeCompare(b[0].date)).map(([c, i]) => `<tr class="cdtrow" data-cdt="${i}" title="Click to edit or delete"><td class="l">${esc(c.center)}</td><td class="l">${c.date ? long(c.date) : ''}</td><td class="l">${esc(c.teacher)}</td><td>${esc(c.section)}</td>
-      <td class="l">${esc(c.sched)}</td><td class="l">${esc(c.reason)}</td><td class="l">${isIso(c.makeup) ? long(c.makeup) : esc(c.makeup)}</td><td>${esc(c.status)}</td><td><button class="btn sm" data-cdt="${i}">Edit</button></td></tr>`).join('');
-    return `<div class="page"><div><h3>Class Disruption Tracker</h3><div class="note">A cancelled day shows as "No class" in the class's sheet and counts in no one's attendance. Click an entry to edit or delete it.</div>
-      <table class="st"><tr><th class="l">Center</th><th class="l">Date</th><th class="l">Teacher</th><th>Section</th><th class="l">Schedule</th><th class="l">Reason</th><th class="l">Make-up Class</th><th>Status</th><th></th></tr>${rows}</table>
-      <div style="margin-top:12px"><button class="btn" data-act="cancel">Cancel a class</button></div></div></div>`;
+    const when = (iso) => (isIso(iso) ? `${dayName(iso)}, ${long(iso)}` : esc(iso || ''));
+    // AHA's two statuses; anything else already in the list (like "None") is shown as it is, in grey.
+    const status = (v) => (v === 'Done' ? `<span class="pill pill-good">${ic('check')}Done</span>` : v === 'For Scheduling' ? `<span class="pill pill-sun">${esc(v)}</span>`
+      : v ? `<span class="pill pill-grey">${esc(v)}</span>` : '<span class="c-faint">—</span>');
+    const rows = S.cdt.map((c, i) => [c, i]).sort((a, b) => a[0].date.localeCompare(b[0].date)).map(([c, i]) => `<tr class="cdtrow" data-cdt="${i}" title="Click to edit or delete">
+      <td><b>${when(c.date)}</b></td><td>${esc(c.section)}<span class="sub">${esc(c.teacher || '—')}</span></td><td>${esc(c.sched)}</td><td>${esc(c.reason)}</td>
+      <td>${c.makeup ? when(c.makeup) : '<span class="c-faint">Not set yet</span>'}</td><td>${status(c.status)}</td><td class="act"><button class="btn sm" data-cdt="${i}">${ic('pen')}Edit</button></td></tr>`).join('');
+    const made = S.cdt.filter((c) => c.status === 'Done').length, later = S.cdt.filter((c) => c.status === 'For Scheduling').length;
+    return `<div class="page"><section class="card cdt">
+      <div class="cdt-head"><div><h2>Class disruptions (CDT)</h2><p>Classes that did not happen, and their make-up classes · ${esc(RAW.center)} · ${esc(RAW.program)}</p></div>
+        <div class="right"><button class="btn sm primary" data-act="cancel">${ic('calx')}Cancel a class</button></div></div>
+      <div class="cdt-sum"><span class="pill pill-grey">${S.cdt.length} cancelled</span>${made ? `<span class="pill pill-good">${made} made up</span>` : ''}${later ? `<span class="pill pill-sun">${later} for scheduling</span>` : ''}</div>
+      ${S.cdt.length ? `<div class="tscroll" style="margin:0"><table class="ctable"><thead><tr><th>Date</th><th>Section · Teacher</th><th>Schedule</th><th>Reason</th><th>Make-up Class</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
+        : '<div class="tempty">No class has been cancelled yet.</div>'}
+      <div class="cdt-note">${ic('info')}A cancelled class never counts in anyone's attendance. It shows as a hatched "No class" column in the class's sheet. Click an entry to edit or delete it.</div></section></div>`;
   }
 
   // ------------------------------------------------------------------ change history
   const whenText = (at) => { const d = new Date(at); return isNaN(d) ? '' : `${MON[d.getMonth()].slice(0, 3)} ${d.getDate()}, ${d.getFullYear()} · ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`; };
   function renderHistory() {
     const list = S.history.slice(0, 400);
-    const rows = list.map((h) => `<tr><td class="l">${esc(whenText(h.at))}</td><td class="l">${esc(h.by)}</td><td class="l">${esc(h.cls || '')}</td><td class="l wrap">${esc(h.what)}</td></tr>`).join('');
-    return `<div class="page"><div><h3>Change history</h3><div class="note">Every change made in Pocket Lessons: who made it, when, and what changed. Newest first.${S.history.length > 400 ? ' Showing the latest 400.' : ''}</div>
-      ${list.length ? `<table class="st hist"><tr><th class="l">When</th><th class="l">Who</th><th class="l">Class</th><th class="l">What changed</th></tr>${rows}</table>`
-        : '<p class="note" style="margin-top:12px">No changes yet. Marks, names, achievers, class details, levels, anecdotes and the CDT list are listed here as soon as they change.</p>'}</div></div>`;
+    const rows = list.map((h) => `<tr><td class="when">${esc(whenText(h.at))}</td><td>${esc(h.by)}</td><td>${esc(h.cls || '—')}</td><td class="wrap">${esc(h.what)}</td></tr>`).join('');
+    return `<div class="page"><section class="card cdt">
+      <div class="cdt-head"><div><h2>Change history</h2><p>Every change made in Pocket Lessons: who made it, when, and what changed. Newest first.${S.history.length > 400 ? ' Showing the latest 400.' : ''}</p></div></div>
+      ${list.length ? `<div class="tscroll" style="margin:0"><table class="ctable"><thead><tr><th>When</th><th>Who</th><th>Class</th><th>What changed</th></tr></thead><tbody>${rows}</tbody></table></div>`
+        : '<div class="tempty">No changes yet. Marks, names, achievers, class details, levels, anecdotes and the CDT list are listed here as soon as they change.</div>'}</section></div>`;
   }
 
   // ------------------------------------------------------------------ page
@@ -439,63 +580,128 @@
     parent.postMessage({
       type: 'meta', markLabel: $('#markLbl').textContent, markDisabled: $('#markBtn').disabled,
       canUndo: UNDO.length > 0, canRedo: REDO.length > 0, undoLabel: UNDO.at(-1)?.what || '', redoLabel: REDO.at(-1)?.what || '',
+      achievers: Object.values(S.secs).reduce((a, s) => a + enrolledNow(s), 0), classes: Object.keys(S.secs).length,
     }, location.origin);
+  }
+  // AHA's workbook tabs, in AHA's order, on top: the summary, the CDT, the classes, then the change history.
+  const tabBtn = (k, long, short, n, icon) => `<button class="tab${S.tab === k ? ' on' : ''}" data-tab="${esc(k)}" role="tab" aria-selected="${S.tab === k}">${icon ? ic(icon) : ''}`
+    + `<span class="long">${esc(long)}</span><span class="short">${esc(short)}</span>${n != null ? `<span class="n">${n}</span>` : ''}</button>`;
+  function renderTabs() {
+    const secs = Object.keys(S.secs).map((k) => tabBtn(k, S.secs[k].name, S.secs[k].name, enrolledNow(S.secs[k]))).join('');
+    const undoTools = EMBED ? '' : `<button class="tool" data-act="undo" ${UNDO.length ? '' : 'disabled'} title="Undo (Ctrl+Z)" aria-label="Undo">${ic('undo')}</button>`
+      + `<button class="tool" data-act="redo" ${REDO.length ? '' : 'disabled'} title="Redo (Ctrl+Y)" aria-label="Redo">${ic('redo')}</button>`;
+    $('#tabs').innerHTML = `<div class="tabs" role="tablist">${tabBtn('sum', 'Summary', 'Summary', null, 'chart')}${tabBtn('cdt', 'Class disruptions (CDT)', 'CDT', S.cdt.length, 'calx')}</div>`
+      + `<span class="tab-sep"></span><div class="tabs" role="tablist">${secs}</div><span class="tab-sep"></span><div class="tabs" role="tablist">${tabBtn('hist', 'Change history', 'History', null, 'hist')}</div>`
+      + `<div class="tools">${undoTools}<button class="tool" data-act="keys" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">${ic('keys')}</button></div>`;
+  }
+  // The class's own heading above its sheet: name, schedule, teacher, today's progress and the sheet's controls.
+  function sheetHead(s, todayOpen) {
+    const n = enrolledNow(s), nOut = s.rows.filter(dropped).length, att = S.part !== 'lev', small = compact();
+    const meta = [schedText(s), teacherText(s.teacher), `${n} achiever${n === 1 ? '' : 's'}${nOut ? ` · ${nOut} dropped` : ''}`].filter(Boolean).map(esc).join('<span class="dot"></span>');
+    const left = todayOpen ? toMark(s) - marked(s) : 0, blank = blankPast(s);
+    const status = todayOpen
+      ? (left ? `<span class="pill pill-teal">${ic('mark')}Today · ${marked(s)} of ${toMark(s)} marked</span>` : `<span class="pill pill-good">${ic('check')}Today · all ${toMark(s)} marked</span>`)
+      : `<span class="pill pill-grey">${s.today >= 0 ? 'Today: no class (CDT)' : `No class today${s.meta.label ? ` · ${esc(s.meta.label)}` : ''}`}</span>`;
+    const fill = todayOpen && left && att && !small ? `<button class="btn sm" data-act="fill" title="Fill the rest with P (F)">${ic('check')}Fill the rest with P</button>` : '';
+    const gap = blank.length && att ? `<button class="pill pill-sun" data-go="blank" title="Class days with a date but no marks yet: click to go to the first one">${ic('warn')}${blank.length} earlier session${blank.length > 1 ? 's' : ''} not marked</button>` : '';
+    const sw = small ? '<span class="seg"><button data-act="list" aria-pressed="false">Today\'s list</button><button class="on" data-act="sheet" aria-pressed="true">Sheet</button></span>' : '';
+    const part = `<span class="seg" role="group" aria-label="Sheet view"><button class="${att ? 'on' : ''}" data-part="att" aria-pressed="${att}">Attendance</button>`
+      + `<button class="${att ? '' : 'on'}" data-part="lev" aria-pressed="${!att}" title="Levels &amp; anecdotes (L)">${small ? 'Levels' : 'Levels &amp; anecdotes'}</button></span>`;
+    const months = [...new Set(s.dates.map((d) => ymd(d)[1]))];
+    const go = att && s.dates.length ? `<label class="select" title="Go to a month, or to today (T)">${ic('cal')}<select id="goSel" aria-label="Go to"><option value="">Go to…</option>`
+      + `${s.today >= 0 ? '<option value="today">Today</option>' : ''}${months.map((m) => `<option value="m${m}">${MON[m - 1]}</option>`).join('')}`
+      + `${blank.length ? '<option value="blank">First session not marked</option>' : ''}</select>${ic('down')}</label>` : '';
+    return `<div class="sh-l"><div class="sh-title">${esc(s.name)}</div><div class="sh-meta">${meta}</div></div>
+      <div class="sh-r">${sw}${status}${fill}${gap}${part}${go}<button class="btn sm" data-act="class" title="Class name, teacher and class days" aria-label="Class details">${ic('sliders')}<span class="lbl">Class details</span></button></div>`;
+  }
+  // The key under the sheet: what the marks and colours mean, and how to type.
+  function legendHtml() {
+    if (S.part === 'lev') {
+      return `<span class="it"><span class="pg up">${ic('up')}+1</span>Moved up a level</span><span class="it"><span class="pg kept">${ic('right')}0</span>Retained</span>`
+        + `<span class="it"><span class="pg down">${ic('dn')}−1</span>Moved down</span><span class="it"><span class="lv none">—</span>No Assessment</span><span class="it"><span class="sw calc"></span>Fills itself in</span>`
+        + `<span class="r"><span class="it">Click a level, or type <kbd>1</kbd>–<kbd>${LEVELS.length}</kbd> · <kbd>0</kbd> No Assessment · <kbd>D</kbd> Dropped</span></span>`;
+    }
+    return '<span class="it"><b class="m P">P</b>Present</span><span class="it"><b class="m E">E</b>Excused</span><span class="it"><b class="m A">A</b>Absent</span>'
+      + '<span class="it"><span class="ndot"></span>Has a reason or note</span><span class="it"><span class="sw nr"></span>Not marked yet</span>'
+      + '<span class="it"><span class="sw hatch"></span>No class (in the CDT)</span><span class="it"><span class="sw calc"></span>Fills itself in</span>'
+      + '<span class="r"><span class="it">Type <kbd>P</kbd> <kbd>E</kbd> <kbd>A</kbd> · <kbd>Enter</kbd> goes down · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes</span></span>';
   }
   function render(keepScroll = true) {
     hideFloating();
     const body = $('#body'), sx = body.scrollLeft, sy = body.scrollTop;
     const s = isSection() ? sec() : null;
-    $('#crumb').innerHTML = `Trackers › ${esc(RAW.program)} › <b>${s ? esc(s.name) : { sum: 'Attendance &amp; Assessment Sum', cdt: 'CDT', hist: 'Change history' }[S.tab] || ''}</b>`;
-    const listMode = s && compact() && S.view === 'list';
-    const todayOpen = s && s.today >= 0 && !cancelledOn(s, s.today);
+    $('#crumb').innerHTML = `Trackers › ${esc(RAW.program)} › <b>${s ? esc(s.name) : { sum: 'Summary', cdt: 'CDT', hist: 'Change history' }[S.tab] || ''}</b>`;
+    const listMode = !!s && compact() && S.view === 'list', sheetMode = !!s && !listMode;
+    const todayOpen = !!s && s.today >= 0 && !cancelledOn(s, s.today);
     $('#markBtn').disabled = !todayOpen;
     $('#markLbl').textContent = todayOpen ? `Mark today · Session ${s.today + 1}` : s && s.today >= 0 ? 'Today: no class (CDT)' : s ? 'No class today' : 'Mark today';
-    const undoBtns = EMBED ? '' : `<button class="btn sm" data-act="undo" ${UNDO.length ? '' : 'disabled'} title="Undo (Ctrl+Z)">↶ Undo</button><button class="btn sm" data-act="redo" ${REDO.length ? '' : 'disabled'} title="Redo (Ctrl+Y)">↷ Redo</button>`;
-    let bar = '';
-    if (s) {
-      const months = [...new Set(s.dates.map((d) => ymd(d)[1]))];
-      const blank = blankPast(s);
-      const sw = `<div class="switch"><button class="${listMode ? 'on' : ''}" data-act="list">List</button><button class="${listMode ? '' : 'on'}" data-act="sheet">Sheet</button></div>`;
-      const go = listMode ? '' : `<div class="go"><b>Go to</b>${months.map((m) => `<button data-go="m${m}">${MON[m - 1].slice(0, 3)}</button>`).join('')}${s.today >= 0 ? '<button class="today" data-go="today" title="Today (T)">Today</button>' : ''}<i></i><button data-go="levels" title="Levels &amp; anecdotes (L)">Levels &amp; anecdotes</button><i></i><button class="kb" data-act="keys" title="Keyboard shortcuts (?)">⌨ Shortcuts</button></div>`;
-      const left = todayOpen ? toMark(s) - marked(s) : 0;
-      const status = todayOpen ? `<span class="pill ${left ? 'warn' : 'good'}">Session ${s.today + 1} today · ${marked(s)} of ${toMark(s)} marked</span>${left && !listMode ? '<button class="btn sm" data-act="fill" title="Fill the rest with P (F)">Fill the rest with P</button>' : ''}`
-        : `<span class="pill">${s.today >= 0 ? 'Today: no class (CDT)' : `No class today · ${esc(s.meta.label)}`}</span>`;
-      const gap = blank.length && !listMode ? `<button class="pill warn" data-go="blank" title="Class days with a date but no marks yet">${blank.length} earlier session${blank.length > 1 ? 's' : ''} not marked yet</button>` : '';
-      bar = `${sw}${go}<div class="tools">${undoBtns}<button class="btn sm" data-act="class">Class details</button>${status}${gap}${listMode ? '' : '<div class="key"><span><i class="sw"></i>White: you fill it in</span><span><i class="sw g"></i>Gray: fills itself in</span><span><i class="sw nt"></i>Has a note</span></div>'}</div>`;
-    } else {
-      const txt = { sum: `All classes of ${esc(RAW.program)} at ${esc(RAW.center)} · worked out from the class sheets`, cdt: "Every cancelled class and its make-up, with AHA's own lists", hist: 'Who changed what, and when' }[S.tab] || '';
-      bar = `<span>${txt}</span>${undoBtns ? `<div class="tools">${undoBtns}</div>` : ''}`;
-    }
-    $('#bar').innerHTML = bar;
-    body.innerHTML = s ? (listMode ? renderList() : renderSheet()) : S.tab === 'sum' ? renderSummary() : S.tab === 'hist' ? renderHistory() : renderCdt();
-    const unused = RAW.unused || [];
-    const tabs = [['sum', '👁️ Attendance & Assessment Sum'], ['cdt', DS === 'real' ? 'Copy of CDT' : 'CDT'], ...Object.keys(S.secs).map((k) => [k, S.secs[k].name]), ['hist', '🕘 Change history']];
-    $('#tabs').innerHTML = tabs.map(([k, t]) => `<button class="${S.tab === k ? 'on' : ''}" data-tab="${esc(k)}">${esc(t)}</button>`).join('')
-      + (unused.length ? `<span class="r">${esc(unused.length > 1 ? `${unused[0]} to ${unused[unused.length - 1]}` : unused[0])} ${unused.length > 1 ? 'are' : 'is'} not used</span>` : '');
+    renderTabs();
+    $('#sheet').classList.toggle('bare', !sheetMode);
+    $('#bar').hidden = !sheetMode;
+    $('#legend').hidden = !sheetMode;
+    $('#bar').innerHTML = sheetMode ? sheetHead(s, todayOpen) : '';
+    $('#legend').innerHTML = sheetMode ? legendHtml() : '';
+    body.innerHTML = s ? (listMode ? renderList() : S.part === 'lev' ? renderLev(s) : renderAtt(s)) : S.tab === 'sum' ? renderSummary() : S.tab === 'hist' ? renderHistory() : renderCdt();
+    // A selected cell scrolls clear of the frozen names, the pinned totals and the sticky headings.
+    body.style.scrollPadding = !sheetMode ? '' : S.part === 'lev' ? `72px 0 32px ${frozenW()}px` : `72px ${compact() ? 0 : RW[0] + RW[1]}px 88px ${frozenW()}px`;
     if (keepScroll) { body.scrollLeft = sx; body.scrollTop = sy; }
     tellParent();
   }
-  function scrollToCol(target, alignRight) {
-    const body = $('#body'), frozen = leftCols().reduce((a, b) => a + b, 0);
-    if (target) body.scrollLeft = alignRight ? target.offsetLeft + target.offsetWidth - body.clientWidth + 4 : target.offsetLeft - frozen;
+  /** Scroll the sheet so a date column sits just right of the frozen names. */
+  function scrollToCol(target) {
+    if (target) $('#body').scrollLeft = target.offsetLeft - frozenW();
   }
-  // Open a class at today's end of the sheet. Inside the portal the frame can still be hidden for a moment (no size
-  // yet): then it scrolls as soon as it shows.
+  // Open a class at today's end of the sheet (today is always the last date column). Inside the portal the frame can
+  // still be hidden for a moment (no size yet): then it scrolls as soon as it shows.
   let pendingToday = false;
   function toToday() {
-    if (!$('#pcHead')) return;
-    if (!$('#body').clientWidth) { pendingToday = true; return; }
-    scrollToCol($('#pcHead'), true);
+    const b = $('#body');
+    if (!isSection() || S.part === 'lev' || (compact() && S.view === 'list')) return;
+    if (!b.clientWidth) { pendingToday = true; return; }
+    // On a phone the whole-year columns scroll with the days: today's column goes to the right edge instead.
+    const last = compact() ? [...b.querySelectorAll('th.d')].at(-1) : null;
+    b.scrollLeft = last ? last.offsetLeft + last.offsetWidth - b.clientWidth + 6 : b.scrollWidth;
   }
   function openSection(k) {
     S.tab = k; SEL = null; save(); render(false);
     $('#body').scrollTop = 0;
-    toToday();
+    if (S.part === 'lev') $('#body').scrollLeft = 0; else toToday();
+  }
+  function setPart(p) {
+    if (!isSection() || S.part === p) return;
+    S.part = p;
+    if (SEL && (p === 'lev' ? SEL.k != null : FIELDS.includes(SEL.f))) SEL = null;
+    const b = $('#body'), y = b.scrollTop;
+    save(); render(false);
+    b.scrollTop = y;
+    if (p === 'att') toToday(); else b.scrollLeft = 0;
+  }
+  function goTo(v) {
+    const s = sec();
+    if (!s) return;
+    if (S.part !== 'att') setPart('att');
+    if (v === 'today') { toToday(); return; }
+    if (v === 'blank') {
+      const k = blankPast(s)[0];
+      if (k == null) return;
+      SEL = { r: SEL ? SEL.r : 0, k }; render();
+      scrollToCol($(`#body th.d[data-k="${k}"]`));
+      return;
+    }
+    const m = +v.slice(1), k = s.dates.findIndex((d) => ymd(d)[1] === m);
+    if (k >= 0) scrollToCol($(`#body th.d[data-k="${k}"]`));
   }
 
   // ------------------------------------------------------------------ floating pieces
   let floating = [];
-  function hideFloating() { floating.forEach((el) => el.remove()); floating = []; hideNote(); }
+  function hideFloating() { floating.forEach((el) => el.remove()); floating = []; hideNote(); modal(false); }
+  // While a centred pop-up (or the phone's bottom sheet) is open, the portal dims its top bar too.
+  let modalOn = false;
+  function modal(on) {
+    if (on === modalOn) return;
+    modalOn = on;
+    if (DS === 'server') parent.postMessage({ type: 'modal', open: on }, location.origin);
+  }
   function place(el, cell, prefer = 'right') {
     const a = cell.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
     let left = prefer === 'right' ? a.right + 6 : a.left - w - 6;
@@ -521,8 +727,8 @@
   let toastT = null;
   function toast(msg, withUndo = false) {
     let t = $('.toast');
-    if (!t) { t = document.createElement('div'); t.className = 'toast'; document.body.appendChild(t); }
-    t.innerHTML = `<span>${esc(msg)}</span>${withUndo && UNDO.length ? '<button data-act="undo">Undo</button>' : ''}`;
+    if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.setAttribute('aria-live', 'polite'); document.body.appendChild(t); }
+    t.innerHTML = `<span>${esc(msg)}</span>${withUndo && UNDO.length ? '<button class="u" data-act="undo">Undo</button>' : ''}<button class="tx" data-act="toastx" aria-label="Close">${ic('x')}</button>`;
     t.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, withUndo ? 6500 : 3800);
   }
@@ -532,8 +738,10 @@
     hideFloating();
     const sc = document.createElement('div'); sc.className = 'scrim';
     const d = document.createElement('div'); d.className = `dialog ${cls}`;
-    d.innerHTML = html;
+    d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    d.innerHTML = `<button class="x" data-x="close" aria-label="Close" title="Close (Esc)">${ic('x')}</button>${html}`;
     document.body.append(sc, d); floating.push(sc, d);
+    modal(true);
     d.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideFloating(); });
     setTimeout(() => d.querySelector('input.field:not([type=date]), select')?.focus(), 0);
     return d;
@@ -549,12 +757,13 @@
   // ------------------------------------------------------------------ marks and reasons
   function markMenu(cell, i, k) {
     hideFloating();
-    const s = sec(), cur = s.rows[i].marks[k];
+    const s = sec(), r = s.rows[i], cur = r.marks[k], d = s.dates[k];
     const m = document.createElement('div');
     m.className = 'menu';
-    m.innerHTML = `<div class="t">${esc(s.rows[i].sur)}, ${esc(s.rows[i].first)} · ${short(s.dates[k])}</div>`
-      + [['P', 'Present'], ['E', 'Excused'], ['A', 'Absent']].map(([x, t]) => `<button class="${cur === x ? 'on' : ''}" data-m="${x}"><b style="width:22px">${x}</b>${t}</button>`).join('')
-      + (cur !== '.' ? '<div class="sep"></div><button class="mute" data-m=".">Clear</button>' : '');
+    m.setAttribute('role', 'menu');
+    m.innerHTML = `<div class="mh"><b>${esc(fullName(r))}</b><span>Session ${k + 1} · ${dayName(d)}, ${short(d)}</span></div>`
+      + [['P', 'Present'], ['E', 'Excused'], ['A', 'Absent']].map(([x, t]) => `<button class="mi${cur === x ? ' on' : ''}" data-m="${x}" role="menuitem"><b class="m ${x}">${x}</b><span class="tx">${t}</span><kbd>${x}</kbd></button>`).join('')
+      + (cur !== '.' ? `<div class="sep"></div><button class="mi mute" data-m="." role="menuitem">${ic('x')}<span class="tx">Clear the mark</span><kbd>Del</kbd></button>` : '');
     document.body.appendChild(m); floating.push(m);
     place(m, cell, 'right');
     m.addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (b) { hideFloating(); choose(i, k, b.dataset.m); } });
@@ -580,28 +789,45 @@
     hideFloating();
     const s = sec(), r = s.rows[i], old = r.notes[k] ? r.notes[k].split('\n') : [];
     const oldReason = old[0] && old[0].includes(' · ') ? old[0].split(' · ')[1] : '';
-    let reason = REASONS.includes(oldReason) ? oldReason : '';
-    const after = streakIf(s, i, k, m);
+    let reason = oldReason;
+    // An earlier reason that is not on AHA's list stays as its own chip, so saving keeps it.
+    const reasons = oldReason && !REASONS.includes(oldReason) ? [...REASONS, oldReason] : REASONS;
+    const after = streakIf(s, i, k, m), d = s.dates[k], small = compact();
     const p = document.createElement('div');
     p.className = 'pop';
-    p.innerHTML = `<div class="hd"><span class="cell ${m}">${m}</span><div><b>Why is ${esc(r.first)} ${m === 'A' ? 'absent' : 'excused'}?</b><div class="s">${esc(fullName(r))} · No. ${i + 1} · Session ${k + 1}, ${short(s.dates[k])}</div></div></div>
-      <div class="chips">${REASONS.map((x) => `<button class="${x === reason ? 'on' : ''}" data-reason="${x}">${x}</button>`).join('')}</div>
-      <label class="flabel">Note<input class="field" id="rNote" value="${esc(old.length > 2 ? old.slice(1, -1).join(' ') : '')}" placeholder="Who told you, and anything to follow up"></label>
-      ${m === 'A' && after >= 3 ? `<div class="warn">● ${after}${after === 3 ? 'rd' : 'th'} absence in a row: ${esc(r.first)} goes on the follow-up list</div>` : ''}
+    p.setAttribute('role', 'dialog');
+    p.setAttribute('aria-label', `Why is ${r.first} ${m === 'A' ? 'absent' : 'excused'}?`);
+    p.innerHTML = `<div class="grab"></div><div class="pop-h"><b class="m ${m} big">${m}</b><div><h3>Why is ${esc(r.first)} ${m === 'A' ? 'absent' : 'excused'}?</h3>
+        <div class="lead">${esc(fullName(r))} · No. ${i + 1} · Session ${k + 1}, ${dayName(d)} ${short(d)}</div></div><button class="x" data-x="cancel" aria-label="Cancel" title="Cancel (Esc)">${ic('x')}</button></div>
+      <div class="chips" role="group" aria-label="Reason">${reasons.map((x) => `<button class="${x === reason ? 'on' : ''}" data-reason="${esc(x)}" aria-pressed="${x === reason}">${esc(x)}</button>`).join('')}</div>
+      <label class="flabel">Note <span class="opt">(optional)</span><input class="field" id="rNote" value="${esc(old.length > 2 ? old.slice(1, -1).join(' ') : '')}" maxlength="200" placeholder="Who told you, and anything to follow up"></label>
+      ${m === 'A' && after >= 3 ? `<div class="flag">${ic('warn')}<div><b>Follow up with the family.</b> This is ${esc(r.first)}'s ${ord(after)} absence in a row.</div></div>` : ''}
       <div class="err" id="rErr" hidden>Pick a reason first. The Guide asks for one on every E and A.</div>
-      <div class="ft"><span>Saved as the cell note</span><button class="btn sm ghost" data-x="cancel">Cancel</button><button class="btn sm primary" data-x="save">Save ↵</button></div>`;
+      <div class="acts"><button class="btn sm primary" data-x="save">Save reason</button><button class="btn sm" data-x="cancel">Cancel</button><span class="hint"><kbd>Enter</kbd> saves · <kbd>Esc</kbd> cancels</span></div>`;
+    if (small) { const sc = document.createElement('div'); sc.className = 'scrim'; document.body.appendChild(sc); floating.push(sc); modal(true); }
     document.body.appendChild(p); floating.push(p);
     const cell = cellOf(i, k) || $(`#body [data-pea][data-r="${i}"]`);
-    if (cell && !compact()) place(p, cell, 'left');
+    if (cell && !small) place(p, cell, 'left');
+    const pick = (c) => {
+      reason = c.dataset.reason;
+      p.querySelectorAll('[data-reason]').forEach((b) => { b.classList.toggle('on', b === c); b.setAttribute('aria-pressed', String(b === c)); });
+      $('#rErr').hidden = true;
+    };
     p.addEventListener('click', (e) => {
       const c = e.target.closest('[data-reason]');
-      if (c) { reason = c.dataset.reason; p.querySelectorAll('[data-reason]').forEach((b) => b.classList.toggle('on', b === c)); $('#rErr').hidden = true; return; }
+      if (c) { pick(c); return; }
       const x = e.target.closest('[data-x]');
       if (x?.dataset.x === 'cancel') { hideFloating(); return; }
       if (x?.dataset.x === 'save') saveReason();
     });
-    p.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveReason(); } if (e.key === 'Escape') hideFloating(); });
-    setTimeout(() => $('#rNote')?.focus(), 0);
+    p.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { hideFloating(); return; }
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const c = e.target.closest?.('[data-reason]'), x = e.target.closest?.('[data-x="cancel"]');
+      if (c) pick(c); else if (x) hideFloating(); else saveReason();
+    });
+    if (!small) setTimeout(() => $('#rNote')?.focus(), 0); // on a phone the keyboard would cover the reasons
     function saveReason() {
       if (!reason) { $('#rErr').hidden = false; return; }
       const note = $('#rNote').value.trim(), was = r.marks[k];
@@ -609,6 +835,7 @@
       change(`${fullName(r)} · ${short(s.dates[k])} · ${m} (${reason})`, s.name, () => { setMark(s, i, k, m); r.notes[k] = text; },
         { log: () => (was === m ? log(`${fullName(r)}: reason for ${short(s.dates[k])} changed (${reason})`, s.name) : logMark(s, r, k, was, m, reason)) });
       moveSel(1, 0);
+      toast(`Marked ${fullName(r)} ${m === 'A' ? 'absent' : 'excused'} · ${reason}`, true);
     }
   }
   function streakIf(s, i, k, m) {
@@ -628,9 +855,13 @@
     const r = sec().rows[i];
     const m = document.createElement('div');
     m.className = 'menu';
-    m.innerHTML = `<div class="t">${ROUND[f]} · ${esc(r.sur)}, ${esc(r.first)}</div>`
-      + LEVELS.map((l) => `<button class="${r[f] === l ? 'on' : ''}" data-l="${l}">${l}${f !== 'bl' && r.bl === l ? '<small>Baseline</small>' : ''}</button>`).join('')
-      + `<div class="sep"></div>${f !== 'bl' ? `<button class="mute${r[f] === 'Dropped' ? ' on' : ''}" data-l="Dropped">Dropped</button>` : ''}<button class="mute${r[f] === 'No Assessment' ? ' on' : ''}" data-l="No Assessment">No Assessment</button>`;
+    m.setAttribute('role', 'menu');
+    const sub = [f !== 'bl' && LEVELS.includes(r.bl) ? `Baseline: ${esc(r.bl)}` : '', `type 1 to ${LEVELS.length}`].filter(Boolean).join(' · ');
+    m.innerHTML = `<div class="mh"><b>${ROUND[f]} · ${esc(fullName(r))}</b><span>${sub}</span></div>`
+      + LEVELS.map((l, n) => `<button class="mi${r[f] === l ? ' on' : ''}" data-l="${esc(l)}" role="menuitem"><span class="lv"><i style="background:${LVHEX[n]}"></i></span><span class="tx">${esc(l)}</span>`
+        + `${f !== 'bl' && r.bl === l ? '<span class="tag">Baseline</span>' : ''}<kbd>${n + 1}</kbd></button>`).join('')
+      + `<div class="sep"></div><button class="mi mute${r[f] === 'No Assessment' ? ' on' : ''}" data-l="No Assessment" role="menuitem"><span class="lv none"><i></i></span><span class="tx">No Assessment</span><kbd>0</kbd></button>`
+      + (f !== 'bl' ? `<button class="mi mute${r[f] === 'Dropped' ? ' on' : ''}" data-l="Dropped" role="menuitem"><span class="lv drop"><i></i></span><span class="tx">Dropped</span><kbd>D</kbd></button>` : '');
     document.body.appendChild(m); floating.push(m);
     place(m, cell, 'right');
     m.addEventListener('click', (e) => {
@@ -674,12 +905,12 @@
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); });
     inp.addEventListener('blur', () => finish(true));
   }
-  // The columns the selection moves over, left to right: the name cells (as the layout shows them), the class days,
-  // then the three levels and the anecdote.
+  // The columns the selection moves over, left to right: the name cells (as the layout shows them), then the class
+  // days (Attendance) or the three levels and the anecdote (Levels & anecdotes).
   const FIELDS = ['bl', 'ml', 'el', 'anec'];
   function selCols(s) {
     const names = ['sur', 'first', 'mi'].filter((f) => $(`#body td.ed[data-r="0"][data-f="${f}"]`)).map((f) => ({ f }));
-    return [...names, ...s.dates.map((_, k) => ({ k })), ...FIELDS.map((f) => ({ f }))];
+    return [...names, ...(S.part === 'lev' ? FIELDS.map((f) => ({ f })) : s.dates.map((_, k) => ({ k })))];
   }
   const selCell = (sel) => (sel.k != null ? cellOf(sel.r, sel.k) : $(`#body td.ed[data-r="${sel.r}"][data-f="${sel.f}"]`));
   function moveSel(dr, dk) {
@@ -822,10 +1053,15 @@
     const unmarked = c ? 0 : s.rows.filter((r) => inClass(r, d) && r.marks[k] === '.').length;
     const m = document.createElement('div');
     m.className = 'menu';
-    m.innerHTML = `<div class="t">Session ${k + 1} · ${dayName(d)}, ${short(d)}</div>`
-      + (unmarked ? `<button data-c="fill">Fill the rest with P<small>${unmarked}</small></button>` : '')
-      + (c ? '<button data-c="cdt">Edit its CDT entry…</button>' : !marksIn ? '<button data-c="cancel">No class this day (CDT)…</button>' : '')
-      + `<div class="sep"></div>${marksIn ? '<button class="mute" disabled>Has marks: stays a class day</button>' : '<button class="mute" data-c="remove">Remove this class day</button>'}`;
+    m.setAttribute('role', 'menu');
+    const inDay = s.rows.filter((r) => inClass(r, d)).length, done = inDay - unmarked;
+    const sub = c ? `No class · ${esc(c.reason || 'cancelled')} (CDT)` : marksIn ? `${done} of ${inDay} marked` : k === s.today ? 'Today · not marked yet' : 'Not marked yet';
+    m.innerHTML = `<div class="mh"><b>Session ${k + 1} · ${dayName(d)}, ${short(d)}</b><span>${sub}</span></div>`
+      + (unmarked ? `<button class="mi" data-c="fill" role="menuitem">${ic('check')}<span class="tx">Fill the rest with P</span><span class="tag">${unmarked}</span></button>` : '')
+      + (c ? `<button class="mi" data-c="cdt" role="menuitem">${ic('pen')}<span class="tx">Edit its CDT entry…</span></button>`
+        : !marksIn ? `<button class="mi" data-c="cancel" role="menuitem">${ic('calx')}<span class="tx">No class this day (CDT)…</span></button>` : '')
+      + `<div class="sep"></div>${marksIn ? `<button class="mi mute" disabled>${ic('info')}<span class="tx">Has marks: stays a class day</span></button>`
+        : `<button class="mi mute" data-c="remove" role="menuitem">${ic('x')}<span class="tx">Remove this class day</span></button>`}`;
     document.body.appendChild(m); floating.push(m);
     place(m, th, 'below');
     m.addEventListener('click', async (e) => {
@@ -864,7 +1100,7 @@
       <div class="row2"><label class="flabel">Class<select class="field" id="cSec">${opts}</select></label>
         <label class="flabel">Date<input class="field" type="date" id="cDate" value="${c ? c.date : o.date || TODAY}"></label></div>
       <div class="row2"><label class="flabel">Schedule<select class="field" id="cSched">${CDT_SCHED.map((x) => `<option ${x === sched ? 'selected' : ''}>${x}</option>`).join('')}${sched && !CDT_SCHED.includes(sched) ? `<option selected>${esc(sched)}</option>` : ''}</select></label>
-        <label class="flabel">Status<select class="field" id="cStatus"><option value="" ${!status ? 'selected' : ''}>—</option>${CDT_STATUS.map((x) => `<option ${x === status ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
+        <label class="flabel">Status<select class="field" id="cStatus"><option value="" ${!status ? 'selected' : ''}>—</option>${CDT_STATUS.map((x) => `<option ${x === status ? 'selected' : ''}>${x}</option>`).join('')}${status && !CDT_STATUS.includes(status) ? `<option selected>${esc(status)}</option>` : ''}</select></label></div>
       <span class="flabel">Reason</span><div class="chips" style="margin-top:6px">${CDT_REASONS.map((x) => `<button data-c="${x}" class="${x === reason ? 'on' : ''}">${x}</button>`).join('')}${reason && !CDT_REASONS.includes(reason) ? `<button data-c="${esc(reason)}" class="on">${esc(reason)}</button>` : ''}</div>
       <label class="flabel">Make-up class (optional)<input class="field" type="date" id="cMake" value="${make}">${makeText ? `<span class="hint">Recorded as "${esc(makeText)}": kept unless you pick a date.</span>` : ''}</label>
       <div class="err" hidden></div>
@@ -915,25 +1151,20 @@
     const t = e.target;
     if (floating.length && !t.closest('.menu, .pop, .dialog')) {
       if (t.closest('.scrim')) { hideFloating(); return; }
-      const keep = t.closest('td.mk, td.ed, [data-pea], th.sno, th.sdt, td.no, [data-act]');
+      const keep = t.closest('td.mk, td.ed, [data-pea], th.d, td.no, [data-act], [data-tab], [data-part], [data-go]');
       hideFloating();
       if (!keep) return;
     }
     const tab = t.closest('[data-tab]');
     if (tab) { const k = tab.dataset.tab; if (S.secs[k]) openSection(k); else { S.tab = k; SEL = null; save(); render(false); $('#body').scrollTo(0, 0); } return; }
+    const part = t.closest('[data-part]');
+    if (part) { setPart(part.dataset.part === 'lev' ? 'lev' : 'att'); return; }
     const go = t.closest('[data-go]');
-    if (go) {
-      const s = sec(), v = go.dataset.go;
-      if (v === 'levels') scrollToCol($('#blHead'));
-      else if (v === 'today') scrollToCol($('#pcHead'), true);
-      else if (v === 'blank') scrollToCol($(`#body th.sno[data-k="${blankPast(s)[0]}"]`));
-      else { const m = +v.slice(1), k = s.dates.findIndex((d) => ymd(d)[1] === m); scrollToCol($(`#body th.sno[data-k="${k}"]`)); }
-      return;
-    }
+    if (go) { goTo(go.dataset.go); return; }
     const act = t.closest('[data-act]');
     if (act) {
       const a = act.dataset.act, s = isSection() ? sec() : null;
-      if (a === 'list' || a === 'sheet') { S.view = a; save(); render(false); if (a === 'sheet' && $('#pcHead')) scrollToCol($('#pcHead'), true); }
+      if (a === 'list' || a === 'sheet') { S.view = a; save(); render(false); if (a === 'sheet') { if (S.part === 'lev') $('#body').scrollLeft = 0; else toToday(); } }
       else if (a === 'fill' && s && s.today >= 0) fillRest(s, s.today);
       else if (a === 'cancel') cdtDialog();
       else if (a === 'add' && s) achieverDialog(null);
@@ -941,12 +1172,12 @@
       else if (a === 'undo') undo();
       else if (a === 'redo') redo();
       else if (a === 'keys') showKeys();
+      else if (a === 'toastx') { const el = $('.toast'); if (el) el.hidden = true; }
       return;
     }
     const cd = t.closest('[data-cdt]');
     if (cd) { cdtDialog({ index: +cd.dataset.cdt }); return; }
-    if (t.closest('th.sec')) { classDialog(); return; }
-    const col = t.closest('th.sno, th.sdt');
+    const col = t.closest('th.d');
     if (col && col.dataset.k != null) { colMenu(col, +col.dataset.k); return; }
     const row = t.closest('[data-row]');
     if (row) { achieverDialog(+row.dataset.row); return; }
@@ -983,7 +1214,7 @@
   function shortcutGroups() {
     return [
       ['Marking', [['P · E · A', 'Present, Excused or Absent on the selected day (Enter or ↓ goes to the next achiever)'], ['N', 'The reason (note) for the selected E or A'], ['Delete', 'Clear the selected mark'], ['F', 'Fill the rest of the day with P: the selected day, or today'], ['M', 'Mark today: the first achiever not marked yet'], ['C', 'Cancel a class on the selected day (the CDT form)']]],
-      ['Moving around', [['← ↑ → ↓', 'Move between cells (Enter goes down)'], ['Tab · Shift+Tab', 'Next or previous cell'], ['T', "Go to today's column"], ['L', 'Go to Levels & anecdotes'], ['[ · ]', 'Previous or next tab at the bottom']]],
+      ['Moving around', [['← ↑ → ↓', 'Move between cells (Enter goes down)'], ['Tab · Shift+Tab', 'Next or previous cell'], ['T', "Go to today's column"], ['L', 'Switch between Attendance and Levels & anecdotes'], ['[ · ]', 'Previous or next tab (Summary, CDT, the classes, Change history)']]],
       ['Levels and anecdotes', [[`1 – ${LEVELS.length}`, `On a level cell, pick the level: ${LEVELS.map((l, n) => `${n + 1} ${l}`).join(', ')}`], ['0', 'No Assessment'], ['D', 'Dropped (Midline and Endline)'], ['F2', 'Open the level list, or edit the name or anecdote']]],
       ['Anywhere', [['Ctrl+Z · Ctrl+Y', 'Undo · Redo'], ['Esc', 'Close a menu or form'], ['?', 'This list']]],
     ];
@@ -1004,17 +1235,23 @@
   function goToday() {
     const s = sec();
     if (s.today < 0) { toast(`No class today · ${s.meta.label}.`); return; }
+    S.part = 'att';
     SEL = { r: SEL ? SEL.r : 0, k: s.today };
-    render();
-    scrollToCol($('#pcHead'), true);
+    const b = $('#body'), y = b.scrollTop;
+    save(); render(false);
+    b.scrollTop = y;
+    toToday();
+    selCell(SEL)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
+  // L switches the sheet between its two views, keeping the achiever.
   function goLevels() {
     const s = sec(), i = SEL ? SEL.r : 0, r = s.rows[i];
-    if (!r) return;
+    if (S.part === 'lev') { SEL = r && s.today >= 0 ? { r: i, k: s.today } : null; setPart('att'); return; }
+    if (!r) { setPart('lev'); return; }
     // The first round not assessed yet for this achiever (Baseline when all are done).
     SEL = { r: i, f: ROUND_KEYS.find((f) => !r[f] || r[f] === 'No Assessment') || 'bl' };
-    render();
-    scrollToCol($('#blHead'));
+    setPart('lev');
+    selCell(SEL)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   function onKey(e) {
     if (e.target?.closest?.('input, textarea, select')) return;
@@ -1088,9 +1325,11 @@
     if (!s || s.today < 0) return;
     if (compact()) { S.view = 'list'; save(); render(false); return; }
     const i = s.rows.findIndex((r) => inClass(r, TODAY) && r.marks[s.today] === '.');
-    SEL = { r: Math.max(0, i), k: s.today }; render();
-    scrollToCol($('#pcHead'), true);
-    cellOf(SEL.r, SEL.k)?.scrollIntoView({ block: 'nearest' });
+    S.part = 'att';
+    SEL = { r: Math.max(0, i), k: s.today };
+    save(); render(false);
+    toToday();
+    cellOf(SEL.r, SEL.k)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     toast(i < 0 ? 'Everyone is marked for today.' : 'Type P, E or A. Enter or ↓ goes to the next achiever.');
   }
   $('#markBtn').addEventListener('click', markToday);
@@ -1105,17 +1344,29 @@
       else if (n === 'export') exportNotice();
       else if (n === 'undo') undo();
       else if (n === 'redo') redo();
+      else if (n === 'close') hideFloating(); // the portal's dimmed top bar was clicked
     });
   }
+  // "Go to…" above the sheet: a month, today, or the first class day not marked yet.
+  document.addEventListener('change', (e) => {
+    const sel = e.target.closest?.('#goSel');
+    if (!sel) return;
+    const v = sel.value;
+    sel.value = '';
+    sel.blur(); // the sheet's keys work again straight away
+    if (v) goTo(v);
+  });
   $('#exportBtn').addEventListener('click', (e) => {
     if (DS !== 'example') { e.preventDefault(); exportNotice(); return; }
     toast('Downloading the example export (AHA layout). It holds the example data, not changes made in this demo.');
   });
   $('#reset').addEventListener('click', () => { if (confirm('Put back the data from the file? Changes made in this browser will be lost.')) { localStorage.removeItem(KEY); S = fresh(); SEL = null; UNDO.length = 0; REDO.length = 0; openSection(Object.keys(S.secs)[0]); } });
-  let wasCompact = compact();
+  let wasCompact = compact(), lastW = window.innerWidth;
   window.addEventListener('resize', () => {
     // The frame can start small (before the portal shows it): when the layout changes, open at today again.
-    if (compact() !== wasCompact) { wasCompact = compact(); render(false); if (isSection()) toToday(); } else hideFloating();
+    if (compact() !== wasCompact) { wasCompact = compact(); render(false); if (isSection()) toToday(); }
+    else if (window.innerWidth !== lastW && !$('.dialog')) hideFloating(); // menus sit at a cell; centred pop-ups stay
+    lastW = window.innerWidth;
     if (pendingToday && $('#body').clientWidth) { pendingToday = false; if (isSection()) toToday(); }
   });
 
