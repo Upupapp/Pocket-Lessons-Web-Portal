@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Block } from './models';
 import { TextItem, isRightAnswer, keyAnswer, normalNumber, normalWords, numberToWords, parseMathLesson, rowsFromPages, tilesFor, timerSeconds, wordsToNumber } from './math-import';
 
 // A made-up lesson in the layout of AHA's Math lesson PDFs: section names on the left (x 77), content on the
@@ -194,6 +195,121 @@ describe('Math lesson PDF reader', () => {
   it('does not take other PDFs for a Math lesson', () => {
     expect(rowsFromPages([[{ str: 'Story', x: 100, y: 700, w: 40, h: 10 }, { str: 'Once upon a time.', x: 100, y: 680, w: 90, h: 10 }]])).toEqual([]);
     expect(parseMathLesson([[{ str: 'Hello', x: 100, y: 700, w: 40, h: 10 }]])).toBeNull();
+  });
+});
+
+// The later AHA Math lessons (03 to 05) differ: "Math Lesson 0N: …" at the top with a Date row, a part before the
+// checklist, section names wrapped in their column, the section name again as a heading, 🔰 instructions without
+// a colon, answer blanks in front of the numbers, a matching exercise, and no Key to Correction. Made-up content.
+describe('Math lesson PDF reader: the later lesson layout', () => {
+  const later: TextItem[][] = [
+    [
+      { str: 'Math Lesson 07: Counting Mangoes', x: 200, y: 740, w: 200, h: 10 },
+      ...page([
+        ['Date', 'January 5, 2027'],
+        ['Kumustahan', 'Kumusta ka ngayon?', { gap: 24 }],
+        ['', '- Masaya', { icon: '🙂' }],
+        ['Gawain', 'Ito ang ating gawain:', { gap: 30 }],
+        ['Checklist', ''],
+        ['', '\u0000 Magic Word', { gap: 24 }],
+        ['', '\u0000 Bata Break'],
+        ['', '\u0000 Kwentalakayan'],
+        ['', '\u0000 #OOTD: Output of the Day'],
+        ['', '\u0000 Pabaong Ensayo'],
+        ['', '\u0000 Hugot of the Day'],
+        ['Magic Word', 'MAGIC WORD', { gap: 30, icon: '\u{F0A1}' }],
+        ['', 'Mango - a sweet yellow fruit that grows on a big', { gap: 24, icon: '◘' }],
+        ['', 'tree.'],
+        ['Bata Break', 'BATA BREAK', { gap: 30, icon: '\u{F0A1}' }],
+        ['', 'Lina picks mangoes with her lolo.', { gap: 24 }],
+        ['Kwentalakayan', 'KWENTALAKAYAN', { gap: 30, icon: '\u{F0A1}' }],
+        ['', 'RULES IN COUNTING', { gap: 24, icon: '🔰' }],
+        ['', 'Count from the left.', { gap: 24, icon: '\u{F0A1}' }],
+      ]),
+    ],
+    page([
+      ['OOTD', '#OOTD : OUTPUT OF THE DAY', { icon: '\u{F0A1}' }],
+      ['', 'Determine what is being asked for.', { gap: 24, icon: '🔰' }],
+      ['', '__ 1. It is the number of mangoes in a basket, counted from the', { gap: 24 }],
+      ['', 'left.'],
+      ['', '__ 2. The last number you say.'],
+      ['', 'Count the mangoes in each basket and write the', { gap: 24, icon: '🔰' }],
+      ['', 'number.'],
+      ['', 'THOUSANDS Ones', { gap: 24 }],
+      ['', '3. 12 mangoes > ?', { gap: 24 }],
+      ['', '4.15 mangoes > ?'],
+      ['Pabaong', 'PABAONG ENSAYO', { gap: 30, icon: '\u{F0A1}' }],
+      ['Ensayo', ''],
+      ['', 'Match each basket with its number.', { gap: 24, icon: '🔰' }],
+      ['', '___1. Basket with 3 mangoes. a. 30', { gap: 24 }],
+      ['', '___2. Basket with 5 mangoes. b. 50'],
+      ['', '___3 Basket with 7 mangoes. c. 70'],
+      ['Hugot of the', 'HUGOT OF THE DAY', { gap: 30, icon: '\u{F0A1}' }],
+      ['Day', ''],
+      ['', 'Natuto ka bang magbilang ng mangga?', { gap: 24 }],
+    ]),
+  ];
+  const lesson = parseMathLesson(later, (p) => `${p}_y`)!;
+  const blocks = (section: string): Block[] =>
+    lesson.parts.flatMap((p) => p.pages.filter((pg) => pg.section === section).flatMap((pg): Block[] => pg.blocks ?? [{ type: 'text', text: pg.text }]));
+
+  it('takes the title and number from "Math Lesson 07: …", not the Date row', () => {
+    expect(lesson.title).toBe('Counting Mangoes');
+    expect(lesson.lessonNo).toBe(7);
+  });
+
+  it('reads section names that wrap in their column ("Pabaong" / "Ensayo", "Hugot of the" / "Day")', () => {
+    expect(lesson.sections.filter((s) => !s.found).map((s) => s.name)).toEqual([]);
+    expect(lesson.warnings.join(' ')).not.toContain('is in the checklist');
+    expect(blocks('Hugot of the Day')).toEqual([{ type: 'text', text: 'Natuto ka bang magbilang ng mangga?' }]);
+  });
+
+  it('leaves off the section name repeated as a heading, and names a part that is not in the routine', () => {
+    expect(JSON.stringify(lesson.parts)).not.toMatch(/BATA BREAK|KWENTALAKAYAN|OUTPUT OF THE DAY|PABAONG ENSAYO|HUGOT OF THE DAY|MAGIC WORD/);
+    expect(lesson.warnings.some((w) => w.includes('"Kumustahan" part') && w.includes('left out'))).toBe(true);
+    expect(lesson.warnings.join(' ')).not.toContain('"Date"');
+  });
+
+  it('keeps a wrapped Magic Word meaning in one card, and a heading with no list under it as text', () => {
+    expect(blocks('Magic Word')).toEqual([{ type: 'terms', items: [{ term: 'Mango', meaning: 'a sweet yellow fruit that grows on a big tree.' }] }]);
+    expect(JSON.stringify(blocks('Kwentalakayan'))).toContain('RULES IN COUNTING');
+  });
+
+  it('makes activities from numbered items under a 🔰 instruction: blanks in front, wrapped items, "4.15" with no space', () => {
+    const sets = blocks('#OOTD').filter((b) => b.type === 'set');
+    expect(sets.map((s) => s.type === 'set' && [s.title, s.instruction, s.items.map((it) => [it.n, it.prompt])])).toEqual([
+      [
+        '#OOTD · Part A',
+        'Determine what is being asked for.',
+        [
+          [1, 'It is the number of mangoes in a basket, counted from the left.'],
+          [2, 'The last number you say.'],
+        ],
+      ],
+      [
+        '#OOTD · Part B',
+        'Count the mangoes in each basket and write the number.',
+        [
+          [3, '12 mangoes > ?'],
+          [4, '15 mangoes > ?'],
+        ],
+      ],
+    ]);
+    // The chart between the instruction and the items stays on the page.
+    expect(JSON.stringify(blocks('#OOTD'))).toContain('THOUSANDS Ones');
+  });
+
+  it('keeps a matching exercise as two lists, and says once that the file has no key', () => {
+    expect(blocks('Pabaong Ensayo')).toEqual([
+      { type: 'bullets', title: 'Match each basket with its number.', items: ['1. Basket with 3 mangoes.', '2. Basket with 5 mangoes.', '3. Basket with 7 mangoes.'] },
+      { type: 'bullets', items: ['a. 30', 'b. 50', 'c. 70'] },
+    ]);
+    expect(lesson.warnings.some((w) => w.startsWith('Pabaong Ensayo: items 1 to 3 are a matching exercise'))).toBe(true);
+    expect(lesson.questions).toBe(4);
+    expect(lesson.warnings.filter((w) => w.includes('Key to Correction'))).toEqual([
+      'The file has no Key to Correction, so none of the 4 activity items has an answer yet. Type the answers in the editor, or set the activities to On paper.',
+    ]);
+    expect(lesson.warnings.join(' ')).not.toContain('no answer in the key for');
   });
 });
 

@@ -220,8 +220,22 @@ interface Line {
 }
 
 const NUMBERED = /^(\d{1,2})[.)]\s+(.+)$/;
-const PAIR = /^(\d{1,4})\s+[-–—]\s+(\S.*)$/;
+/** An activity item with the answer blank in front: "__ 1. It is…", "___9 Number with…". */
+const BLANK_ITEM = /^_{2,}\s*(\d{1,2})[.)]?\s*(\S.*)$/;
+/** "28 - twenty - eight". Not a range like "1 - 4 - the rounding digit stays". */
+const PAIR = /^(\d{1,4})\s+[-–—]\s+([^\d\s].*)$/;
 const TERMINAL = /[.!?:)"”]$/;
+
+/** A numbered activity item. `expected` (the next number in a list) also takes "5.98, 45, 76" with no space. */
+function itemOf(t: string, expected?: number): { n: number; prompt: string } | null {
+  const m = NUMBERED.exec(t) ?? BLANK_ITEM.exec(t);
+  if (m) return { n: Number(m[1]), prompt: m[2].trim() };
+  const tight = expected === undefined ? null : new RegExp(`^${expected}\\.(?=\\S)(.+)$`).exec(t);
+  return tight ? { n: expected!, prompt: tight[1].trim() } : null;
+}
+
+/** The section's name again as a heading over its content ("BATA BREAK", "#OOTD : OUTPUT OF THE DAY"). */
+const isSectionHeading = (t: string, section: SectionName | null) => !!section && t === t.toUpperCase() && sectionOf(t) === section;
 
 function mostCommon(values: number[]): number {
   const counts = new Map<number, number>();
@@ -229,7 +243,7 @@ function mostCommon(values: number[]): number {
   return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
 }
 
-function toLines(rows: Row[]): { header: string[]; footer: string[]; lines: Line[] } {
+function toLines(rows: Row[]): { header: string[]; footer: string[]; lines: Line[]; others: string[] } {
   const content = rows.filter((r) => r.text || r.label);
   const body = mostCommon(content.filter((r) => r.text).map((r) => Math.round(r.h)));
   // Running footers: small print, or the same words at the same height on two or more pages.
@@ -249,22 +263,42 @@ function toLines(rows: Row[]): { header: string[]; footer: string[]; lines: Line
     return true;
   });
 
-  const firstLabel = kept.findIndex((r) => sectionOf(r.label));
-  const header = kept.slice(0, Math.max(0, firstLabel)).map((r) => [r.label, r.text].filter(Boolean).join(' '));
+  // A section name can wrap in its narrow column: "Pabaong" / "Ensayo", "Hugot of the" / "Day".
+  const sectionAt = kept.map((r, i) => {
+    const own = sectionOf(r.label);
+    if (own || !r.label) return own;
+    const next = kept[i + 1];
+    return next?.label ? sectionOf(`${r.label} ${next.label}`) : null;
+  });
+  const firstLabel = sectionAt.findIndex(Boolean);
+  const head = kept.slice(0, Math.max(0, firstLabel));
+  const header = head.map((r) => [r.label, r.text].filter(Boolean).join(' '));
+  // A part with its own name before the checklist that is not in the routine ("Kumustahan"): named in a warning.
+  const others = [...new Set(head.filter((r) => r.label && r.text && !/^date$/i.test(r.label)).map((r) => r.label))];
   const gaps = kept.slice(1).map((r, i) => (r.page === kept[i].page ? Math.round(kept[i].y - r.y) : 0)).filter((g) => g > 0);
   const step = mostCommon(gaps) || 12;
 
   const lines: Line[] = [];
   let section: SectionName | null = null;
   let prev: Row | null = null;
-  for (const r of kept.slice(Math.max(0, firstLabel))) {
-    const s = sectionOf(r.label);
+  let headingGap = false;
+  for (let i = Math.max(0, firstLabel); i < kept.length; i++) {
+    const r = kept[i];
+    const s = sectionAt[i];
     if (s) section = s;
     // A row with only a section name (the second line of "Gawain / Checklist") does not count for spacing.
     if (!r.text) continue;
+    // The part already has the section's name: its heading over the content is left off ("BATA BREAK").
+    if (r.marker !== 'check' && isSectionHeading(r.text, section)) {
+      headingGap = true;
+      prev = r;
+      continue;
+    }
     let gap = true;
     if (prev && prev.page === r.page) gap = prev.y - r.y > step * 1.5 || !!s;
     else if (prev && lines.length) gap = TERMINAL.test(lines[lines.length - 1].text) || !/^[a-z]/.test(r.text) || !!s;
+    gap ||= headingGap;
+    headingGap = false;
     const last = lines[lines.length - 1];
     // An answer that wraps onto the next line ("…(or five hundred and" / "thirty-eight)") is one item.
     if (last && !gap && !r.marker && NUMBERED.test(last.text) && !NUMBERED.test(r.text) && r.x > last.x + 8 && last.section === section) {
@@ -275,7 +309,7 @@ function toLines(rows: Row[]): { header: string[]; footer: string[]; lines: Line
     lines.push({ section, text: r.text, marker: r.marker, x: r.x, gap });
     prev = r;
   }
-  return { header, footer: [...footer], lines };
+  return { header, footer: [...footer], lines, others };
 }
 
 // ------------------------------------------------------------------ numbers and words
@@ -341,9 +375,16 @@ interface Draft {
   blocks: Block[];
   leftOut: string[];
   warnings: string[];
+  /** Items the key left without an answer (one line per activity; said once instead when the file has no key). */
+  missing: string[];
   /** The section's timer line, in seconds (it becomes the part's timer on the phone). */
   timer?: number;
 }
+
+/** Sections whose numbered lists are activities for the child (Kwentalakayan's numbered lines are the lesson's steps). */
+const ACTIVITY_SECTIONS: SectionName[] = ['Bata Break', '#OOTD', 'Pabaong Ensayo'];
+/** A matching exercise: each item has one of the choices a, b, c… beside it, in a second column. */
+const MATCH_CHOICE = /^(.*?\S)\s+([a-j][.)]\s*\S.*)$/;
 
 function parseSection(name: SectionName, lines: Line[]): Draft {
   const blocks: Block[] = [];
@@ -356,8 +397,16 @@ function parseSection(name: SectionName, lines: Line[]): Draft {
   let keySet: Extract<Block, { type: 'set' }> | null = null;
   let set: Extract<Block, { type: 'set' }> | null = null;
   let pendingTitle: string | undefined;
+  /** The heading or "EXAMPLES:" line as written, kept as text when no list comes after it. */
+  let pendingRaw = '';
+  /** The heading can still wrap onto the next line. */
+  let headingOpen = false;
   let examplesNext = false;
   let list: Block | null = null;
+  /** Text that reads like an instruction (a heading, an icon line, a line ending in ":"): an activity's instruction. */
+  const cues = new Set<Block>();
+  /** Blocks from here on came after the last activity. */
+  let sinceSet = 0;
 
   const lastText = () => {
     const b = blocks[blocks.length - 1];
@@ -365,6 +414,50 @@ function parseSection(name: SectionName, lines: Line[]): Draft {
   };
   const endList = () => {
     list = null;
+  };
+  /** A heading with no list under it is kept as text (it is often an activity's instruction). */
+  const flushTitle = () => {
+    if (pendingTitle !== undefined) {
+      const b: Block = { type: 'text', text: pendingRaw || pendingTitle };
+      blocks.push(b);
+      cues.add(b);
+    }
+    pendingTitle = undefined;
+    pendingRaw = '';
+    headingOpen = false;
+  };
+  /** The instruction for numbered items with no "…:" line right above them: the heading or cue line before them. */
+  const takeInstruction = (): string => {
+    if (pendingTitle !== undefined) {
+      const t = pendingRaw || pendingTitle;
+      pendingTitle = undefined;
+      pendingRaw = '';
+      headingOpen = false;
+      return t;
+    }
+    for (let k = blocks.length - 1; k >= sinceSet; k--) {
+      const b = blocks[k];
+      if (b.type === 'text' && cues.has(b)) {
+        blocks.splice(k, 1);
+        return b.text;
+      }
+    }
+    return '';
+  };
+  /** The numbered items from line i on (wrapped lines included): their count, and the line after them. */
+  const runFrom = (i: number) => {
+    let expected = itemOf(lines[i].text)!.n + 1;
+    let count = 1;
+    let j = i + 1;
+    for (; j < lines.length; j++) {
+      const l = lines[j];
+      const it = itemOf(l.text, expected);
+      if (it && it.n === expected) {
+        count++;
+        expected++;
+      } else if (it || l.gap || l.marker) break;
+    }
+    return { count, end: j };
   };
 
   for (let i = 0; i < lines.length; i++) {
@@ -422,24 +515,66 @@ function parseSection(name: SectionName, lines: Line[]): Draft {
       } else continue;
     }
 
-    const numbered = NUMBERED.exec(t);
     const next = lines[i + 1];
     // An instruction: ends with ":" and numbered items follow ("Write the word form of the ff. numbers:").
-    if (/:$/.test(t) && next && NUMBERED.test(next.text) && !examplesNext) {
+    if (/:$/.test(t) && next && itemOf(next.text) && !examplesNext) {
       endList();
+      flushTitle();
       set = { type: 'set', title: name, instruction: t, answer: 'words', items: [] };
       sets.push(set);
       blocks.push(set);
+      sinceSet = blocks.length;
       continue;
     }
-    if (numbered && set) {
-      set.items.push({ n: Number(numbered[1]), prompt: numbered[2].trim(), answer: '' });
-      continue;
+    if (set) {
+      const last = set.items[set.items.length - 1];
+      const item = itemOf(t, last ? last.n + 1 : undefined);
+      if (item) {
+        set.items.push({ n: item.n, prompt: item.prompt, answer: '' });
+        continue;
+      }
+      // An item that wraps onto the next line ("…keeping it close to" / "what it was.").
+      if (last && !line.gap && !line.marker) {
+        last.prompt += ` ${t}`;
+        continue;
+      }
+      set = null;
     }
-    if (set && !numbered) set = null;
+    // Numbered items under a heading, with no "…:" line right above them: an activity in the activity parts
+    // ("🔰 Round off the following numbers…" then "5. 23 > tens > ?"). Its instruction is the heading.
+    if (itemOf(t) && ACTIVITY_SECTIONS.includes(name) && !examplesNext) {
+      const run = runFrom(i);
+      if (run.count >= 2) {
+        endList();
+        const instruction = takeInstruction();
+        const own = lines.slice(i, run.end);
+        const items = own.map((l) => itemOf(l.text)).filter((x) => !!x);
+        // A matching exercise ("___1. Number with 3 on tens place.   a. 648, 112"): the items and the choices
+        // become two lists; the phone has no matching activity for Math, so the teacher makes one if needed.
+        const pairs = items.map((it) => MATCH_CHOICE.exec(it.prompt));
+        if (pairs.filter(Boolean).length >= Math.max(3, items.length * 0.6)) {
+          blocks.push({ type: 'bullets', title: instruction || undefined, items: items.map((it, k) => `${it.n}. ${pairs[k]?.[1] ?? it.prompt}`) });
+          blocks.push({ type: 'bullets', items: pairs.filter((p) => !!p).map((p) => p[2]) });
+          warnings.push(
+            `${name}: items ${items[0].n} to ${items[items.length - 1].n} are a matching exercise, so they were kept as two lists (the items, then the choices). Make it an activity in the editor if the phone should check it.`,
+          );
+          sinceSet = blocks.length;
+          i = run.end - 1;
+          continue;
+        }
+        set = { type: 'set', title: name, instruction, answer: 'words', items: [] };
+        sets.push(set);
+        blocks.push(set);
+        sinceSet = blocks.length;
+        i--; // the first item is read again, now into the set
+        continue;
+      }
+    }
 
     if (/^examples?:?$/i.test(t)) {
       endList();
+      flushTitle();
+      pendingRaw = t;
       pendingTitle = t.replace(/:$/, '');
       pendingTitle = pendingTitle[0] + pendingTitle.slice(1).toLowerCase();
       examplesNext = true;
@@ -461,11 +596,15 @@ function parseSection(name: SectionName, lines: Line[]): Draft {
 
     if (line.marker === 'heading') {
       endList();
+      flushTitle();
       examplesNext = false;
       pendingTitle = t.replace(/:$/, '');
+      pendingRaw = t;
+      headingOpen = true;
       continue;
     }
     if (line.marker === 'check') {
+      flushTitle();
       if (!list || list.type !== 'route') {
         list = { type: 'route', items: [] };
         blocks.push(list);
@@ -516,13 +655,36 @@ function parseSection(name: SectionName, lines: Line[]): Draft {
       continue;
     }
 
+    if ((list?.type === 'bullets' || list?.type === 'terms') && !line.gap && !line.marker) {
+      // A bullet's second line ("…on the right side of the rounding" / "digit.").
+      const l = list as Extract<Block, { type: 'bullets' | 'terms' }>;
+      if (l.type === 'terms') l.items[l.items.length - 1].meaning += ` ${t}`;
+      else l.items[l.items.length - 1] += ` ${t}`;
+      continue;
+    }
+    // A heading that wraps onto a second line ("🔰 Round off the following numbers according to the place value" /
+    // "indicated below.").
+    if (headingOpen && pendingTitle !== undefined && !line.gap && !line.marker) {
+      pendingTitle += ` ${t}`;
+      pendingRaw += ` ${t}`;
+      continue;
+    }
+
     // Plain text: one paragraph per blank line.
     endList();
+    flushTitle();
     examplesNext = false;
     const prevText = lastText();
-    if (prevText && !line.gap) prevText.text += ` ${t}`;
-    else blocks.push({ type: 'text', text: t });
+    if (prevText && !line.gap) {
+      prevText.text += ` ${t}`;
+      if (/:$/.test(t)) cues.add(prevText);
+    } else {
+      const b: Block = { type: 'text', text: t };
+      blocks.push(b);
+      if (line.marker === 'icon' || /:$/.test(t)) cues.add(b);
+    }
   }
+  flushTitle();
 
   // Steps: the English line, then its Filipino line underneath.
   for (const b of blocks) if (b.type === 'steps') b.items = b.items.map(splitStep);
@@ -548,10 +710,13 @@ function parseSection(name: SectionName, lines: Line[]): Draft {
       s.answer = 'number';
       for (const it of answered) it.answer = normalNumber(it.answer);
     }
-    const missing = s.items.filter((it) => !it.answer).map((it) => it.n);
-    if (missing.length) warnings.push(`${s.title}: no answer in the key for item${missing.length > 1 ? 's' : ''} ${missing.join(', ')}.`);
   });
-  return { blocks, leftOut, warnings, timer };
+  const missing: string[] = [];
+  for (const s of sets) {
+    const none = s.items.filter((it) => !it.answer).map((it) => it.n);
+    if (none.length) missing.push(`${s.title}: no answer in the key for item${none.length > 1 ? 's' : ''} ${none.join(', ')}.`);
+  }
+  return { blocks, leftOut, warnings, missing, timer };
 }
 
 /** "538 - five hundred thirty-eight (or five hundred and thirty-eight)" → the answer and the other accepted answer. */
@@ -701,13 +866,14 @@ export function isMathLesson(pages: TextItem[][]): boolean {
 export function parseMathLesson(pages: TextItem[][], makeId: (prefix: string) => string = defaultId): MathLesson | null {
   const rows = rowsFromPages(pages);
   if (!rows.length) return null;
-  const { header, footer, lines } = toLines(rows);
+  const { header, footer, lines, others } = toLines(rows);
 
   let title = '';
   let lessonNo: number | undefined;
   let label = '';
   for (const h of header) {
-    const m = /^lesson\s*0*(\d+)\s*[:.\-–]\s*(.+)$/i.exec(h);
+    // "Lesson 01: Number Form", "Math Lesson 03: Rounding Off Numbers"
+    const m = /^(?:math\s+)?lesson\s*0*(\d+)\s*[:.\-–]\s*(.+)$/i.exec(h);
     if (m) {
       lessonNo = Number(m[1]);
       title = m[2].trim();
@@ -719,6 +885,10 @@ export function parseMathLesson(pages: TextItem[][], makeId: (prefix: string) =>
   const leftOut: string[] = [];
   const timers: Partial<Record<SectionName, number>> = {};
   const route: string[] = [];
+  const missing: string[] = [];
+  for (const o of others) {
+    warnings.push(`The file starts with a "${o}" part, which is not one of the lesson routine parts in the checklist, so it was left out. Add it in the editor if the children should see it.`);
+  }
   const bySection = new Map<SectionName, Block[]>();
   for (const name of SECTIONS) {
     const own = lines.filter((l) => l.section === name);
@@ -726,6 +896,7 @@ export function parseMathLesson(pages: TextItem[][], makeId: (prefix: string) =>
     const d = parseSection(name, own);
     bySection.set(name, d.blocks);
     warnings.push(...d.warnings);
+    missing.push(...d.missing);
     leftOut.push(...d.leftOut);
     if (d.timer) timers[name] = d.timer;
     for (const b of d.blocks) if (b.type === 'route') route.push(...b.items);
@@ -769,6 +940,12 @@ export function parseMathLesson(pages: TextItem[][], makeId: (prefix: string) =>
     pagesBySection.set(name, pages);
     sections.push({ name, found: true, pages: pages.length, questions: q, answered: a });
   }
+  // A file with no Key to Correction at all gets one warning, not one per activity.
+  if (questions && !answered) {
+    warnings.push(
+      `The file has no Key to Correction, so none of the ${questions} activity item${questions === 1 ? '' : 's'} has an answer yet. Type the answers in the editor, or set the activities to On paper.`,
+    );
+  } else warnings.push(...missing);
 
   const parts: MathPart[] = [];
   for (const part of PARTS) {
