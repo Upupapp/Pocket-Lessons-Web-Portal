@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Block } from './models';
-import { TextItem, isRightAnswer, keyAnswer, normalNumber, normalWords, numberToWords, parseMathLesson, rowsFromPages, tilesFor, timerSeconds, wordsToNumber } from './math-import';
+import { TextItem, isRightAnswer, keyAnswer, normalNumber, normalWords, numberToWords, parseMathLesson, rowsFromPages, tilesFor, timerSeconds, typePadOpensOnLetters, wordsToNumber } from './math-import';
 
 // A made-up lesson in the layout of AHA's Math lesson PDFs: section names on the left (x 77), content on the
 // right (x 175), list numbers indented, icons as their own pieces, the same footer on every page.
@@ -119,11 +119,11 @@ describe('Math lesson PDF reader', () => {
     expect(terms).toEqual({ type: 'terms', items: [{ term: 'Coin', meaning: 'A small round piece of money.' }, { term: 'Peso', meaning: 'Our money in the Philippines.' }] });
   });
 
-  it('fills each activity from its key: numbers for prices, words for word forms, "(or …)" as another accepted answer', () => {
+  it('fills each activity from its key (all on the Type pad): numbers for prices, words for word forms, "(or …)" as another accepted answer', () => {
     expect(sets.map((s) => (s.type === 'set' ? [s.title, s.answer, s.items.map((i) => i.answer)] : null))).toEqual([
       ['Bata Break', 'number', ['12', '20']],
-      ['#OOTD', 'words', ['twelve', 'four hundred and six']],
-      ['Pabaong Ensayo · Part A', 'words', ['thirty-one', 'two hundred fifty']],
+      ['#OOTD', 'number', ['twelve', 'four hundred and six']],
+      ['Pabaong Ensayo · Part A', 'number', ['thirty-one', 'two hundred fifty']],
       ['Pabaong Ensayo · Part B', 'number', ['7', '61']],
     ]);
     const partA = sets[2];
@@ -343,6 +343,12 @@ describe('numbers and words', () => {
     expect(isRightAnswer('words', item, 'Five Hundred and Thirty - Eight')).toBe(true);
     expect(isRightAnswer('words', item, 'five hundred thirty-nine')).toBe(false);
     expect(isRightAnswer('words', item, '')).toBe(false);
+    // The Type pad: typed words count as words, digits as numbers; the key decides.
+    expect(isRightAnswer('number', item, 'FIVE HUNDRED THIRTY-EIGHT')).toBe(true);
+    expect(isRightAnswer('number', item, '538')).toBe(false);
+    expect(isRightAnswer('number', { n: 1, prompt: 'x', answer: '538' }, 'five hundred thirty-eight')).toBe(false);
+    expect(typePadOpensOnLetters(item)).toBe(true);
+    expect(typePadOpensOnLetters({ n: 1, prompt: 'x', answer: '538' })).toBe(false);
     expect(isRightAnswer('number', { n: 1, prompt: 'Thirty-five Pesos', answer: '35' }, '035')).toBe(true);
     expect(isRightAnswer('number', { n: 1, prompt: 'Thirty-five Pesos', answer: '35' }, '53')).toBe(false);
   });

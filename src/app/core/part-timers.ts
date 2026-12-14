@@ -119,7 +119,7 @@ export function readyTime(r: ReadyInfo): string {
 /** What to get ready, each line with its picture, in the child's words (Filipino, as on the phone). */
 export function readyLines(r: ReadyInfo): { icon: ReadyIcon; text: string }[] {
   const out: { icon: ReadyIcon; text: string }[] = [];
-  if (r.answer === 'number') out.push({ icon: 'pad', text: 'Sasagutin mo gamit ang mga numero.' });
+  if (r.answer === 'number') out.push({ icon: 'pad', text: 'I-type mo ang sagot.' });
   if (r.answer === 'words') out.push({ icon: 'tiles', text: 'Bubuuin mo ang sagot gamit ang mga salita.' });
   if (r.answer === 'choice') out.push({ icon: 'choices', text: 'Pipiliin mo ang tamang sagot.' });
   if (r.sound) out.push({ icon: 'sound', text: 'Lakasan ang tunog at makinig kay Teacher.' });

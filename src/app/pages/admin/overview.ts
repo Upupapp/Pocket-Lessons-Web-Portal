@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { AdminCenter, AdminFamily, AdminOverview, AdminStaff, AdminStudent, AuditEntry, ago, describeAudit } from '../../core/admin-models';
 import { AdminService, adminError } from '../../core/admin.service';
 import { AuthService } from '../../core/auth.service';
+import { requestSummary } from '../../core/class-request';
 import { activityByDay, familyPhoneParts, levelsByCenter, staffParts } from '../../core/insights';
 import { LEVELS } from '../../core/models';
 import { CHART } from '../../shared/charts/chart-kit';
@@ -50,6 +51,7 @@ interface Everything {
           </span>
           <p>
             <strong>{{ t.name }} ({{ t.center }}) asked for a class{{ t.lessonsWaiting ? ' · ' + t.lessonsWaiting + (t.lessonsWaiting === 1 ? ' lesson is' : ' lessons are') + ' waiting' : '' }}.</strong>
+            @if (requestSummary(t.request); as wants) { <span class="wants">{{ wants }}</span> }
             Teachers can send lessons only to their own classes. Asked {{ t.requestedAt | date: 'd MMM, h:mm a' }}.
           </p>
           <a class="btn btn-primary btn-sm" routerLink="/admin/classes" [queryParams]="{ center: t.centerId, give: t.id }">Give a class</a>
@@ -164,6 +166,8 @@ interface Everything {
     .feed li { display: grid; gap: 2px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
     .feed li:last-child { border-bottom: 0; }
     .what { font-weight: 700; }
+    /* What the teacher asked for, on its own line under the name. */
+    .wants { display: block; margin: 2px 0 4px; font-weight: 700; color: var(--accent-strong); }
     /* The page's own room (beside the sidebar on a laptop): one column of cards under 840 px. */
     @container page (max-width: 840px) { .grid.wide, .grid.half { grid-template-columns: 1fr; } }
   `,
@@ -175,6 +179,7 @@ export class AdminOverviewPage {
   readonly error = signal('');
   readonly describe = describeAudit;
   readonly ago = ago;
+  readonly requestSummary = requestSummary;
   readonly firstName = () => (this.auth.user()?.name ?? '').split(' ')[0];
   readonly levelNames = [...LEVELS];
   readonly levelColors = CHART.levels;

@@ -679,8 +679,9 @@
       @if (whole()) {
         <ol class="flow">
           <li [class.on]="screen() === 'start'">Start the circle</li>
-          <li [class.on]="screen() === 'step' && !!onPage()">Read along with your voice</li>
-          <li [class.on]="screen() === 'step' && !!onActivity()">{{ isCheckpoint() ? 'Answer the story questions' : 'Tap practice' }}</li>
+          <!-- A page with an activity on it (Quick Practice, a number activity) is answered, not read along. -->
+          <li [class.on]="screen() === 'step' && !!onPage() && !shownSet()">Read along with your voice</li>
+          <li [class.on]="screen() === 'step' && (!!onActivity() || !!shownSet())">{{ isCheckpoint() ? 'Answer the story questions' : 'Answer the activities' }}</li>
           <li [class.on]="screen() === 'finish'">{{ isCheckpoint() ? 'Pass or practise more' : 'Finish and review words' }}</li>
         </ol>
       }

@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { Confirm } from '../../core/confirm';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -6,7 +6,12 @@ import { AdminCenter, AdminClass, AdminStaff, Program, SchoolYear, programChoice
 import { AdminService, adminError } from '../../core/admin.service';
 import { LEVELS, uid } from '../../core/models';
 import { Processing } from '../../core/processing';
+import { ClassRequest, requestFit, requestSummary } from '../../core/class-request';
 import { FormDialog } from '../../shared/form-dialog';
+
+/** The boxes a class cannot be saved without, in the order they appear on the form. */
+type ClassNeed = 'center' | 'name' | 'program';
+const NEED_ASK: Record<ClassNeed, string> = { center: 'choose a center', name: 'enter the class name', program: 'choose a program' };
 
 /**
  * A-07 Classes per center. A class can have several teachers from its center, all equal: each can send it lessons,
@@ -33,15 +38,21 @@ import { FormDialog } from '../../shared/form-dialog';
     @if (editing()) {
       <pl-form-dialog #fd [title]="editId ? 'Change ' + editName : 'New class'" [lead]="editId ? 'Its children stay in the class.' : 'A group of children at one center, with its program, level, schedule and teachers.'" (closed)="editing.set(false)">
         <form (ngSubmit)="save($event)" novalidate>
+        @let miss = missing();
         <div class="dlg-grid">
           <label class="field"><span>Center</span>
-            <select class="select" name="c" [(ngModel)]="form.centerId" (ngModelChange)="form.teacherIds = []">
+            <select #centerBox class="select" name="c" [(ngModel)]="form.centerId" (ngModelChange)="form.teacherIds = []"
+              [class.miss]="miss.includes('center')" [attr.aria-invalid]="miss.includes('center') || null" [attr.aria-describedby]="miss.includes('center') ? 'cls-missing' : null">
               @for (c of centers(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }
             </select>
           </label>
-          <label class="field"><span>Class name</span><input class="input" name="n" [(ngModel)]="form.name" placeholder="e.g. Group D" maxlength="60" /></label>
+          <label class="field"><span>Class name</span>
+            <input #nameBox class="input" name="n" [(ngModel)]="form.name" placeholder="e.g. Group D" maxlength="60" autocomplete="off"
+              [class.miss]="miss.includes('name')" [attr.aria-invalid]="miss.includes('name') || null" [attr.aria-describedby]="miss.includes('name') ? 'cls-missing' : null" />
+          </label>
           <label class="field"><span>Program</span>
-            <select class="select" name="p" [(ngModel)]="form.program" [attr.aria-describedby]="olderProgram && form.program === olderProgram ? 'prog-note' : null">
+            <select #programBox class="select" name="p" [(ngModel)]="form.program" [class.miss]="miss.includes('program')" [attr.aria-invalid]="miss.includes('program') || null"
+              [attr.aria-describedby]="miss.includes('program') ? 'cls-missing' : olderProgram && form.program === olderProgram ? 'prog-note' : null">
               <option value="" disabled>Choose a program</option>
               @for (p of programOptions(); track p) { <option [value]="p">{{ p }}{{ p === olderProgram ? ' (not on the list)' : '' }}</option> }
             </select>
@@ -59,7 +70,7 @@ import { FormDialog } from '../../shared/form-dialog';
               @for (lv of levels; track lv) { <option [value]="lv">{{ lv }}</option> }
             </select>
           </label>
-          <label class="field"><span>Schedule</span><input class="input" name="s" [(ngModel)]="form.schedule" placeholder="e.g. Mon to Fri · 3:00 PM" maxlength="80" /></label>
+          <label class="field"><span>Schedule</span><input class="input" name="s" [(ngModel)]="form.schedule" placeholder="e.g. Mon to Fri · 3:00 PM" maxlength="80" autocomplete="off" /></label>
           <fieldset class="field span picks">
             <legend class="label">Teachers</legend>
             <span class="hint">Tick one or more. Each teacher can send lessons to the class and see its children.</span>
@@ -78,7 +89,8 @@ import { FormDialog } from '../../shared/form-dialog';
             </div>
           </fieldset>
         </div>
-        @if (formError()) { <p class="dlg-error" role="alert">{{ formError() }}</p> }
+        @if (miss.length) { <p class="dlg-error" role="alert" id="cls-missing">{{ missingText(miss) }}</p> }
+        @else if (formError()) { <p class="dlg-error" role="alert">{{ formError() }}</p> }
         <div class="dlg-actions">
           <button type="button" class="btn btn-ghost" (click)="fd.close()">Cancel</button>
           <button class="btn btn-primary" type="submit" [disabled]="busy()">{{ editId ? 'Save changes' : 'Add class' }}</button>
@@ -90,13 +102,16 @@ import { FormDialog } from '../../shared/form-dialog';
     @if (giving(); as g) {
       <pl-form-dialog #gd [title]="'Give ' + g.name + ' a class'" [lead]="g.center + '. Tick one or more classes. Each class keeps its other teachers.'" (closed)="giving.set(null)">
         <form (ngSubmit)="saveGive(g, $event)" novalidate>
+          @if (requestSummary(g.request); as wants) {
+            <p class="wants"><span class="small muted">{{ g.name }} asked for</span> <strong>{{ wants }}</strong></p>
+          }
           @if (classesAt(g.centerId).length) {
             <div class="tick-list" role="group" [attr.aria-label]="'Classes at ' + g.center">
-              @for (c of classesAt(g.centerId); track c.id) {
+              @for (c of classesFor(g); track c.id) {
                 <label class="tick-row" [class.on]="givePick().includes(c.id)">
                   <input type="checkbox" [checked]="givePick().includes(c.id)" (change)="toggleGive(c.id)" />
                   <span class="tick-text">
-                    <strong>{{ c.name }}</strong>
+                    <strong>{{ c.name }}@switch (requestFit(c, g.request)) { @case (2) { <span class="fit">Fits the request</span> } @case (1) { <span class="fit part">Same program</span> } }</strong>
                     <span class="small muted">{{ c.program }} · {{ c.level }}{{ c.schedule ? ' · ' + c.schedule : '' }} · {{ c.children }}&nbsp;{{ c.children === 1 ? 'child' : 'children' }}</span>
                     <span class="small">{{ c.teachers.length ? 'Teachers: ' + c.teachers.join(', ') : 'No teacher yet' }}</span>
                   </span>
@@ -185,6 +200,10 @@ import { FormDialog } from '../../shared/form-dialog';
     .tick-row input:focus-visible { outline: none; }
     .tick-text { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
     .new-with { margin-top: 14px; }
+    /* What the teacher asked for, above their center's classes; classes that fit are listed first and tagged. */
+    .wants { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--accent-tint); display: grid; gap: 2px; }
+    .fit { margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; background: var(--good-bg); color: var(--good); }
+    .fit.part { background: #eef1ee; color: var(--muted); }
     @media (prefers-reduced-motion: reduce) { .tick-row { transition: none; } }
   `,
 })
@@ -203,6 +222,11 @@ export class AdminClassesPage {
   readonly busy = signal(false);
   readonly editing = signal(false);
   readonly formError = signal('');
+  /** Set when saving was tried with something missing: from then on the missing boxes show in red until filled. */
+  readonly tried = signal(false);
+  private readonly centerBox = viewChild<ElementRef<HTMLSelectElement>>('centerBox');
+  private readonly nameBox = viewChild<ElementRef<HTMLInputElement>>('nameBox');
+  private readonly programBox = viewChild<ElementRef<HTMLSelectElement>>('programBox');
   readonly center = signal('');
   readonly program = signal('');
   /** The school year shown: the current one at first. */
@@ -259,12 +283,44 @@ export class AdminClassesPage {
     return { centerId: '', name: '', program: '', level: 'Word', schedule: '', schoolYear: current as string | null, teacherIds: [] as string[] };
   }
 
+  /** What the class still needs before it can be saved, in the order of the boxes. */
+  private needs(): ClassNeed[] {
+    const out: ClassNeed[] = [];
+    if (!this.form.centerId) out.push('center');
+    if (!this.form.name.trim()) out.push('name');
+    if (!this.form.program.trim()) out.push('program');
+    return out;
+  }
+
+  /** The boxes shown in red: only after saving was tried, and each only until it is filled. */
+  missing(): ClassNeed[] {
+    return this.tried() ? this.needs() : [];
+  }
+
+  /** Only what is missing: "Choose a program." or "Enter the class name and choose a program." */
+  missingText(miss: ClassNeed[]): string {
+    const asks = miss.map((k) => NEED_ASK[k]);
+    const text = asks.length > 1 ? `${asks.slice(0, -1).join(', ')} and ${asks.at(-1)}` : (asks[0] ?? '');
+    return text && `${text[0].toUpperCase()}${text.slice(1)}.`;
+  }
+
   teachersFor(centerId: string): AdminStaff[] {
     return this.staff().filter((s) => s.centerId === centerId && (s.active || this.editKeep.includes(s.id)));
   }
 
   classesAt(centerId: string): AdminClass[] {
     return this.classes().filter((c) => c.centerId === centerId);
+  }
+
+  readonly requestSummary = requestSummary;
+  readonly requestFit = requestFit;
+
+  /** "Give a class": the teacher's center's classes, the ones that fit what they asked for first. */
+  classesFor(t: AdminStaff): AdminClass[] {
+    return this.classesAt(t.centerId)
+      .map((c, i) => ({ c, i, fit: requestFit(c, t.request) }))
+      .sort((a, b) => b.fit - a.fit || a.i - b.i)
+      .map((x) => x.c);
   }
 
   classCount(t: AdminStaff): string {
@@ -299,13 +355,24 @@ export class AdminClassesPage {
     }
   }
 
-  startNew(preset: { centerId?: string; teacherIds?: string[] } = {}): void {
+  startNew(preset: { centerId?: string; teacherIds?: string[]; request?: ClassRequest | null } = {}): void {
     this.editId = '';
     this.editName = '';
     this.editKeep = [];
     this.olderProgram = '';
-    this.form = { ...this.blank(), centerId: preset.centerId || this.center() || this.centers()[0]?.id || '', teacherIds: preset.teacherIds ?? [] };
+    // A teacher's request fills in the program (if still on the list), the reading level and the schedule.
+    const r = preset.request;
+    const blank = this.blank();
+    this.form = {
+      ...blank,
+      centerId: preset.centerId || this.center() || this.centers()[0]?.id || '',
+      program: r?.program && this.programs().some((p) => p.name === r.program) ? r.program : '',
+      level: r?.level && (LEVELS as readonly string[]).includes(r.level) ? r.level : blank.level,
+      schedule: r?.schedule ?? '',
+      teacherIds: preset.teacherIds ?? [],
+    };
     this.formError.set('');
+    this.tried.set(false);
     this.editing.set(true);
   }
 
@@ -326,12 +393,19 @@ export class AdminClassesPage {
       teacherIds: [...this.editKeep],
     };
     this.formError.set('');
+    this.tried.set(false);
     this.editing.set(true);
   }
 
   async save(event?: Event): Promise<void> {
     this.formError.set('');
-    if (!this.form.centerId || !this.form.name.trim() || !this.form.program.trim()) return this.formError.set('Fill in the center, class name and program.');
+    const needs = this.needs();
+    if (needs.length) {
+      this.tried.set(true);
+      // The cursor goes to the first box still needed.
+      ({ center: this.centerBox, name: this.nameBox, program: this.programBox })[needs[0]]()?.nativeElement.focus();
+      return;
+    }
     const id = this.editId || uid('cls');
     const name = this.form.name.trim();
     const isNew = !this.editId;
@@ -376,10 +450,10 @@ export class AdminClassesPage {
     this.givePick.update((ids) => (ids.includes(classId) ? ids.filter((x) => x !== classId) : [...ids, classId]));
   }
 
-  /** "+ New class with …": the class form, at the teacher's center, with the teacher already ticked. */
+  /** "+ New class with …": the class form, at the teacher's center, with the teacher ticked and what they asked for filled in. */
   newClassFor(t: AdminStaff): void {
     this.giving.set(null);
-    this.startNew({ centerId: t.centerId, teacherIds: [t.id] });
+    this.startNew({ centerId: t.centerId, teacherIds: [t.id], request: t.request });
   }
 
   async saveGive(t: AdminStaff, event?: Event): Promise<void> {

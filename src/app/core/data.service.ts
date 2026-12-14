@@ -19,6 +19,7 @@ import {
   Unit,
   daysSince,
   uid,
+  upgradeLevel,
 } from './models';
 import { UnitPlan } from './lesson-import';
 import type { MathLesson } from './math-import';
@@ -98,8 +99,11 @@ export interface TeacherSettings {
   computerVoice: boolean;
   /** When the teacher asked the administrator for a class ("Ask your administrator"). */
   classRequestedAt?: string;
+  /** What they asked for: program, reading level and schedule. */
+  classRequest?: ClassRequest;
 }
 import { local, media } from './storage';
+import { ClassRequest } from './class-request';
 
 /** Pack overhead for the lesson manifest and app metadata. */
 const PACK_OVERHEAD = 8 * 1024;
@@ -116,7 +120,7 @@ function seedLearners(): Learner[] {
     ['Paolo Ramos', 4, 'Paragraph', 'Grace Ramos (mother)'],
     ['Liza Mendoza', 2, 'Letter', 'Rey Mendoza (uncle)'],
     ['Carlo Bautista', 3, 'Word', 'Tess Bautista (mother)'],
-    ['Rica Villanueva', 4, 'Story', 'Ana Villanueva (sister, 16)'],
+    ['Rica Villanueva', 4, 'Short Story', 'Ana Villanueva (sister, 16)'],
     ['Joshua Garcia', 1, 'Beginner', 'Rosa Garcia (mother)'],
     ['Nica Flores', 2, 'Word', 'Ben Flores (father)'],
     ['Andrei Torres', 3, 'Paragraph', 'Luz Torres (mother)'],
@@ -222,7 +226,7 @@ function previewClasses(learners: Learner[]): ClassInfo[] {
   return [
     { id: 'cls_seed_a', name: 'Group A', program: 'TaRL English', level: 'Letter', schedule: 'Mon to Fri · 1:00 PM', teacherName: 'Ana Reyes', children: count(['Beginner', 'Letter']), mine: true, canSend: true },
     { id: 'cls_seed_b', name: 'Group B', program: 'TaRL Filipino', level: 'Word', schedule: 'Mon to Fri · 3:00 PM', teacherName: 'Ana Reyes', children: count(['Word']), mine: true, canSend: true },
-    { id: 'cls_seed_c', name: 'Group C', program: 'Pagbasa', level: 'Paragraph', schedule: 'Mon to Fri · 4:30 PM', children: count(['Paragraph', 'Story']), mine: false, canSend: false },
+    { id: 'cls_seed_c', name: 'Group C', program: 'Pagbasa', level: 'Paragraph', schedule: 'Mon to Fri · 4:30 PM', children: count(['Paragraph', 'Short Story', 'Short Story w/ Comprehension']), mine: false, canSend: false },
   ];
 }
 
@@ -297,6 +301,14 @@ export class DataService {
       const known = new Set(existing.map((a) => a.id));
       local.set('assessments', [...existing, ...historyFor(learners).filter((a) => !known.has(a.id))]);
       local.set('sampleHistory', true);
+    }
+    // The old fifth level "Story" is AHA's "Short Story" now: records this browser saved before 14 December 2026.
+    if (!local.get<boolean>('levels6', false)) {
+      local.set('learners', local.get<Learner[]>('learners', []).map((l) => ({ ...l, level: upgradeLevel(l.level) })));
+      local.set('lessons', local.get<Lesson[]>('lessons', []).map((l) => ({ ...l, level: upgradeLevel(l.level), assignedLevels: (l.assignedLevels ?? []).map(upgradeLevel) })));
+      local.set('units', local.get<Unit[]>('units', []).map((u) => ({ ...u, level: upgradeLevel(u.level) })));
+      local.set('assessments', local.get<Assessment[]>('assessments', []).map((a) => ({ ...a, level: upgradeLevel(a.level), ...(a.previousLevel ? { previousLevel: upgradeLevel(a.previousLevel) } : {}) })));
+      local.set('levels6', true);
     }
     // The sample lesson made before subjects existed gets its subject (a teacher's own choice is kept).
     const saved = local.get<Lesson[]>('lessons', []);
@@ -844,10 +856,15 @@ export class DataService {
     }
   }
 
-  /** "Ask your administrator": a teacher with no class asks for one (it shows on the administrator's dashboard). */
-  async requestClass(): Promise<void> {
-    const at = apiMode ? (await api.post<{ classRequestedAt: string }>('/classes/request', {})).classRequestedAt : new Date().toISOString();
-    this.settings.update((s) => ({ ...s, classRequestedAt: at }));
+  /**
+   * "Ask your administrator": a teacher with no class asks for one, saying the program, reading level and schedule
+   * (it shows on the administrator's dashboard). Asking again changes the details; the first date stays.
+   */
+  async requestClass(request: ClassRequest): Promise<void> {
+    const at = apiMode
+      ? (await api.post<{ classRequestedAt: string }>('/classes/request', { program: request.program ?? undefined, level: request.level, schedule: request.schedule ?? undefined })).classRequestedAt
+      : (this.settings().classRequestedAt ?? new Date().toISOString());
+    this.settings.update((s) => ({ ...s, classRequestedAt: at, classRequest: { ...request } }));
   }
 
   /** The labelled computer voice for one page's text (only where the administrator allows it). */

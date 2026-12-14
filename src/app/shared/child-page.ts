@@ -1,5 +1,5 @@
-import { Component, DestroyRef, ElementRef, OnInit, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
-import { isRightAnswer, tilesFor } from '../core/math-import';
+import { Component, DestroyRef, ElementRef, OnInit, afterNextRender, afterRenderEffect, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { isRightAnswer, tilesFor, typePadOpensOnLetters } from '../core/math-import';
 import { Block, LessonPage, SetBlock, SetItem, TermItem } from '../core/models';
 import { choiceOptions } from '../core/paper';
 import { ReadyInfo, clock, readyLines, readyTime } from '../core/part-timers';
@@ -523,6 +523,11 @@ export class ChildPage implements OnInit {
 
 type Feedback = 'good' | 'retry' | 'reveal' | null;
 
+/** The answer box's sizes (in --u) with the lines each may take: one line as big as fits, else two (as on the phone).
+ * At two lines the box keeps its height. */
+const WORD_FIT: [number, number][] = [[30, 1], [28, 1], [26, 1], [24, 1], [22, 1], [21, 2], [19, 2], [17, 2], [15, 2]];
+const DIGIT_FIT: [number, number][] = [[40, 1], [36, 1], [32, 1], [28, 1], [24, 1], [21, 2], [19, 2], [17, 2], [15, 2]];
+
 /** How far the child got in a numbered activity (as the phone's SetRun): going back to it shows it as they left it. */
 export interface SetProgress {
   at: number;
@@ -675,12 +680,27 @@ export interface SetProgress {
           }
         }
         @if (s.answer === 'number') {
-          <div class="disp" [class.bad]="feedback() === 'retry'">{{ typed() }}<i></i></div>
-          <div class="keys">
-            @for (k of keys; track k) {
-              <button type="button" (click)="press(k)" [disabled]="locked()" [attr.aria-label]="k === '⌫' ? 'Erase' : k">{{ k }}</button>
-            }
+          <!-- The answer as it is typed (as on the phone): a new letter pops in, an erased one fades where it was, the
+               caret blinks right after the last letter, and a space is a clear gap, marked until the next letter. The
+               size steps down so the answer fits the box on one line, else two: the box and the keys never move. -->
+          <div class="disp" [class.tpad]="typePad()" [class.bad]="feedback() === 'retry'" [class.done]="locked()">
+            <span class="sr">{{ typed() }}</span>
+            <p class="txt" [class.words]="wordSize()" aria-hidden="true">@for (w of answerWords(); track $index; let lw = $last, wi = $index) {<span class="w">@for (c of w; track $index) {<span class="c">{{ c }}</span>}@if (lw) {@for (t of [caretTick()]; track t) {<i class="caret"></i>}@for (g of goneChar(); track g.k) {<span class="gone">{{ g.c }}</span>}}</span>@if (!lw) {<span class="s" [class.trail]="!answerWords()[wi + 1].length"></span>}}</p>
           </div>
+          @if (onLetters()) {
+            <div class="keys abc">
+              @for (k of letterKeys; track k) {
+                <button type="button" (click)="press(k)" [disabled]="locked()" [class.wide]="k === 'space'" [class.sw]="k === '123'" [class.cap]="k === 'shift'" [class.on]="k === 'shift' && capitals()" [attr.aria-pressed]="k === 'shift' ? capitals() : null" [attr.aria-label]="keyLabel(k)">@if (k === 'space') {<svg class="spc" viewBox="0 0 30 14" aria-hidden="true"><path d="M3 3v7.5h24V3" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" /></svg>} @else if (k === 'shift') {<svg class="shf" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 4 12.5h4.5V20h7v-7.5H20z" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" /></svg>} @else {<span>{{ capitals() ? k : k.toLowerCase() }}</span>}</button>
+              }
+            </div>
+          } @else {
+            <div class="keys">
+              @for (k of keys; track k) {
+                <button type="button" (click)="press(k)" [disabled]="locked()" [class.sw]="k === 'ABC'" [attr.aria-label]="keyLabel(k)">{{ k }}</button>
+              }
+              @if (typePad()) { <button type="button" (click)="press('ABC')" [disabled]="locked()" class="sw" aria-label="Letters">ABC</button> }
+            </div>
+          }
         } @else if (s.answer === 'words') {
           <div class="slot" [class.bad]="feedback() === 'retry'">
             <span class="lab">Sagot mo:</span>
@@ -790,11 +810,51 @@ export interface SetProgress {
     .item .n { font: 700 calc(var(--u) * 22) var(--c-title); color: var(--c-deep); }
     .item .q { flex: 1; text-align: center; font: 700 calc(var(--u) * 46) / 1.1 var(--c-title); color: var(--ink); }
     .item .q.long { font-size: calc(var(--u) * 24); line-height: 1.25; }
-    .disp { height: calc(var(--u) * 62); border-radius: calc(var(--u) * 16); background: #fff; border: 3px solid var(--c-teal); display: grid; place-items: center; font: 700 calc(var(--u) * 40) var(--c-title); color: var(--ink); letter-spacing: .06em; }
-    .disp i { display: inline-block; width: 3px; height: calc(var(--u) * 34); background: var(--c-deep); margin-left: 4px; vertical-align: middle; }
+    /* The answer box keeps its height, so the keys never move: the answer steps down in size to fit one line, else two
+       (fitAnswer). Each letter is its own box so it can pop in; a word never breaks between its letters. */
+    .disp { position: relative; display: flex; align-items: center; min-height: calc(var(--u) * 62); padding: calc(var(--u) * 3) calc(var(--u) * 12); border-radius: calc(var(--u) * 16); background: #fff; border: 3px solid var(--c-teal); color: var(--ink); }
+    .disp .txt { flex: 1; min-width: 0; margin: 0; text-align: center; font: 700 calc(var(--u) * 40) / 1.12 var(--c-title); letter-spacing: .06em; }
+    .disp .txt.words { font-size: calc(var(--u) * 30); letter-spacing: .02em; }
+    /* Quick Practice's Type pad is written like a line on paper: from the left. */
+    .disp.tpad { padding: calc(var(--u) * 3) calc(var(--u) * 14); }
+    .disp.tpad .txt { text-align: left; }
+    .disp .w { white-space: nowrap; }
+    .disp .txt.brk .w { white-space: normal; }
+    .disp .c { display: inline-block; }
+    /* A space is a clear gap, marked while it is the last thing typed (where the next word starts). */
+    .disp .s { position: relative; display: inline-block; width: .5em; }
+    .disp .s.trail::before { content: ''; position: absolute; left: .07em; right: .07em; bottom: -.1em; height: .22em; border: 2.5px solid var(--c-teal); border-top: 0; border-radius: 0 0 .12em .12em; opacity: .75; }
+    .disp .caret { display: inline-block; width: 3px; height: 1.02em; margin: 0 -4px 0 1px; vertical-align: -.18em; border-radius: 2px; background: var(--c-deep); }
+    .disp.done .caret { visibility: hidden; }
+    .disp .gone { position: absolute; pointer-events: none; opacity: 0; }
+    .disp .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .disp.bad, .slot.bad { border-color: #e9a99d; background: #fdf0ec; }
+    @media (prefers-reduced-motion: no-preference) {
+      .disp .c, .disp .s.trail::before { animation: key-in .16s cubic-bezier(.3, 1.5, .5, 1) both; }
+      .disp .c { transform-origin: 50% 85%; }
+      .disp .caret { animation: caret-blink 1.06s steps(1, end) .45s infinite; }
+      .disp .gone { animation: key-out .2s ease-in both; }
+      .keys button { transition: transform .06s, box-shadow .06s; }
+    }
+    @keyframes key-in { from { opacity: 0; transform: translateY(.14em) scale(.5); } }
+    @keyframes key-out { from { opacity: .9; } to { opacity: 0; transform: translateY(-.22em) scale(.6); } }
+    @keyframes caret-blink { 50% { opacity: 0; } }
     .keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(var(--u) * 7); }
+    .keys.abc { grid-template-columns: repeat(7, 1fr); gap: calc(var(--u) * 6) calc(var(--u) * 4); }
+    .keys.abc button { height: calc(var(--u) * 38); border-radius: calc(var(--u) * 10); font-size: calc(var(--u) * 19); padding: 0; box-shadow: 0 3px 0 var(--c-soft, var(--line)); }
+    .keys.abc button.sw { grid-column: span 2; }
+    .keys.abc button.wide { grid-column: span 2; color: var(--c-deep); }
+    /* Capitals on or off: the arrow is filled while capitals are on. */
+    .keys.abc button.cap { color: var(--c-deep); }
+    .keys .shf { display: block; width: calc(var(--u) * 22); height: calc(var(--u) * 22); margin: auto; fill: none; }
+    .keys button.cap.on { background: var(--c-tint, #eef6f2); border-color: var(--c-teal); }
+    .keys button.cap.on .shf { fill: currentColor; }
+    .keys.abc button:last-child { grid-column: span 2; }
+    .keys .spc { display: block; width: calc(var(--u) * 34); height: calc(var(--u) * 16); margin: auto; }
+    .keys button.sw { background: var(--c-tint, #eef6f2); border-color: var(--c-teal); color: var(--c-deep); font-size: calc(var(--u) * 17); }
     .keys button { height: calc(var(--u) * 46); border-radius: calc(var(--u) * 14); border: 2px solid var(--c-soft, var(--line)); background: #fff; box-shadow: 0 4px 0 var(--c-soft, var(--line)); font: 700 calc(var(--u) * 24) var(--c-title); color: var(--ink); cursor: pointer; }
+    /* A key dips as it is pressed. */
+    .keys button:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--c-soft, var(--line)); }
     .slot { min-height: calc(var(--u) * 58); display: flex; flex-wrap: wrap; gap: calc(var(--u) * 6); align-items: center; padding: calc(var(--u) * 8) calc(var(--u) * 10); border-radius: calc(var(--u) * 16); border: 2px dashed var(--c-teal); background: #fff; }
     .slot .lab { width: 100%; font: 700 max(10px, calc(var(--u) * 12)) var(--font); color: var(--c-deep); }
     .bank { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * 8); }
@@ -908,8 +968,14 @@ export class ChildSet implements OnInit {
   readonly answered = output<{ n: number; right: boolean; firstTry: boolean }>();
 
   readonly keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0'];
+  /** The Type pad's letter side (as on the phone): A to Z with Ñ, the hyphen, then 123, space and erase. */
+  readonly letterKeys = [...'ABCDEFGHIJKLMNÑOPQRSTUVWXYZ', '-', 'shift', '123', 'space', '⌫'];
+  /** Capital letters or small ones, switched at any time (the answer is checked the same either way). */
+  readonly capitals = signal(true);
   readonly at = signal(0);
   readonly typed = signal('');
+  /** The side the child switched to (null: the side that fits the key). */
+  readonly letterSide = signal<boolean | null>(null);
   readonly chosen = signal<number[]>([]);
   readonly picked = signal<number | null>(null);
   readonly feedback = signal<Feedback>(null);
@@ -959,12 +1025,60 @@ export class ChildSet implements OnInit {
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
   readonly hasAnswer = computed(() => (this.block().answer === 'number' ? !!this.typed() : this.block().answer === 'words' ? this.chosen().length > 0 : this.picked() !== null));
   readonly rightCount = computed(() => this.results().filter((r) => r.right).length);
+  /** Quick Practice answered by typing has both sides; the number activities keep the digits only. */
+  readonly typePad = computed(() => this.block().answer === 'number' && this.kind() === 'practice');
+  readonly onLetters = computed(() => this.typePad() && (this.letterSide() ?? typePadOpensOnLetters(this.item())));
+  /** Words are shown a size smaller than numbers (an empty box: the side that is open). */
+  readonly wordSize = computed(() => /[a-zñ]/i.test(this.typed()) || (!this.typed() && this.onLetters()));
+  /** The answer box's words, letter by letter (a gap between each; the last word is empty right after a space). */
+  readonly answerWords = computed(() => this.typed().split(' ').map((w) => [...w]));
+  /** Each key that changes the answer: the caret shows steady again, then blinks. */
+  readonly caretTick = signal(0);
+  /** The letter just erased, fading where it was. */
+  readonly goneChar = signal<{ c: string; k: number }[]>([]);
+  private goneTimer?: ReturnType<typeof setTimeout>;
+
+  keyLabel(k: string): string {
+    return k === '⌫' ? 'Erase' : k === 'shift' ? 'Capital letters' : k === 'space' ? 'Space' : k === 'ABC' ? 'Letters' : k === '123' ? 'Numbers' : k;
+  }
 
   press(k: string): void {
     if (this.moment()) return;
-    if (k === '⌫') this.typed.update((t) => t.slice(0, -1));
-    else if (this.typed().length < 6) this.typed.update((t) => t + k);
+    const before = this.typed();
+    if (k === '⌫') this.typed.set(before.slice(0, -1));
+    else if (k === 'ABC' || k === '123') this.letterSide.set(k === 'ABC');
+    else if (k === 'shift') this.capitals.update((c) => !c);
+    else if (before.length < (this.typePad() ? 40 : 6)) {
+      const add = k === 'space' ? ' ' : this.capitals() ? k : k.toLowerCase();
+      // No space at the start, and never two in a row.
+      if (add !== ' ' || (before && !before.endsWith(' '))) this.typed.set(before + add);
+    }
+    const after = this.typed();
+    if (after !== before) {
+      this.caretTick.update((n) => n + 1);
+      const out = after.length < before.length ? before.slice(-1).trim() : '';
+      this.goneChar.set(out ? [{ c: out, k: this.caretTick() }] : []);
+      clearTimeout(this.goneTimer);
+      if (out) this.goneTimer = setTimeout(() => this.goneChar.set([]), 240);
+    }
     if (this.feedback() === 'retry') this.feedback.set(null);
+  }
+
+  /** The answer box keeps its height: the biggest size at which the answer fits on one line, else on two (a word
+   * breaks between its letters only when it cannot fit a line by itself). Sizes are in --u, as on the phone. */
+  private fitAnswer(): void {
+    const txt = this.host.querySelector<HTMLElement>('.disp .txt');
+    if (!txt) return;
+    const steps = this.wordSize() ? WORD_FIT : DIGIT_FIT;
+    for (const brk of [false, true]) {
+      txt.classList.toggle('brk', brk);
+      for (const [n, lines] of steps) {
+        txt.style.fontSize = `calc(var(--u) * ${n})`;
+        const px = parseFloat(getComputedStyle(txt).fontSize);
+        if (!(px > 0)) return;
+        if (txt.scrollWidth <= txt.clientWidth + 1 && Math.round(txt.offsetHeight / (px * 1.12)) <= lines) return;
+      }
+    }
   }
 
   pick(i: number): void {
@@ -1022,6 +1136,7 @@ export class ChildSet implements OnInit {
   again(): void {
     this.feedback.set(null);
     this.typed.set('');
+    this.goneChar.set([]);
     this.chosen.set([]);
     this.picked.set(null);
   }
@@ -1032,6 +1147,7 @@ export class ChildSet implements OnInit {
     this.tries.set(0);
     this.tapped.set([]);
     this.dealt.set(0);
+    this.letterSide.set(null);
     this.stopItem();
     if (this.at() >= this.block().items.length - 1) this.summary.set(true);
     else this.at.update((a) => a + 1);
@@ -1072,9 +1188,20 @@ export class ChildSet implements OnInit {
       const open = this.started() || !this.block().cheer;
       if (open && this.kind() === 'hear' && it?.audioId && !this.summary()) untracked(() => void this.playItem());
     });
+    // The answer box is fitted after each change, before it is painted (and again once the lesson font has loaded).
+    afterRenderEffect(() => {
+      this.typed();
+      this.wordSize();
+      this.started();
+      this.summary();
+      this.at();
+      this.fitAnswer();
+    });
+    afterNextRender(() => void document.fonts?.ready.then(() => this.fitAnswer()));
     inject(DestroyRef).onDestroy(() => {
       this.stopItem();
       clearTimeout(this.timer);
+      clearTimeout(this.goneTimer);
     });
   }
 

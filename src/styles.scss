@@ -389,6 +389,14 @@ html:has(pl-studio-shell) body { background: #f6f7f4; }
     &::placeholder { color: var(--faint); }
     &:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(20, 107, 96, 0.14); }
   }
+  // A "Choose …" box with nothing chosen yet reads as empty, like a typing box's placeholder (its list stays dark).
+  .select:has(option[value=""]:disabled:checked) {
+    color: var(--faint);
+    option:not(:disabled) { color: var(--ink); }
+  }
+  // A box a form still needs, after its button was pressed: red until it is filled (with aria-invalid on it).
+  .input.miss, .select.miss { border-color: var(--red); }
+  .input.miss:focus, .select.miss:focus { border-color: var(--red); box-shadow: 0 0 0 3px color-mix(in srgb, var(--red) 18%, transparent); }
 
   .pill-teal { background: var(--good-bg); color: var(--good); }
   .pill-sun { background: var(--warn-bg); color: var(--warn); }
@@ -416,12 +424,13 @@ html:has(pl-studio-shell) body { background: #f6f7f4; }
   .adm-code { color: var(--ink); }
   .adm-avatar { display: inline-flex; vertical-align: middle; }
 
-  // A reading level: a dot in that level's green (the chart ramp, Beginner light to Story dark), then the name.
+  // A reading level: a dot in that level's green (the chart ramp, Beginner light to the top level dark), then the name.
   .lvl { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--ink-2); white-space: nowrap; }
   .lvl::before { content: ""; width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--lvl, #9aa7a1); }
-  .lvl[data-level="Beginner"] { --lvl: #86bfa9; }
-  .lvl[data-level="Letter"] { --lvl: #5da58c; }
-  .lvl[data-level="Word"] { --lvl: #3b8a70; }
-  .lvl[data-level="Paragraph"] { --lvl: #216f57; }
-  .lvl[data-level="Story"] { --lvl: #0f5241; }
+  .lvl[data-level="Beginner"] { --lvl: #b5dccb; }
+  .lvl[data-level="Letter"] { --lvl: #86bfa9; }
+  .lvl[data-level="Word"] { --lvl: #5da58c; }
+  .lvl[data-level="Paragraph"] { --lvl: #3b8a70; }
+  .lvl[data-level="Short Story"] { --lvl: #216f57; }
+  .lvl[data-level="Short Story w/ Comprehension"] { --lvl: #0f5241; }
 }

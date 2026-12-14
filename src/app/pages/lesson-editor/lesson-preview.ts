@@ -744,7 +744,7 @@ export class LessonPreview {
     if (set)
       return {
         tag: set.title,
-        title: set.answer === 'number' ? 'The child taps the number on the number pad' : set.answer === 'words' ? 'The child builds the words by tapping tiles' : 'The child picks one of three answers',
+        title: set.answer === 'number' ? 'The child types the answer on the Type pad' : set.answer === 'words' ? 'The child builds the words by tapping tiles' : 'The child picks one of three answers',
         body: `${set.items.length} numbered items, one at a time, numbered like the paper worksheet. The phone checks each answer against your key (capitals, spaces around hyphens and "and" don't count). A wrong first try gets a second try; then the answer is shown kindly. At the end the child sees the checked paper.`,
       };
     if (page && affirmOf(page))

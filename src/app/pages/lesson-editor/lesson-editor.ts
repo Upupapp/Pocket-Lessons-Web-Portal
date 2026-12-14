@@ -37,6 +37,7 @@ import {
   TimeUp,
   TimerKind,
   formatBytes,
+  levelName,
   plural,
   trueFalseWords,
   uid,
@@ -60,6 +61,8 @@ import { LessonPart, PAGE_KIND_LABEL, affirmOf, asReadingPage, hasParts, isTextP
 import { SUBJECTS, SubjectKey, isSubject, subjectIcon, subjectOf } from '../../core/subjects';
 import { CHECK_LABELS, CheckKey, IF_SKIPPED, Issue, failingChecks, hasStory, lessonIssues, suggestQuestions, suggestSubject, suggestTitle } from '../../core/lesson-checks';
 import { FormDialog } from '../../shared/form-dialog';
+import { requestSummary } from '../../core/class-request';
+import { ClassRequestDialog } from './class-request';
 import { MissingPanel, PublishState, UnitRow } from './missing-panel';
 import { RecordAll } from './record-all';
 import { LanguageField } from '../../shared/language-field';
@@ -113,7 +116,7 @@ function snip(text: string): string {
 
 @Component({
   selector: 'pl-lesson-editor',
-  imports: [FormsModule, DatePipe, RouterLink, VoiceRecorder, MediaImage, LessonPreview, MissingPanel, RecordAll, FormDialog, BlockEditor, LanguageField, WordTiming, SongEditor, Ribbon, NewLesson, TopMore, WaveBg, WaveBand],
+  imports: [FormsModule, DatePipe, RouterLink, VoiceRecorder, MediaImage, LessonPreview, MissingPanel, RecordAll, FormDialog, ClassRequestDialog, BlockEditor, LanguageField, WordTiming, SongEditor, Ribbon, NewLesson, TopMore, WaveBg, WaveBand],
   templateUrl: './lesson-editor.html',
   styleUrls: [
     './lesson-editor.scss',
@@ -165,6 +168,8 @@ export class LessonEditor {
   /** "?type=math" on a new lesson: a Math lesson from AHA's routine straight away (anything else asks for the subject). */
   readonly startType = input('', { alias: 'type' });
   readonly levels = LEVELS;
+  /** AHA's Filipino level names on Filipino lessons, the English ones on the rest. */
+  readonly lvName = levelName;
   readonly levelHint = LEVEL_HINT;
   readonly numeracyLevels = NUMERACY_LEVELS;
   readonly numeracyHint = NUMERACY_HINT;
@@ -822,6 +827,9 @@ export class LessonEditor {
   // ---------- Pop-ups ----------
   readonly detailsOpen = signal(false);
   readonly classesOpen = signal(false);
+  /** "Ask your administrator": the pop-up for the program, reading level and schedule (class-request.ts). */
+  readonly askOpen = signal(false);
+  readonly requestSummary = requestSummary;
 
   /** In a lesson with parts, a numeracy level is set from its own field. */
   setNumeracyLevel(level: string): void {
@@ -1121,13 +1129,8 @@ export class LessonEditor {
         this.suggest();
         return;
       case 'ask-admin':
-        await this.processing.run({
-          title: 'Asking your administrator for a class',
-          from: event,
-          quick: true,
-          run: () => this.data.requestClass(),
-          done: { title: 'Your administrator has been asked', detail: 'Once you have a class, tick it under Send to classes.' },
-        });
+        // A pop-up for the program, reading level and schedule they need (class-request.ts).
+        this.askOpen.set(true);
         return;
       case 'lighter':
         await this.makeLighter(event);

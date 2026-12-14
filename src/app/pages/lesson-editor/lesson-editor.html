@@ -603,7 +603,7 @@
         <label class="field">
           <span>{{ isMath() ? 'Reading level (word size)' : 'Reading level' }}</span>
           <select class="select" [ngModel]="l.level" (ngModelChange)="setLevel($event)">
-            @for (lv of levels; track lv) { <option [value]="lv">{{ lv }}</option> }
+            @for (lv of levels; track lv) { <option [value]="lv">{{ lvName(lv, l.language) }}</option> }
           </select>
           <span class="hint">Sets the size of the words on the phone. {{ levelHint[l.level] }}.</span>
         </label>
@@ -642,6 +642,10 @@
     </pl-form-dialog>
   }
 
+  @if (askOpen()) {
+    <pl-class-request (closed)="askOpen.set(false)" />
+  }
+
   @if (classesOpen()) {
     <pl-form-dialog #classesDlg title="Send to classes" lead="Only children in these classes get the lesson on their family phones." (closed)="classesOpen.set(false)">
       <div id="sec-classes">
@@ -658,9 +662,10 @@
             }
           </div>
         } @else {
-          <p class="small muted">You have no classes yet. Ask your administrator to add you to a class.</p>
+          <p class="small muted">You have no classes yet. Ask your administrator for one: say the program, reading level and schedule you need.</p>
           @if (settings().classRequestedAt; as at) {
-            <p class="small asked">Asked your administrator on {{ at | date: 'd MMM' }}.</p>
+            <p class="small asked">Asked your administrator on {{ at | date: 'd MMM' }}{{ requestSummary(settings().classRequest) ? ': ' + requestSummary(settings().classRequest) : '' }}.</p>
+            <button type="button" class="btn btn-ghost btn-sm" (click)="fix({ id: 'class', check: 'class', required: true, where: '', what: '', target: '', fix: 'ask-admin' }, $event)">Change your request</button>
           } @else {
             <button type="button" class="btn btn-ghost btn-sm" (click)="fix({ id: 'class', check: 'class', required: true, where: '', what: '', target: '', fix: 'ask-admin' }, $event)">Ask your administrator</button>
           }

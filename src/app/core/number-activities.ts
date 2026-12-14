@@ -32,7 +32,7 @@ export const KINDS: KindInfo[] = [
   { key: 'takeaway', label: 'Take-Away Stories', fil: 'Kuwento ng Pagbawas', hint: 'Some fly or walk away. How many are left?', levels: 'Subtraction', icon: 'bird', answer: 'number', instruction: 'Basahin ang kuwento. Ilan ang natira?' },
   { key: 'share', label: 'Fair Sharing', fil: 'Hatian nang Pantay', hint: 'Share things equally on plates. How many each?', levels: 'Division', icon: 'candy', answer: 'choice', instruction: 'Hatiin nang pantay. Ilan ang bawat isa?' },
   { key: 'story', label: 'Word Problems Read Aloud', fil: 'Kuwentong Problema', hint: 'A short story in your voice, answered on a number pad.', levels: 'Word Problem', icon: 'open-book', answer: 'number', instruction: 'Pakinggan ang kuwento. Isulat ang sagot.' },
-  { key: 'practice', label: 'Quick Practice', fil: 'Quick Practice', hint: 'Number pad, word tiles or choices, checked against your answer key.', levels: 'All levels', icon: 'memo', answer: 'number', instruction: '' },
+  { key: 'practice', label: 'Quick Practice', fil: 'Quick Practice', hint: 'Type pad, word tiles or choices, checked against your answer key.', levels: 'All levels', icon: 'memo', answer: 'number', instruction: '' },
 ];
 
 export function kindInfo(kind: SetKind | undefined): KindInfo {

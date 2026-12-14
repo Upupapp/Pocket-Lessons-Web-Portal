@@ -706,10 +706,10 @@ function parseSection(name: SectionName, lines: Line[]): Draft {
   sets.forEach((s, k) => {
     if (sets.length > 1) s.title = `${name} · Part ${String.fromCharCode(65 + k)}`;
     const answered = s.items.filter((it) => it.answer);
-    if (answered.length && answered.every((it) => normalNumber(it.answer))) {
-      s.answer = 'number';
-      for (const it of answered) it.answer = normalNumber(it.answer);
-    }
+    // Every imported activity is answered on the Type pad (saved as "number"): it opens on numbers for a number key
+    // and on letters for words, as on the paper worksheet. The teacher can still choose word tiles or choices.
+    s.answer = 'number';
+    for (const it of answered) if (normalNumber(it.answer)) it.answer = normalNumber(it.answer);
   });
   const missing: string[] = [];
   for (const s of sets) {
@@ -761,16 +761,19 @@ function verify(set: Extract<Block, { type: 'set' }>, warnings: string[]): numbe
   let ok = 0;
   for (const it of set.items) {
     if (!it.answer) continue;
+    if (set.answer === 'choice') continue;
     const promptNumber = normalNumber(it.prompt);
-    if (set.answer === 'words' && promptNumber) {
+    const keyNumber = normalNumber(it.answer);
+    // Each item by its key: words for a number on the worksheet ("406" → "four hundred six"), a number for words.
+    if (!keyNumber && promptNumber) {
       const expected = normalWords(numberToWords(Number(promptNumber)));
       const given = [it.answer, ...(it.accept ?? [])].map(normalWords);
       if (given.includes(expected)) ok++;
       else warnings.push(`${set.title}, item ${it.n}: the key says "${it.answer}" for ${it.prompt}. Please check it.`);
-    } else if (set.answer === 'number') {
+    } else if (keyNumber) {
       const value = wordsToNumber(it.prompt.split(/\s+[-–—]\s+/).pop() ?? it.prompt);
       if (value === null) continue;
-      if (String(value) === it.answer) ok++;
+      if (String(value) === keyNumber) ok++;
       else warnings.push(`${set.title}, item ${it.n}: the key says ${it.answer} for "${it.prompt}". Please check it.`);
     }
   }
@@ -976,11 +979,19 @@ export function blocksText(blocks: Block[]): string {
 export function isRightAnswer(type: AnswerType, item: SetItem, given: string): boolean {
   const keys = [item.answer, ...(item.accept ?? [])].filter((k) => k.trim());
   if (type === 'number') {
+    // The Type pad: digits compare as numbers, typed words as words. The key decides ("100" is not "one hundred").
     const g = normalNumber(given);
-    return !!g && keys.some((k) => normalNumber(k) === g);
+    if (g) return keys.some((k) => normalNumber(k) === g);
+    const w = normalWords(given);
+    return !!w && keys.some((k) => !normalNumber(k) && normalWords(k) === w);
   }
   const g = normalWords(given);
   return !!g && keys.some((k) => normalWords(k) === g);
+}
+
+/** The Type pad opens on letters unless the key's answer is a number (no key yet: letters). */
+export function typePadOpensOnLetters(item: SetItem | undefined): boolean {
+  return !normalNumber(item?.answer ?? '');
 }
 
 /**
@@ -1008,7 +1019,7 @@ export function tilesFor(items: SetItem[], index: number): string[] {
 
 /** Every answer type a set can use, with what the child does. */
 export const ANSWER_TYPES: { key: AnswerType; label: string; hint: string }[] = [
-  { key: 'number', label: 'Number pad', hint: 'The child taps the digits' },
+  { key: 'number', label: 'Type pad', hint: 'The child types the answer: numbers or letters, switching any time' },
   { key: 'words', label: 'Word tiles', hint: 'The child builds the words from tiles' },
   { key: 'choice', label: 'Choices', hint: 'The child picks one of 3 answers' },
 ];

@@ -35,10 +35,12 @@ describe('the child activity in the teacher preview', () => {
     return f;
   }
   const text = (f: ComponentFixture<ChildSet>) => (f.nativeElement as HTMLElement).textContent ?? '';
-  /** Presses the first button with this text that can be pressed. After SURIIN the guide has its moment (the longest
-   * is 1.5 s), then the sheet shows. */
+  /** Presses the first button with this text (or name, for a key drawn as a picture) that can be pressed. After SURIIN
+   * the guide has its moment (the longest is 1.5 s), then the sheet shows. */
   function press(f: ComponentFixture<ChildSet>, label: string, wait = true): void {
-    const b = [...(f.nativeElement as HTMLElement).querySelectorAll('button')].find((x) => x.textContent?.trim() === label && !x.disabled);
+    const b = [...(f.nativeElement as HTMLElement).querySelectorAll('button')].find(
+      (x) => (x.textContent?.trim() === label || x.getAttribute('aria-label') === label) && !x.disabled,
+    );
     if (!b) throw new Error(`No button "${label}"`);
     b.click();
     f.detectChanges();
@@ -61,6 +63,58 @@ describe('the child activity in the teacher preview', () => {
     const f = mount({ ...ootd, cheer: undefined });
     expect(text(f)).not.toContain('SIMULAN');
     expect((f.nativeElement as HTMLElement).querySelector('.item .q')?.textContent).toBe('560');
+  });
+
+  it('the Type pad opens on the side that fits the key and switches both ways', () => {
+    const f = mount({ ...ootd, answer: 'number', cheer: undefined, items: [{ n: 1, prompt: '100', answer: 'one hundred' }, { n: 2, prompt: 'twenty-four', answer: '24' }] });
+    const has = (k: string) => [...(f.nativeElement as HTMLElement).querySelectorAll('.keys button')].some((b) => b.textContent?.trim() === k);
+    const answered: boolean[] = [];
+    f.componentInstance.answered.subscribe((e) => answered.push(e.right));
+    // Item 1: the key is words, so the letters show first.
+    expect(has('A') && !has('1')).toBe(true);
+    const el = f.nativeElement as HTMLElement;
+    for (const k of ['O', 'N', 'E', 'Space', 'Space']) press(f, k);
+    // A space shows at once: a marked gap, with the caret after it (where the next word starts).
+    expect(el.querySelector('.disp .sr')?.textContent).toBe('ONE ');
+    expect(el.querySelectorAll('.disp .s.trail').length).toBe(1);
+    expect(el.querySelector('.disp .w:last-child')?.children.length).toBe(1);
+    expect(el.querySelector('.disp .w:last-child .caret')).not.toBeNull();
+    for (const k of ['H', 'U', 'N', 'D', 'R', 'E', 'D', 'S']) press(f, k);
+    expect(el.querySelector('.disp .s.trail')).toBeNull();
+    // An erased letter fades where it was, then is gone.
+    press(f, 'Erase');
+    expect(el.querySelector('.disp .gone')?.textContent).toBe('S');
+    vi.advanceTimersByTime(300);
+    f.detectChanges();
+    expect(el.querySelector('.disp .gone')).toBeNull();
+    expect(el.querySelector('.disp .sr')?.textContent).toBe('ONE HUNDRED');
+    expect([...el.querySelectorAll('.disp .w')].map((w) => w.querySelectorAll('.c').length)).toEqual([3, 7]);
+    press(f, 'SURIIN');
+    press(f, 'TULOY');
+    // Item 2: the key is a number, so the numbers show first; ABC and 123 switch sides.
+    expect(has('1') && !has('A')).toBe(true);
+    press(f, 'ABC');
+    expect(has('A')).toBe(true);
+    press(f, '123');
+    press(f, '2');
+    press(f, '4');
+    press(f, 'SURIIN');
+    expect(answered).toEqual([true, true]);
+  });
+
+  it('the Type pad types small letters or capitals at any time, checked the same', () => {
+    const f = mount({ ...ootd, answer: 'number', cheer: undefined, items: [{ n: 1, prompt: '100', answer: 'one hundred' }] });
+    const el = f.nativeElement as HTMLElement;
+    const answered: boolean[] = [];
+    f.componentInstance.answered.subscribe((e) => answered.push(e.right));
+    press(f, 'Capital letters');
+    expect(el.querySelector('[aria-label="Capital letters"]')?.getAttribute('aria-pressed')).toBe('false');
+    for (const k of ['o', 'n', 'e', 'Space']) press(f, k);
+    press(f, 'Capital letters');
+    for (const k of ['H', 'U', 'N', 'D', 'R', 'E', 'D']) press(f, k);
+    expect(el.querySelector('.disp .sr')?.textContent).toBe('one HUNDRED');
+    press(f, 'SURIIN');
+    expect(answered).toEqual([true]);
   });
 
   it('BURA takes back the last word', () => {

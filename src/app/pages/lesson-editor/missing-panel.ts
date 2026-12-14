@@ -361,7 +361,7 @@ export class MissingPanel {
         return { text: 'Change the timer' };
       case 'ask-admin': {
         const at = this.classRequestedAt();
-        return at ? { text: `Asked on ${new Date(at).toLocaleDateString('en-PH', { day: 'numeric', month: 'short' })}`, disabled: true } : { text: 'Ask your administrator' };
+        return at ? { text: `Asked ${new Date(at).toLocaleDateString('en-PH', { day: 'numeric', month: 'short' })} · Change` } : { text: 'Ask your administrator' };
       }
       default:
         return null; // voice: "Record all reading pages" sits on the group
