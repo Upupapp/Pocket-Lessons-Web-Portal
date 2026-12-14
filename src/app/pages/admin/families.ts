@@ -1,4 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { ApiError } from '../../core/api';
 import { Confirm } from '../../core/confirm';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -19,6 +20,20 @@ interface ChildRow {
   avatar: string | null;
   school: string;
   assentSigned: boolean;
+  /** Children already in Students with this name (from the import or a tracker), when the server found any. */
+  same?: SameChild[];
+  /** The administrator's answer: a child's id (the same child joins this family) or "new" (a different child). */
+  pick?: string;
+}
+
+/** A child already in Students with the same name as one on the form. */
+interface SameChild {
+  id: string;
+  name: string;
+  grade: number;
+  school: string;
+  parentName: string | null;
+  classes: string[];
 }
 
 /** The "Edit" pop-up: the parent's details and AHA's paper forms. */
@@ -91,8 +106,8 @@ const todayPh = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0,
         <div class="kids">
           @for (k of form.children; track $index; let i = $index) {
             <div class="kid">
-              <label class="field"><span>Surname</span><input class="input" [name]="'ksn' + i" [(ngModel)]="k.surname" maxlength="80" /></label>
-              <label class="field"><span>First name</span><input class="input" [name]="'kn' + i" [(ngModel)]="k.name" maxlength="60" /></label>
+              <label class="field"><span>Surname</span><input class="input" [name]="'ksn' + i" [(ngModel)]="k.surname" (ngModelChange)="forget(k)" maxlength="80" /></label>
+              <label class="field"><span>First name</span><input class="input" [name]="'kn' + i" [(ngModel)]="k.name" (ngModelChange)="forget(k)" maxlength="60" /></label>
               <label class="field"><span>M.I. (optional)</span><input class="input" [name]="'kmi' + i" [(ngModel)]="k.middleInitial" maxlength="10" /></label>
               <label class="field"><span>Grade</span>
                 <select class="select" [name]="'kg' + i" [(ngModel)]="k.grade">
@@ -110,13 +125,26 @@ const todayPh = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0,
                 <button type="button" class="btn btn-ghost btn-sm remove" (click)="form.children.splice(i, 1)" [attr.aria-label]="'Remove child ' + (i + 1)">Remove</button>
               }
               <label class="check assent"><input type="checkbox" [name]="'ka' + i" [(ngModel)]="k.assentSigned" /><span>Assent form signed (paper)</span></label>
+              @if (k.same?.length) {
+                <fieldset class="same" [class.need]="!k.pick">
+                  <legend>Already in Students: is this the same child?</legend>
+                  @for (c of k.same; track c.id) {
+                    <label class="check opt" [class.off]="!!c.parentName">
+                      <input type="radio" [name]="'kp' + i" [value]="c.id" [(ngModel)]="k.pick" [disabled]="!!c.parentName" />
+                      <span>Yes, {{ c.name }} · Grade {{ c.grade || '—' }}{{ c.classes.length ? ' · ' + c.classes.join(', ') : '' }}{{ c.school ? ' · ' + c.school : '' }}
+                        <span class="adm-sub">{{ c.parentName ? 'Already in ' + c.parentName + '’s family' : 'No family yet: joins this family' }}</span></span>
+                    </label>
+                  }
+                  <label class="check opt"><input type="radio" [name]="'kp' + i" value="new" [(ngModel)]="k.pick" /><span>No, a different child with the same name</span></label>
+                </fieldset>
+              }
             </div>
           }
         </div>
         @if (form.children.length < 8) {
           <button type="button" class="btn btn-ghost btn-sm" (click)="form.children.push(blankChild())">+ Add another child</button>
         }
-        <p class="hint dlg-note">Tick the forms from AHA's signed paper forms. Each child picks an avatar on the phone (no photos). Parents can also add more children themselves on the phone, even without signal.</p>
+        <p class="hint dlg-note">Tick the forms from AHA's signed paper forms. Each child picks an avatar on the phone (no photos). A child already in Students (from AHA's Centralized Database or a tracker) is found by name, so no child is added twice.</p>
         @if (formError()) { <p class="dlg-error" role="alert">{{ formError() }}</p> }
         <div class="dlg-actions">
           <button type="button" class="btn btn-ghost" (click)="fd.close()">Cancel</button>
@@ -179,9 +207,8 @@ const todayPh = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0,
                 <td>
                   <div class="chips">
                     @for (k of f.children; track k.id) {
-                      <span class="adm-chip" [title]="k.addedBy === 'parent' ? 'Added by the parent on the phone' : ''">
+                      <span class="adm-chip">
                         <pl-kid class="adm-avatar" [avatar]="k.avatar" [name]="k.name" [size]="20" aria-hidden="true" />{{ full(k) }}
-                        @if (k.addedBy === 'parent') { <span class="tag">by parent</span> }
                         @if (k.assentSigned) { <span class="tag ok" title="Assent form signed (paper)">assent ✓</span> }
                       </span>
                     }
@@ -238,6 +265,12 @@ const todayPh = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0,
     .on-date { min-width: 170px; }
     .tag.ok { color: var(--teal-dark, var(--title)); background: var(--accent-tint, #e6f2ee); }
     .remove { align-self: end; }
+    .same { grid-column: 1 / -1; border: 1px solid var(--line); border-radius: var(--r-md); padding: 8px 12px 10px; margin: 0; background: var(--white, #fff); display: grid; gap: 2px; }
+    .same.need { border-color: var(--amber); background: var(--sun-soft); }
+    .same legend { font-weight: 700; padding: 0 4px; }
+    .same .opt { align-items: start; font-weight: 500; min-height: 36px; }
+    .same .opt input { margin-top: 3px; flex: none; }
+    .same .opt.off { opacity: .6; }
     .dlg-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; }
     .tag { font-size: 11px; font-weight: 700; color: var(--amber); background: var(--sun-soft); border-radius: 999px; padding: 1px 6px; }
@@ -297,6 +330,12 @@ export class AdminFamiliesPage {
     return this.classes().filter((c) => c.centerId === centerId);
   }
 
+  /** A changed name is checked again. */
+  forget(k: ChildRow): void {
+    delete k.same;
+    delete k.pick;
+  }
+
   clearClasses(): void {
     for (const k of this.form.children) k.classId = null;
   }
@@ -324,11 +363,25 @@ export class AdminFamiliesPage {
 
   async add(event?: Event): Promise<void> {
     this.formError.set('');
-    const children = this.form.children.filter((k) => k.name.trim()).map((k) => ({ ...k, name: k.name.trim() }));
+    const named = this.form.children.filter((k) => k.name.trim());
+    const children = named.map((k) => ({
+      name: k.name.trim(),
+      surname: k.surname,
+      middleInitial: k.middleInitial,
+      grade: k.grade,
+      classId: k.classId,
+      avatar: k.avatar,
+      school: k.school.trim(),
+      assentSigned: k.assentSigned,
+      ...(k.pick && k.pick !== 'new' ? { useId: k.pick } : {}),
+      ...(k.pick === 'new' ? { notSame: true } : {}),
+    }));
     const parent = this.form.parentName.trim();
     if (!this.form.centerId || !parent) return this.formError.set("Fill in the center and the parent's name.");
     if (!children.length) return this.formError.set("Add at least one child's first name.");
     if (this.form.consent && !this.form.consentOn) return this.formError.set('Enter the date on the consent form.');
+    const open = named.find((k) => k.same?.length && !k.pick);
+    if (open) return this.formError.set(`Choose whether ${formalName(open)} is the child already in Students.`);
     this.busy.set(true);
     const r = await this.processing.run({
       title: `Adding ${parent}'s family`,
@@ -336,14 +389,21 @@ export class AdminFamiliesPage {
       from: event,
       errorText: adminError,
       run: async () => {
-        const res = await this.admin.createFamily({
-          centerId: this.form.centerId,
-          parentName: parent,
-          phone: this.form.phone.trim(),
-          address: this.form.address.trim(),
-          consentSignedOn: this.form.consent ? this.form.consentOn : null,
-          children: children.map((k) => ({ ...k, school: k.school.trim() })),
-        });
+        const res = await this.admin
+          .createFamily({
+            centerId: this.form.centerId,
+            parentName: parent,
+            phone: this.form.phone.trim(),
+            address: this.form.address.trim(),
+            consentSignedOn: this.form.consent ? this.form.consentOn : null,
+            children,
+          })
+          .catch((e: unknown) => {
+            // Children already in Students with the same name: the form asks about each one (AHA's Q20, no duplicates).
+            const same = e instanceof ApiError && e.status === 409 ? (e.detail as { sameName?: { index: number; candidates: SameChild[] }[] } | undefined)?.sameName : undefined;
+            for (const m of same ?? []) if (named[m.index]) named[m.index].same = m.candidates;
+            throw e;
+          });
         this.codeFamily.set(res.family.parentName);
         this.code.set(res.code);
         this.families.set(await this.admin.families());
