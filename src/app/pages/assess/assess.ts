@@ -193,13 +193,13 @@ export class Assess {
       );
       api.get<AlpItems>('/alpabasa-tests/items').then(
         (c) => this.alp.set(c),
-        () => this.alpProblem.set('AHA’s Alpabasa test could not be loaded. Check your connection and open this page again.'),
+        () => this.alpProblem.set('AHA’s Alpabasa Assessment could not be loaded. Check your connection and open this page again.'),
       );
       this.loadAlpSummary();
     } else {
       this.ahaProblem.set('AHA’s reading cards come from the Pocket Lessons server. Open the portal signed in to the server.');
       this.numProblem.set('AHA’s numeracy cards come from the Pocket Lessons server. Open the portal signed in to the server.');
-      this.alpProblem.set('AHA’s Alpabasa test comes from the Pocket Lessons server. Open the portal signed in to the server.');
+      this.alpProblem.set('AHA’s Alpabasa Assessment comes from the Pocket Lessons server. Open the portal signed in to the server.');
     }
   }
 
@@ -299,7 +299,7 @@ export class Assess {
     const s = this.alpScore();
     let saved: { score: AlpScore; filled: { tracker: string; cls: string }[] } | undefined;
     await this.processing.run({
-      title: 'Saving the Alpabasa test',
+      title: 'Saving the Alpabasa Assessment',
       detail: l.name,
       from: event,
       steps: [
@@ -319,7 +319,7 @@ export class Assess {
         },
         ...(s.category === 'No Assessment' ? [] : [{ label: `Filling ${ALP_ROUND_NAME[round]} on the Alpabasa tracker`, detail: `${l.name}’s row on the class’s tracker` }]),
       ],
-      done: { title: 'Alpabasa test saved', detail: `${l.name}: ${s.category}` },
+      done: { title: 'Assessment saved', detail: `${l.name}: ${s.category}` },
     });
     if (saved) {
       this.alpSaved.set({ score: saved.score, round, filled: saved.filled });
@@ -406,7 +406,7 @@ export class Assess {
     const change = moved > 0 ? `moves up to ${level}` : moved < 0 ? `moves back to ${level}` : `stays at ${level}`;
     let saved: Assessment | undefined;
     await this.processing.run({
-      title: 'Saving the reading check',
+      title: 'Saving the assessment',
       detail: l.name,
       from: event,
       steps: [
@@ -450,7 +450,7 @@ export class Assess {
         { label: `Updating ${l.name.split(' ')[0]}'s reading level`, detail: change.charAt(0).toUpperCase() + change.slice(1) },
         ...(placement && apiMode ? [{ label: `Filling ${ROUND_NAME[this.round()]} on the TaRL tracker`, detail: `${l.name}’s row on the class’s tracker` }] : []),
       ],
-      done: { title: 'Reading check saved', detail: `${l.name} ${change}` },
+      done: { title: 'Assessment saved', detail: `${l.name} ${change}` },
     });
     if (saved) this.saved.set(saved);
   }
@@ -465,7 +465,7 @@ export class Assess {
     const label = `${card.lang === 'fil' ? 'Pagbilang' : 'Numeracy'} card ${card.no}`;
     let filled: { tracker: string; cls: string }[] | undefined;
     await this.processing.run({
-      title: 'Saving the numeracy test',
+      title: 'Saving the TaRL Numeracy Assessment',
       detail: l.name,
       from: event,
       steps: [
@@ -496,7 +496,7 @@ export class Assess {
         },
         { label: `Filling ${ROUND_NAME[round]} on the TaRL Numeracy tracker`, detail: `${l.name}’s row on the class’s tracker` },
       ],
-      done: { title: 'Numeracy test saved', detail: `${l.name}: ${level}` },
+      done: { title: 'Assessment saved', detail: `${l.name}: ${level}` },
     });
     if (filled) this.numSaved.set({ level, round, card: label, filled });
   }

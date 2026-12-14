@@ -117,7 +117,7 @@ import { Processing } from '../../core/processing';
               Reading checks and lesson results move along. Their classes here end as “moved”; choose new classes after saving.
             </p>
           }
-          <p class="hint dlg-note">Reading level: <span class="lvl" [attr.data-level]="e.level">{{ e.level }}</span> · it changes with the teacher's reading checks.</p>
+          <p class="hint dlg-note">Reading level: <span class="lvl" [attr.data-level]="e.level">{{ e.level }}</span> · it changes with the teacher's TaRL Literacy Assessments.</p>
           @if (formError()) { <p class="dlg-error" role="alert">{{ formError() }}</p> }
           <div class="dlg-actions">
             <button type="button" class="btn btn-ghost" (click)="fd.close()">Cancel</button>

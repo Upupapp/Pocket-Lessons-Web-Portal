@@ -720,7 +720,7 @@ export class LessonPreview {
         ? {
             tag: 'Checkpoint result',
             title: this.passed() ? 'Passed: the teacher is told the child may be ready' : 'Not yet: more practice first',
-            body: `Pass mark is ${this.passNeeded()} of ${this.questionCount()} right (80%, proposed). Passing adds the child to "Ready to move up" in the portal. Only your in-person reading check changes the level.`,
+            body: `Pass mark is ${this.passNeeded()} of ${this.questionCount()} right (80%, proposed). Passing adds the child to "Ready to move up" in the portal. Only your in-person assessment changes the level.`,
           }
         : {
             tag: 'Finish',

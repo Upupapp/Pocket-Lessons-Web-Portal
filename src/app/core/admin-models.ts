@@ -351,7 +351,7 @@ export function describeAudit(e: Pick<AuditEntry, 'action' | 'entity'>): string 
     learner: 'a child',
     lesson: 'a lesson',
     unit: 'a story unit',
-    assessment: 'a reading check',
+    assessment: 'an assessment',
     media: 'a recording or picture',
     'teacher-classes': "a teacher's classes",
     program: 'a program',

@@ -761,7 +761,7 @@ export class DataService {
       ...base,
       id: uid('lsn'),
       title: plan.checkpoint.title,
-      objective: `Answers ${n} question${n === 1 ? '' : 's'} about the whole story. Passing flags the child for an in-person reading check.`,
+      objective: `Answers ${n} question${n === 1 ? '' : 's'} about the whole story. Passing flags the child for an in-person assessment.`,
       minutes: Math.max(5, Math.min(10, 3 + n)),
       pages: [{ id: uid('pg'), text: plan.checkpoint.intro }],
       activities: plan.checkpoint.questions.map((q) => ({ id: uid('act'), prompt: q.prompt, choices: q.choices, answer: q.answer })),

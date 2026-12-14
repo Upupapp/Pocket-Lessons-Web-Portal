@@ -43,7 +43,7 @@ export const routes: Routes = [
       },
       {
         path: 'assess',
-        title: T('Check reading'),
+        title: T('Assessments'),
         loadComponent: () => import('./pages/assess/assess').then((m) => m.Assess),
       },
       { path: 'center-trackers', title: T('Trackers'), loadComponent: () => import('./pages/trackers/tracker-list').then((m) => m.TrackerList) },

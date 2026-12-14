@@ -28,12 +28,12 @@ import { FormDialog } from '../../shared/form-dialog';
         </div>
         <div class="row">
           <button type="button" class="btn btn-ghost" (click)="startEdit(l)">Edit</button>
-          <a class="btn btn-primary" routerLink="/app/assess" [queryParams]="{ learner: l.id }">Check reading</a>
+          <a class="btn btn-primary" routerLink="/app/assess" [queryParams]="{ learner: l.id }">Assess</a>
         </div>
       </div>
 
       @if (editing(); as e) {
-        <pl-form-dialog #fd [title]="'Change ' + l.name" lead="Their reading level changes with each reading-level check." (closed)="editing.set(null)">
+        <pl-form-dialog #fd [title]="'Change ' + l.name" lead="Their reading level changes with each TaRL Literacy Assessment." (closed)="editing.set(null)">
           <form (ngSubmit)="saveEdit($event)" novalidate>
             <div class="dlg-grid">
               <label class="field span"><span>Name</span><input class="input" name="n" [(ngModel)]="e.name" maxlength="60" autocomplete="off" /></label>
@@ -145,7 +145,7 @@ import { FormDialog } from '../../shared/form-dialog';
           </table>
           </div>
         } @else {
-          <div class="empty">No checks yet. Start with a reading-level check to set a baseline.</div>
+          <div class="empty">No assessments yet. Start with a TaRL Literacy Assessment to set a baseline.</div>
         }
       </section>
     } @else {

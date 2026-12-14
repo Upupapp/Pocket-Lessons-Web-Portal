@@ -20,7 +20,7 @@ import { FormDialog } from '../../shared/form-dialog';
     </div>
 
     @if (adding()) {
-      <pl-form-dialog #fd title="Add a learner" lead="Children are grouped by reading level. A reading-level check sets it properly." (closed)="adding.set(false)">
+      <pl-form-dialog #fd title="Add a learner" lead="Children are grouped by reading level. A TaRL Literacy Assessment sets it properly." (closed)="adding.set(false)">
       <form (ngSubmit)="add($event)" novalidate>
         <div class="dlg-grid">
           <label class="field"><span>Child's name</span><input class="input" name="n" [(ngModel)]="form.name" required maxlength="60" /></label>
@@ -33,7 +33,7 @@ import { FormDialog } from '../../shared/form-dialog';
             <select class="select" name="l" [(ngModel)]="form.level">
               @for (lv of levels; track lv) { <option [value]="lv">{{ lv }}</option> }
             </select>
-            <span class="hint">Not sure? Choose Beginner, then do a reading-level check.</span>
+            <span class="hint">Not sure? Choose Beginner, then give a TaRL Literacy Assessment.</span>
           </label>
           <label class="field"><span>Caregiver who holds the phone</span><input class="input" name="c" [(ngModel)]="form.caregiver" placeholder="e.g. Lorna Santos (mother)" maxlength="80" /></label>
         </div>
@@ -76,7 +76,7 @@ import { FormDialog } from '../../shared/form-dialog';
                   @else { <span class="small">{{ r.days === 0 ? 'Today' : r.days + ' days ago' }}</span> }
                 </td>
                 <td class="hide-sm small muted">{{ r.l.caregiver || '—' }}</td>
-                <td class="end hide-xs"><a class="btn btn-ghost btn-sm" routerLink="/app/assess" [queryParams]="{ learner: r.l.id }">Check reading</a></td>
+                <td class="end hide-xs"><a class="btn btn-ghost btn-sm" routerLink="/app/assess" [queryParams]="{ learner: r.l.id }">Assess</a></td>
               </tr>
             }
           </tbody>

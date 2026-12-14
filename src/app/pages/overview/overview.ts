@@ -25,7 +25,7 @@ import { CHECK_LABELS, lessonIssues } from '../../core/lesson-checks';
       </div>
       <div class="quick">
         <a class="btn btn-primary" routerLink="/edit/new">+ New lesson</a>
-        <a class="btn btn-sun" routerLink="/app/assess">Check a child's reading</a>
+        <a class="btn btn-sun" routerLink="/app/assess">Assess a child</a>
         <a class="btn btn-ghost" routerLink="/app/learners">Add learner</a>
         <a class="btn btn-ghost" routerLink="/trackers">Attendance tracker</a>
       </div>
@@ -43,7 +43,7 @@ import { CHECK_LABELS, lessonIssues } from '../../core/lesson-checks';
         <span class="k-sub">{{ drafts().length }} draft{{ drafts().length === 1 ? '' : 's' }} in progress</span>
       </a>
       <a class="kpi" routerLink="/app/assess">
-        <span class="k-label">Reading checks, last 30 days</span>
+        <span class="k-label">Reading assessments, last 30 days</span>
         <strong>{{ recentChecks() }}</strong>
         <span class="k-sub">{{ movedUp() }} moved up a level</span>
       </a>
@@ -85,14 +85,14 @@ import { CHECK_LABELS, lessonIssues } from '../../core/lesson-checks';
           what="learners checked in the last 30 days"
         >
           <p><strong>{{ data.learners().length - checked() }}</strong> {{ data.learners().length - checked() === 1 ? 'learner still needs' : 'learners still need' }} a check this month.</p>
-          <a class="btn btn-ghost btn-sm" routerLink="/app/assess">Check a child's reading</a>
+          <a class="btn btn-ghost btn-sm" routerLink="/app/assess">Assess a child</a>
         </pl-ring>
       </section>
     </div>
 
     <div class="grid half">
       <section class="card">
-        <pl-updown-chart title="Level moves" caption="Reading-level checks that moved a child up or down, week by week." [weeks]="moves()" />
+        <pl-updown-chart title="Level moves" caption="TaRL Literacy Assessments that moved a child up or down, week by week." [weeks]="moves()" />
       </section>
       <section class="card">
         <pl-donut title="Reading levels" caption="Where your learners read today, from Beginner to Story." [parts]="levels()" unit="learners" one="learner" empty="Add learners to see their reading levels." />
