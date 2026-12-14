@@ -1,3 +1,4 @@
+import type { AhaLang, CardMarks, Round } from './aha-cards';
 import type { SubjectKey } from './subjects';
 
 /**
@@ -485,6 +486,11 @@ export interface Assessment {
   wcpm?: number;
   note: string;
   by: string;
+  /** A check on AHA's TaRL Literacy cards (Plan 05, step 8): the card, the round, and what the teacher marked. */
+  language?: AhaLang;
+  card?: number;
+  round?: Round;
+  marks?: CardMarks;
 }
 
 export function uid(prefix: string): string {
