@@ -58,19 +58,6 @@ interface Everything {
         </div>
       }
 
-      @if (a.overview.counts.parentAddedToReview) {
-        <div class="adm-callout">
-          <span class="ic" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M19 8v6M16 11h6" /></svg>
-          </span>
-          <p>
-            <strong>{{ a.overview.counts.parentAddedToReview }} {{ a.overview.counts.parentAddedToReview === 1 ? 'child was' : 'children were' }} added by parents on their phones.</strong>
-            They are approved automatically and can already learn. Have a look and put them in a class.
-          </p>
-          <a class="btn btn-primary btn-sm" routerLink="/admin/added-by-parents">See who was added</a>
-        </div>
-      }
-
       <div class="grid wide">
         <section class="card">
           <pl-line-chart

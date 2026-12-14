@@ -287,7 +287,7 @@ export interface WaitingTeacher {
 }
 
 export interface AdminOverview {
-  counts: { centers: number; staff: number; families: number; children: number; classes: number; parentAddedToReview: number };
+  counts: { centers: number; staff: number; families: number; children: number; classes: number };
   recent: AuditEntry[];
   waitingForClass?: WaitingTeacher[];
 }
@@ -325,6 +325,10 @@ export interface FamilyInput {
     avatar: string | null;
     school?: string;
     assentSigned?: boolean;
+    /** A child already in Students who joins this family (no second record). */
+    useId?: string;
+    /** A different child with the same name as one already in Students. */
+    notSame?: boolean;
   }[];
 }
 

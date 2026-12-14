@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable } from '@angular/core';
 import { AdminDemoError, AdminDemoState, AdminDemoStore, DEMO_PROGRAMS, DEMO_SCHOOL_YEARS, sampleState, upgradeState } from './admin-demo';
 import {
   ActivationCodeInfo,
@@ -63,9 +63,6 @@ const qs = (params: Record<string, string | boolean | undefined>) => {
  */
 @Injectable({ providedIn: 'root' })
 export class AdminService {
-  /** Children added by parents that the administrator has not seen yet (for the menu badge). */
-  readonly toReview = signal(0);
-
   private run<T>(apiCall: () => Promise<T>, demoCall: (d: AdminDemoStore) => T): Promise<T> {
     if (apiMode) return apiCall();
     try {
@@ -75,14 +72,8 @@ export class AdminService {
     }
   }
 
-  async overview(): Promise<AdminOverview> {
-    const o = await this.run(() => api.get<AdminOverview>('/admin/overview'), (d) => d.overview());
-    this.toReview.set(o.counts.parentAddedToReview);
-    return o;
-  }
-
-  async refreshBadge(): Promise<void> {
-    await this.overview().catch(() => undefined);
+  overview(): Promise<AdminOverview> {
+    return this.run(() => api.get<AdminOverview>('/admin/overview'), (d) => d.overview());
   }
 
   centers(): Promise<AdminCenter[]> {
@@ -163,15 +154,6 @@ export class AdminService {
     return this.run(() => api.patch<AdminStudent>(`/admin/students/${studentId}`, patch), (d) => d.updateStudent(studentId, patch));
   }
 
-  parentAdded(): Promise<AdminStudent[]> {
-    return this.run(() => api.get<AdminStudent[]>('/admin/parent-added'), (d) => d.parentAdded());
-  }
-
-  async markReviewed(studentId: string): Promise<AdminStudent> {
-    const s = await this.run(() => api.post<AdminStudent>(`/admin/parent-added/${studentId}/review`, {}), (d) => d.markReviewed(studentId));
-    void this.refreshBadge();
-    return s;
-  }
 
   // ---------------------------------------------------------------- programs, school years, enrollments, import (Plan 02)
   /** The program list: the active ones for the class form, or every one (with class counts) for the Programs page. */

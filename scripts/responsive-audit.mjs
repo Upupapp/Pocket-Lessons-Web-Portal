@@ -316,7 +316,7 @@ for (const [w, h, touch] of WIDTHS) {
     await signIn(ap, 'Sample administrator');
     for (const [n, path] of [
       ['20-admin-overview', '/admin'], ['21-admin-centers', '/admin/centers'], ['22-admin-staff', '/admin/staff'], ['23-admin-classes', '/admin/classes'],
-      ['24-admin-families', '/admin/families'], ['25-admin-students', '/admin/students'], ['26-admin-added-by-parents', '/admin/added-by-parents'], ['27-admin-audit', '/admin/audit'],
+      ['24-admin-families', '/admin/families'], ['25-admin-students', '/admin/students'], ['27-admin-audit', '/admin/audit'],
     ]) {
       await ap.goto(BASE + path);
       await ap.waitForTimeout(900);

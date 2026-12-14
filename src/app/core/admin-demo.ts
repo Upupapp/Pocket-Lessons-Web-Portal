@@ -1,8 +1,8 @@
 /**
  * The administrator area in the browser-only pilot preview (no server). It keeps the same records the
  * API keeps, with the same rules: one-time setup links and 6-digit activation codes (7 days), invitation
- * codes that can be turned off or renewed, PIN resets, children added by parents (approved automatically)
- * and an audit log. Sample data only; it matches the API's seed.
+ * codes that can be turned off or renewed, PIN resets and an audit log. Parents do not add children: the center
+ * does (AHA's Q20). Sample data only; it matches the API's seed.
  */
 import {
   ActivationCodeInfo,
@@ -253,7 +253,7 @@ export function sampleState(): AdminDemoState {
     child('lrn_seed_bea', 'fam_seed_santos', 'Bea Santos', 2, 'Word', 'butterfly', 'cls_seed_b', 'staff'),
     child('lrn_seed_migo', 'fam_seed_santos', 'Migo Santos', 1, 'Letter', 'owl', 'cls_seed_a', 'staff'),
     child('lrn_seed_kiko', 'fam_seed_reyes', 'Kiko Reyes', 2, 'Letter', 'teddy-bear', 'cls_seed_a', 'staff'),
-    child('lrn_seed_lia', 'fam_seed_santos', 'Lia Santos', 1, 'Beginner', 'fish', null, 'parent'),
+    child('lrn_seed_lia', 'fam_seed_santos', 'Lia Santos', 1, 'Beginner', 'fish', null, 'staff'),
     ...otherCenterStudents(),
   );
   return {
@@ -349,7 +349,6 @@ export class AdminDemoStore {
         families: s.families.length,
         children: s.students.filter((x) => !x.leftAt).length,
         classes: s.classes.length,
-        parentAddedToReview: s.students.filter((x) => x.addedBy === 'parent' && !x.reviewedAt).length,
       },
       recent: s.audit.slice(0, 8),
     };
@@ -492,11 +491,6 @@ export class AdminDemoStore {
       });
   }
 
-  parentAdded(): AdminStudent[] {
-    return this.students({ includeLeft: true })
-      .filter((x) => x.addedBy === 'parent')
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  }
 
   audit(centerId?: string, limit = 100): AuditEntry[] {
     const name = centerId ? this.state.centers.find((c) => c.id === centerId)?.name : '';
@@ -713,13 +707,6 @@ export class AdminDemoStore {
     return this.students({ includeLeft: true }).find((x) => x.id === studentId)!;
   }
 
-  markReviewed(studentId: string): AdminStudent {
-    const s = this.state.students.find((x) => x.id === studentId && x.addedBy === 'parent');
-    if (!s) throw new AdminDemoError('That child was not found.');
-    s.reviewedAt = iso();
-    this.commit('review', 'learner', studentId, s.centerId);
-    return this.parentAdded().find((x) => x.id === studentId)!;
-  }
 
   // ------------------------------------------------------------ used by sign-in in the preview
   /** The center a teacher joins with an invitation code. */

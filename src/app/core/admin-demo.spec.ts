@@ -16,7 +16,6 @@ describe('administrator preview store', () => {
     expect(o.counts.centers).toBe(4);
     expect(o.counts.families).toBe(2);
     expect(o.counts.classes).toBe(3);
-    expect(o.counts.parentAddedToReview).toBe(1);
     expect(store.centers().map((c) => c.name)).not.toContain('AHA Head Office');
   });
 
@@ -110,14 +109,6 @@ describe('administrator preview store', () => {
     expect(f.pinSet).toBe(false);
     expect(f.pinResetAt).toBeTruthy();
     expect(store.audit()[0].action).toBe('reset-pin');
-  });
-
-  it('lists children added by parents and marks them as seen', () => {
-    const [lia] = store.parentAdded();
-    expect(lia.name).toBe('Lia Santos');
-    expect(lia.reviewed).toBe(false);
-    expect(store.markReviewed(lia.id).reviewed).toBe(true);
-    expect(store.overview().counts.parentAddedToReview).toBe(0);
   });
 
   it('moves a child to another class and marks them as left', () => {

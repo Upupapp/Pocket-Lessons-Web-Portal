@@ -156,7 +156,6 @@ import { Processing } from '../../core/processing';
                 <td>
                   <pl-kid class="adm-avatar" [avatar]="s.avatar" [name]="s.name" aria-hidden="true" />
                   <strong>{{ full(s) }}</strong>
-                  @if (s.addedBy === 'parent') { <span class="pill pill-grey by">Added by parent</span> }
                   @if (s.left) { <span class="pill pill-grey by">Left</span> }
                   @if (s.assentSigned) { <span class="pill pill-teal by" title="Assent form signed (paper)">Assent ✓</span> }
                 </td>

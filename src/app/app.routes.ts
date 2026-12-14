@@ -102,11 +102,6 @@ export const routes: Routes = [
       { path: 'students', title: T('Students'), loadComponent: () => import('./pages/admin/students').then((m) => m.AdminStudentsPage) },
       { path: 'programs', title: T('Programs and school years'), loadComponent: () => import('./pages/admin/programs').then((m) => m.AdminProgramsPage) },
       { path: 'import', title: T('Import learners'), loadComponent: () => import('./pages/admin/import').then((m) => m.AdminImportPage) },
-      {
-        path: 'added-by-parents',
-        title: T('Added by parents'),
-        loadComponent: () => import('./pages/admin/parent-added').then((m) => m.AdminParentAddedPage),
-      },
       { path: 'trackers', title: T('Trackers'), loadComponent: () => import('./pages/trackers/tracker-list').then((m) => m.TrackerList) },
       { path: 'time-logs', title: T('Time logs'), loadComponent: () => import('./pages/time/time-review').then((m) => m.TimeReview) },
       { path: 'super-parents', title: T('Super Parents'), loadComponent: () => import('./pages/time/super-parents').then((m) => m.SuperParents) },
