@@ -13,48 +13,24 @@
 <div class="work">
   <pl-wave-bg />
   <div class="scroll">
-    <div class="inner" [class.wide]="mode() === 'alpabasa' && learner() && !alpSaved()">
-      <!-- Who and which, in one bar above the assessment. -->
-      <section class="pickbar" aria-label="The child and the assessment">
-        <label class="who">
-          <span class="avatar" [class.empty]="!learner()" aria-hidden="true">
-            @if (learner(); as l) {
-              {{ l.name.charAt(0) }}
-            } @else {
-              <svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5c1.2-3.6 4-5.5 7.5-5.5s6.3 1.9 7.5 5.5" /></svg>
-            }
+    <div class="inner" [class.wide]="!learner() || (mode() === 'alpabasa' && !alpSaved())">
+      <!-- The assessment open now: who, which and which round, and the way back to the register. -->
+      @if (learner(); as l) {
+        <section class="session" aria-label="The assessment open now">
+          <button type="button" class="back-reg" (click)="backToRegister()">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>Register
+          </button>
+          <span class="avatar" aria-hidden="true">{{ l.name.charAt(0) }}</span>
+          <span class="session-who">
+            <strong>{{ l.name }}</strong>
+            <small>Grade {{ l.grade }} · reading level {{ l.level }}</small>
           </span>
-          <span class="who-text">
-            <span class="sr-only">The child</span>
-            <select class="who-select" [value]="learnerId()" (change)="choose($any($event.target).value, $any($event.target))">
-              <option value="">Choose the child…</option>
-              @for (l of data.learners(); track l.id) {
-                <option [value]="l.id">{{ l.name }} · Grade {{ l.grade }} · {{ l.level }}</option>
-              }
-            </select>
-            <span class="who-meta">
-              @if (learner(); as l) {
-                Grade {{ l.grade }} · now at {{ l.level }} ·
-                @if (lastCheck(); as c) { last assessed {{ daysSince(c.date) }} days ago } @else { not assessed yet }
-              } @else {
-                {{ data.learners().length }} children in your classes
-              }
-            </span>
+          <span class="session-what">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="modeInfo().icon" /></svg>
+            <span><strong>{{ modeInfo().name }}</strong>@if (roundLabel()) { <small>{{ roundLabel() }}</small> }</span>
           </span>
-          <svg class="caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
-        </label>
-        <div class="tabs" role="group" aria-label="The assessment">
-          @for (m of modes; track m.key) {
-            <button type="button" class="tab" [class.on]="mode() === m.key" [attr.aria-pressed]="mode() === m.key" (click)="setMode(m.key)">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="m.icon" /></svg>
-              <span class="tab-text">
-                <strong>{{ m.name }}</strong>
-                <small>{{ m.short }}</small>
-              </span>
-            </button>
-          }
-        </div>
-      </section>
+        </section>
+      }
 
       @if (alpSaved(); as a) {
         <section class="sheet done" aria-live="polite">
@@ -129,37 +105,124 @@
           </div>
         </section>
       } @else if (!learner()) {
-        <!-- Before a child is chosen: the children, the ones due an assessment first. -->
-        <section class="sheet chooser">
-          <div class="chooser-head">
-            <h2>Who is being assessed?</h2>
-            <p class="muted">Choose the child, then the assessment above. Children with no assessment in 30 days come first.</p>
-          </div>
-          @if (data.learners().length > 8) {
+        <!-- The register: every child against AHA's three assessments for the round, like AHA's tracker sheets. -->
+        <section class="stats" aria-label="Assessed this round">
+          @for (st of regStats(); track st.key) {
+            <div class="stat">
+              <span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path [attr.d]="st.icon" /></svg></span>
+              <div class="stat-body">
+                <strong class="stat-name">{{ st.name }}</strong>
+                @if (st.none) {
+                  <span class="stat-num none">No Midline</span>
+                  <span class="stat-sub">AHA’s Alpabasa has Baseline and Endline only</span>
+                } @else {
+                  <span class="stat-num"><b>{{ st.done }}</b> of {{ st.total }} assessed</span>
+                  <span class="bar" aria-hidden="true"><span [style.width.%]="st.pct"></span></span>
+                  <span class="stat-sub">{{ st.total - st.done }} still to assess</span>
+                }
+              </div>
+            </div>
+          }
+        </section>
+
+        <section class="sheet reg-sheet" aria-label="Assessment register">
+          <div class="reg-tools">
+            <div class="seg" role="group" aria-label="Round">
+              @for (r of rounds; track r) {
+                <button type="button" [class.on]="regRound() === r" [attr.aria-pressed]="regRound() === r" (click)="regRound.set(r)">{{ roundName[r] }}</button>
+              }
+            </div>
+            @if (regClasses().length) {
+              <label class="reg-class">
+                <span class="sr-only">Class</span>
+                <select class="select" [value]="regClass()" (change)="regClass.set($any($event.target).value)">
+                  <option value="">All classes</option>
+                  @if (hasMine()) { <option value="mine">My classes</option> }
+                  @for (c of regClasses(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }
+                </select>
+              </label>
+            }
             <label class="find">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5L20 20" /></svg>
               <span class="sr-only">Find a child</span>
-              <input class="input" type="search" placeholder="Find a child by name" [value]="findText()" (input)="findText.set($any($event.target).value)" />
+              <input class="input" type="search" placeholder="Find a child" [value]="findText()" (input)="findText.set($any($event.target).value)" />
             </label>
+            <label class="only-due">
+              <input type="checkbox" [checked]="onlyDue()" (change)="onlyDue.set($any($event.target).checked)" />
+              Still to assess only
+            </label>
+          </div>
+
+          @if (registerProblem()) {
+            <p class="reg-msg" role="alert">{{ registerProblem() }}</p>
           }
-          @if (found().length) {
-            <div class="kids">
-              @for (l of found(); track l.id) {
-                <button type="button" class="kid" (click)="choose(l.id)">
-                  <span class="avatar" aria-hidden="true">{{ l.name.charAt(0) }}</span>
-                  <span class="kid-text">
-                    <strong>{{ l.name }}</strong>
-                    <small>Grade {{ l.grade }} · {{ l.level }}</small>
-                  </span>
-                  @if (due().has(l.id)) { <span class="due">Due</span> }
-                </button>
-              }
+          @if (regRows().length) {
+            <div class="table-wrap">
+              <table class="reg">
+                <thead>
+                  <tr>
+                    <th scope="col">Child</th>
+                    <th scope="col">Class</th>
+                    @for (m of regModes; track m.key) { <th scope="col">{{ m.name }}</th> }
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (r of regRows(); track r.l.id) {
+                    <tr>
+                      <th scope="row">
+                        <span class="kid">
+                          <span class="avatar" aria-hidden="true">{{ r.l.name.charAt(0) }}</span>
+                          <span class="kid-text">
+                            <strong>{{ r.l.name }}</strong>
+                            <small>Grade {{ r.l.grade }} · {{ r.l.level }}</small>
+                          </span>
+                        </span>
+                      </th>
+                      <td class="cls">
+                        @for (c of r.classes; track c.id; let last = $last) { {{ c.name }}@if (!last) {, } } @empty { <span class="muted">No class</span> }
+                      </td>
+                      @for (m of regModes; track m.key) {
+                        @let res = r.res[m.key];
+                        <td>
+                          @if (m.key === 'alpabasa' && regRound() === 'ml') {
+                            <span class="na" title="AHA’s Alpabasa has Baseline and Endline only">—</span>
+                          } @else if (res) {
+                            <button type="button" class="result" [class]="'result tone-' + resultTone(m.key, res.level)" (click)="start(r.l.id, m.key)" [attr.aria-label]="r.l.name + ', ' + m.name + ': ' + res.level + '. Assess again'">
+                              <span class="res-level">{{ res.level }}</span>
+                              <small>{{ shortDate(res.date) }}</small>
+                            </button>
+                          } @else {
+                            <button type="button" class="assess-btn" (click)="start(r.l.id, m.key)" [attr.aria-label]="'Assess ' + r.l.name + ', ' + m.name">
+                              Assess
+                              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+                            </button>
+                          }
+                        </td>
+                      }
+                    </tr>
+                  }
+                </tbody>
+              </table>
             </div>
           } @else if (data.learners().length) {
-            <p class="muted">No child with that name in your classes.</p>
+            <p class="reg-msg">No child matches. Clear the search or the filters.</p>
           } @else {
-            <p class="muted">No children in your classes yet. The administrator adds children in Students.</p>
+            <p class="reg-msg">No children in your classes yet. The administrator adds children in Students.</p>
           }
+
+          <div class="reg-foot">
+            <span>Click a result to assess again. Saving fills the round on the child’s tracker.</span>
+            @if (data.learners().length) {
+              <label class="timed">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2.5 2M10 2.5h4" /></svg>
+                <span>Timed reading of a lesson</span>
+                <select class="select" (change)="startTimed($any($event.target).value, $any($event.target))">
+                  <option value="">Choose the child…</option>
+                  @for (l of data.learners(); track l.id) { <option [value]="l.id">{{ l.name }}</option> }
+                </select>
+              </label>
+            }
+          </div>
         </section>
       } @else if (mode() === 'placement') {
         <!-- TaRL Literacy on AHA's cards -->
@@ -529,11 +592,17 @@
         </section>
       }
 
-      @if (mode() === 'alpabasa' && alp() && (!learner() || alpSaved())) {
-        <section class="sheet alp-center">
+      @if (alp() && (!learner() || alpSaved())) {
+        <details class="sheet alp-center">
+          <summary>
+            <span>
+              <strong>The center’s Alpabasa results</strong>
+              <small>AHA’s summary tabs: learning level, progress, skills and competencies</small>
+            </span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+          </summary>
           <div class="alp-center-head">
             <div>
-              <h2>The center’s Alpabasa results</h2>
               <p class="small muted">
                 @if (alpSummary(); as s) { {{ s.schoolYear ?? 'All tests' }} · {{ s.children }} {{ s.children === 1 ? 'child' : 'children' }} tested. } As AHA’s summary tabs work them out.
               </p>
@@ -627,7 +696,7 @@
               <p class="muted">No Alpabasa Assessments yet this school year.</p>
             }
           }
-        </section>
+        </details>
       }
     </div>
   </div>

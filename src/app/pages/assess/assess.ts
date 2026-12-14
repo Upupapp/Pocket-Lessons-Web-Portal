@@ -31,7 +31,16 @@ import { BbpCarousel } from './bbp-carousel';
 
 type Mode = 'placement' | 'fluency' | 'numeracy' | 'alpabasa';
 
-/** The four assessments, in the pick bar: AHA's three, then the timed reading. The icons are drawn (SVG paths). */
+/** GET /assessments/register: the school year, each child's classes and each round's latest result, by child. */
+interface AssessRegister {
+  schoolYear: string | null;
+  classes: Record<string, { id: string; name: string }[]>;
+  literacy: Record<string, Partial<Record<Round, { level: string; date: string }>>>;
+  numeracy: Record<string, Partial<Record<Round, { level: string; date: string }>>>;
+  alpabasa: Record<string, Partial<Record<AlpRound, { level: string; pct: number | null; date: string }>>>;
+}
+
+/** The four assessments: AHA's three (the register's columns), then the timed reading. The icons are drawn (SVG paths). */
 const MODES: { key: Mode; name: string; short: string; icon: string }[] = [
   { key: 'placement', name: 'TaRL Literacy', short: 'AHA’s reading card', icon: 'M4 5.5C6.5 4.5 9 4.5 12 6c3-1.5 5.5-1.5 8-.5V19c-2.5-1-5-1-8 .5-3-1.5-5.5-1.5-8-.5zM12 6v13.5' },
   { key: 'numeracy', name: 'TaRL Numeracy', short: 'AHA’s numeracy card', icon: 'M5 4h14v16H5zM8.5 8h3M10 6.5v3M13 8h3M8.5 15.5l3-3M11.5 15.5l-3-3M13 14h3' },
@@ -70,22 +79,78 @@ export class Assess {
 
   readonly modes = MODES;
   readonly modeInfo = computed(() => MODES.find((m) => m.key === this.mode())!);
-  /** The top bar's second line: who and which assessment. */
+  /** The round the assessment open now is for ("Baseline"), or nothing for a timed reading. */
+  readonly roundLabel = computed(() =>
+    this.mode() === 'alpabasa' ? ALP_ROUND_NAME[this.alpRound()] : this.mode() === 'fluency' ? '' : ROUND_NAME[this.round()],
+  );
+  /** The top bar's second line: the school year and round on the register; who, which and which round when assessing. */
   readonly subtitle = computed(() => {
     const l = this.learner();
-    return l ? `${l.name} · ${this.modeInfo().name}${this.mode() === 'fluency' ? '' : ' Assessment'}` : 'Choose the child, then the assessment';
+    if (l) return [l.name, `${this.modeInfo().name}${this.mode() === 'fluency' ? '' : ' Assessment'}`, this.roundLabel()].filter(Boolean).join(' · ');
+    const y = this.register()?.schoolYear;
+    return `${y ? `A.Y. ${y} · ` : ''}${ROUND_NAME[this.regRound()]} round`;
   });
-  /** The children to choose from, before one is chosen: the ones due an assessment first. */
+
+  // ---------- The register: every child, AHA's three assessments, the round's results ----------
+  readonly register = signal<AssessRegister | null>(null);
+  readonly registerProblem = signal('');
+  readonly regRound = signal<Round>(roundNow());
+  /** '' every class, 'mine' the teacher's own classes, else a class's ID. */
+  readonly regClass = signal('');
   readonly findText = signal('');
-  readonly due = computed(() => new Set(this.data.needsCheck().map((r) => r.learner.id)));
-  readonly found = computed(() => {
+  readonly onlyDue = signal(false);
+  readonly regModes = MODES.filter((m) => m.key !== 'fluency') as ((typeof MODES)[number] & { key: 'placement' | 'numeracy' | 'alpabasa' })[];
+  /** The classes the children are in (for the class filter), the teacher's own first. */
+  readonly regClasses = computed(() => {
+    const seen = new Map<string, string>();
+    for (const list of Object.values(this.register()?.classes ?? {})) for (const c of list) seen.set(c.id, c.name);
+    const mine = new Set(this.data.classes().filter((c) => c.mine || c.canSend).map((c) => c.id));
+    return [...seen].map(([id, name]) => ({ id, name, mine: mine.has(id) })).sort((a, b) => Number(b.mine) - Number(a.mine) || a.name.localeCompare(b.name));
+  });
+  readonly hasMine = computed(() => this.regClasses().some((c) => c.mine));
+  /** Each child in the filter: its classes and this round's results (an Alpabasa test has no Midline). */
+  readonly regRows = computed(() => {
+    const reg = this.register();
+    const round = this.regRound();
     const q = this.findText().trim().toLowerCase();
-    const due = this.due();
+    const cls = this.regClass();
+    const mine = new Set(this.regClasses().filter((c) => c.mine).map((c) => c.id));
     return this.data
       .learners()
-      .filter((l) => !q || l.name.toLowerCase().includes(q))
-      .sort((a, b) => Number(due.has(b.id)) - Number(due.has(a.id)) || a.name.localeCompare(b.name));
+      .map((l) => {
+        const classes = reg?.classes[l.id] ?? [];
+        const res = {
+          placement: reg?.literacy[l.id]?.[round] ?? null,
+          numeracy: reg?.numeracy[l.id]?.[round] ?? null,
+          alpabasa: round === 'ml' ? null : (reg?.alpabasa[l.id]?.[round] ?? null),
+        };
+        const due = !res.placement || !res.numeracy || (round !== 'ml' && !res.alpabasa);
+        return { l, classes, res, due };
+      })
+      .filter((r) => !q || r.l.name.toLowerCase().includes(q))
+      .filter((r) => !cls || (cls === 'mine' ? r.classes.some((c) => mine.has(c.id)) : r.classes.some((c) => c.id === cls)))
+      .filter((r) => !this.onlyDue() || r.due)
+      .sort((a, b) => a.l.name.localeCompare(b.l.name));
   });
+  /** How many children of the filter have each assessment for the round. */
+  readonly regStats = computed(() => {
+    const rows = this.regRows();
+    return this.regModes.map((m) => {
+      const k = m.key;
+      const none = k === 'alpabasa' && this.regRound() === 'ml';
+      const done = none ? 0 : rows.filter((r) => r.res[k]).length;
+      return { ...m, done, total: rows.length, none, pct: rows.length && !none ? Math.round((done / rows.length) * 100) : 0 };
+    });
+  });
+  /** "12 Dec", beside a result. */
+  readonly shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-PH', { day: 'numeric', month: 'short' });
+  /** The tone of a result: AHA's top levels green, the first ones amber. */
+  resultTone(mode: Mode, level: string): 'top' | 'mid' | 'low' {
+    if (mode === 'alpabasa') return level === 'Reading-ready Learner' ? 'top' : level === 'Exploring Learner' ? 'mid' : 'low';
+    const list: readonly string[] = mode === 'numeracy' ? NUMERACY_LEVELS : LEVELS;
+    const i = list.indexOf(level);
+    return i < 0 ? 'mid' : i >= list.length - 2 ? 'top' : i >= 2 ? 'mid' : 'low';
+  }
 
   /** Query params: ?learner=<id>&mode=fluency */
   readonly learnerParam = input<string>('', { alias: 'learner' });
@@ -213,11 +278,14 @@ export class Assess {
       const id = this.learnerParam();
       const mode = this.modeParam();
       untracked(() => {
-        if (id && this.data.learner(id)) this.choose(id);
-        if (mode === 'fluency' || mode === 'numeracy' || mode === 'alpabasa') this.mode.set(mode);
+        const l = id ? this.data.learner(id) : undefined;
+        if (!l) return;
+        if (mode === 'fluency' || mode === 'numeracy' || mode === 'alpabasa' || mode === 'placement') this.start(l.id, mode);
+        else this.findText.set(l.name);
       });
     });
     inject(DestroyRef).onDestroy(() => clearInterval(this.timer));
+    this.loadRegister();
     if (apiMode) {
       api.get<AhaCards>('/assessments/cards').then(
         (c) => this.aha.set(c),
@@ -280,23 +348,45 @@ export class Assess {
     if (this.dirty()) e.preventDefault();
   }
 
-  /** From the child list (or the pick bar's select, which goes back to the child shown when the teacher stays). */
-  async choose(id: string, select?: HTMLSelectElement): Promise<void> {
-    if (id === this.learnerId()) return;
-    if (!(await this.askDrop('Change the child'))) {
-      if (select) select.value = this.learnerId();
+  /** The register's results for the school year (from the server; in the browser-only demo, the reading checks kept here). */
+  loadRegister(): void {
+    if (!apiMode) {
+      const literacy: AssessRegister['literacy'] = {};
+      for (const a of [...this.data.assessments()].sort((x, y) => x.date.localeCompare(y.date)))
+        if (a.type === 'placement' && a.round) (literacy[a.learnerId] ??= {})[a.round] = { level: a.level, date: a.date };
+      this.register.set({ schoolYear: null, classes: {}, literacy, numeracy: {}, alpabasa: {} });
       return;
     }
-    this.learnerId.set(id);
-    this.findText.set('');
-    this.resetAll();
+    api.get<AssessRegister>('/assessments/register').then(
+      (r) => {
+        this.register.set(r);
+        this.registerProblem.set('');
+      },
+      () => this.registerProblem.set('The results could not be loaded. Check your connection and open this page again.'),
+    );
   }
 
-  async setMode(m: Mode): Promise<void> {
-    if (m === this.mode()) return;
-    if (!(await this.askDrop('Change the assessment'))) return;
+  /** Opens an assessment for a child, for the register's round (Alpabasa has no Midline: it takes the usual round). */
+  start(id: string, m: Mode): void {
+    this.learnerId.set(id);
     this.mode.set(m);
     this.resetAll();
+    this.round.set(this.regRound());
+    const r = this.regRound();
+    this.alpRound.set(r === 'ml' ? alpRoundNow() : r);
+    document.querySelector('.scroll')?.scrollTo({ top: 0 });
+  }
+
+  /** Back to the register (asks first when marks are not saved). */
+  async backToRegister(): Promise<void> {
+    if (!(await this.askDrop('Leave without saving'))) return;
+    this.checkAnother();
+  }
+
+  /** A timed reading: the child is picked from the register's own list. */
+  startTimed(id: string, select: HTMLSelectElement): void {
+    select.value = '';
+    if (id) this.start(id, 'fluency');
   }
 
   /** The page of AHA's BBP slides where a section's title stands (the title as AHA wrote it on the slide). */
@@ -595,8 +685,8 @@ export class Assess {
 
   checkAnother(): void {
     this.learnerId.set('');
-    this.findText.set('');
     this.resetAll();
+    this.loadRegister();
   }
 
   direction(a: Assessment): 'up' | 'down' | 'same' {
