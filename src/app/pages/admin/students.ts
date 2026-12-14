@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { Confirm } from '../../core/confirm';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { AdminCenter, AdminClass, AdminStudent, ENROLL_LABEL, Enrollment, EnrollStatus, StudentPatch, fmtDate, formalName } from '../../core/admin-models';
+import { AdminCenter, AdminClass, AdminStudent, ENROLL_LABEL, Enrollment, EnrollStatus, OUT_STATUSES, StudentPatch, fmtDate, formalName } from '../../core/admin-models';
 import { KidAvatar } from '../../shared/kid-avatar';
 import { FormDialog } from '../../shared/form-dialog';
 import { AdminService, adminError } from '../../core/admin.service';
@@ -10,7 +10,8 @@ import { Processing } from '../../core/processing';
 
 /**
  * A-16 Students in every center. A child can be in several classes, so several programs (Plan 02): each enrollment
- * has a start date and a status (active, finished, dropped with the reason, or moved). Mark as left keeps the records.
+ * has a start date and a status (active, finished, dropped, withdrawn or inactive with the reason and date (Plan 13,
+ * step 17), or moved). Mark as left keeps the records.
  */
 @Component({
   selector: 'pl-admin-students',
@@ -74,11 +75,16 @@ import { Processing } from '../../core/processing';
                       <select class="select" name="es" [(ngModel)]="endForm.status">
                         <option value="finished">Finished the program</option>
                         <option value="dropped">Dropped</option>
+                        <option value="withdrawn">Withdrawn</option>
+                        <option value="inactive">Inactive</option>
                         <option value="moved">Moved to another class or center</option>
                       </select>
                     </label>
-                    <label class="field"><span>On</span><input class="input" type="date" name="ed" [(ngModel)]="endForm.endedOn" /></label>
-                    <label class="field span"><span>Reason {{ endForm.status === 'dropped' ? '' : '(optional)' }}</span><input class="input" name="er" [(ngModel)]="endForm.reason" maxlength="200" placeholder="e.g. The family moved away" /></label>
+                    <label class="field"><span>{{ endForm.status === 'inactive' ? 'Since' : 'On' }}</span><input class="input" type="date" name="ed" [(ngModel)]="endForm.endedOn" /></label>
+                    <label class="field span"><span>Reason {{ needsReason(endForm.status) ? '' : '(optional)' }}</span><input class="input" name="er" [(ngModel)]="endForm.reason" maxlength="200" placeholder="e.g. The family moved away" /></label>
+                    @if (needsReason(endForm.status)) {
+                      <span class="hint span">The child's row stays in the class's tracker, marked {{ statusLabel[endForm.status] }} from this day, with the reason. “Active again” brings them back.</span>
+                    }
                     <div class="enr-btns span">
                       <button type="button" class="btn btn-ghost btn-sm" (click)="ending.set(null)">Cancel</button>
                       <button type="button" class="btn btn-primary btn-sm" (click)="saveEnd(en, $event)" [disabled]="busy()">Save</button>
@@ -278,8 +284,19 @@ export class AdminStudentsPage {
     this.ending.set(en);
   }
 
+  /** Dropped, Withdrawn and Inactive need the reason (AHA's monthly report counts them with their reasons, Q24). */
+  needsReason(status: EnrollStatus): boolean {
+    return OUT_STATUSES.includes(status);
+  }
+
   async saveEnd(en: Enrollment, event?: Event): Promise<void> {
-    if (this.endForm.status === 'dropped' && !this.endForm.reason.trim()) return this.formError.set('Write why the child dropped.');
+    const ask: Partial<Record<EnrollStatus, string>> = {
+      dropped: 'Write why the child dropped.',
+      withdrawn: 'Write why the child was withdrawn.',
+      inactive: 'Write why the child is inactive.',
+    };
+    if (this.needsReason(this.endForm.status) && !this.endForm.reason.trim()) return this.formError.set(ask[this.endForm.status] ?? '');
+    if (this.needsReason(this.endForm.status) && !this.endForm.endedOn) return this.formError.set('Pick the date.');
     await this.setEnrollment(en, { status: this.endForm.status, endedOn: this.endForm.endedOn || null, reason: this.endForm.reason.trim() }, event);
   }
 

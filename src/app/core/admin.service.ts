@@ -198,7 +198,8 @@ export class AdminService {
     return this.run(() => api.post<SchoolYear>('/admin/school-years', input), needsServer);
   }
 
-  updateSchoolYear(id: string, patch: Partial<SchoolYearInput> & { current?: true }): Promise<SchoolYear> {
+  /** Changes the year's dates, makes it current, or sets its programs' round months (Plan 13, step 16). */
+  updateSchoolYear(id: string, patch: Partial<SchoolYearInput> & { current?: true; rounds?: SchoolYear['rounds'] }): Promise<SchoolYear> {
     return this.run(() => api.patch<SchoolYear>(`/admin/school-years/${id}`, patch), needsServer);
   }
 

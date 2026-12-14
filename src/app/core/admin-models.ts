@@ -1,3 +1,5 @@
+import { ClassRequest } from './class-request';
+
 /** What the administrator screens show. The API (`/api/v1/admin/*`) and the browser-only preview return the same shapes. */
 
 export type StaffRoleKey = 'TEACHER' | 'FACILITATOR' | 'PROGRAM_STAFF' | 'ME_OFFICER';
@@ -49,6 +51,8 @@ export interface AdminStaff {
   /** Invited by the administrator and has not used the setup link yet. */
   setupPending: boolean;
   createdAt: string;
+  /** What they asked for ("Ask your administrator") while they still have no class. */
+  request?: (ClassRequest & { at: string }) | null;
 }
 
 export interface SetupLinkInfo {
@@ -102,11 +106,26 @@ export interface SchoolYear {
   summerFrom: string | null;
   summerTo: string | null;
   current: boolean;
+  /**
+   * Each program's round months in this year, by tracker type (Plan 13, step 16): the administrator's, else AHA's usual
+   * months (Q13). Only the programs whose trackers have rounds.
+   */
+  rounds?: Record<string, Partial<Record<Round, string>>>;
 }
-export type SchoolYearInput = Omit<SchoolYear, 'id'>;
+export type SchoolYearInput = Omit<SchoolYear, 'id' | 'rounds'>;
+export type Round = 'bl' | 'ml' | 'el';
 
-export type EnrollStatus = 'active' | 'finished' | 'dropped' | 'moved';
-export const ENROLL_LABEL: Record<EnrollStatus, string> = { active: 'Active', finished: 'Finished', dropped: 'Dropped', moved: 'Moved' };
+/** Dropped, Withdrawn and Inactive each keep the reason and the date, so AHA's monthly report can count them (Q24). */
+export type EnrollStatus = 'active' | 'finished' | 'dropped' | 'withdrawn' | 'inactive' | 'moved';
+export const ENROLL_LABEL: Record<EnrollStatus, string> = {
+  active: 'Active',
+  finished: 'Finished',
+  dropped: 'Dropped',
+  withdrawn: 'Withdrawn',
+  inactive: 'Inactive',
+  moved: 'Moved',
+};
+export const OUT_STATUSES: EnrollStatus[] = ['dropped', 'withdrawn', 'inactive'];
 
 /** A child's place in one class. */
 export interface Enrollment {
@@ -262,6 +281,8 @@ export interface WaitingTeacher {
   centerId: string;
   center: string;
   requestedAt: string;
+  /** The program, reading level and schedule they asked for. */
+  request?: ClassRequest;
   lessonsWaiting: number;
 }
 
@@ -366,10 +387,16 @@ export function describeAudit(e: Pick<AuditEntry, 'action' | 'entity'>): string 
       return 'Enrolled a child in a class';
     case 'dropped':
       return 'Marked a child as dropped from a class';
+    case 'withdrawn':
+      return 'Marked a child as withdrawn from a class';
+    case 'inactive':
+      return 'Marked a child as inactive in a class';
     case 'import':
       return `Imported ${what} from the Centralized Database`;
     case 'set-current':
       return 'Made a school year the current one';
+    case 'round-months':
+      return "Changed the round months of a school year's programs";
     case 'tracker-link':
       return "Linked a tracker's rows to children";
     case 'create':

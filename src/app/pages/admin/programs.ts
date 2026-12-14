@@ -1,16 +1,19 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { Program, SchoolYear, SchoolYearInput, fmtDate } from '../../core/admin-models';
+import { Program, Round, SchoolYear, SchoolYearInput, fmtDate } from '../../core/admin-models';
 import { AdminService, adminError } from '../../core/admin.service';
 import { Confirm } from '../../core/confirm';
 import { Processing } from '../../core/processing';
+import { MONTH_CHOICES, ROUND_MONTHS, ROUND_NAMES, TRACKER_TYPES } from '../../core/tracker-types';
 import { FormDialog } from '../../shared/form-dialog';
 
 /**
  * Programs and school years (Plan 02, AHA's answers to Q19 and Q22). The administrator keeps the program list (each
  * class belongs to one) and AHA's school year: enrollment from June, re-enrollment in January, to March, with a
  * shorter summer in April and May. New classes and trackers take the current year; earlier years stay readable.
+ * Each year keeps the months of its programs' rounds (Plan 13, step 16; AHA's answer to Q13), which the trackers show
+ * under their Baseline, Midline and Endline headings.
  */
 @Component({
   selector: 'pl-admin-programs',
@@ -63,6 +66,42 @@ import { FormDialog } from '../../shared/form-dialog';
       </pl-form-dialog>
     }
 
+    @if (roundsFor(); as r) {
+      <pl-form-dialog #md [wide]="true" [title]="'Round months · ' + r.label" lead="AHA's usual months: Baseline in June, Midline in September or October, Endline in November or December. They depend on each program's cycle, so they can change here. Trackers show them under the round headings; AHA's files keep their own headings." (closed)="roundsFor.set(null)">
+        <form (ngSubmit)="saveRounds($event)" novalidate>
+          <div class="table-box">
+            <table class="table stack-xs rounds">
+              <thead><tr><th>Program</th>@for (f of allRounds; track f) { <th>{{ roundNames[f] }}</th> }</tr></thead>
+              <tbody>
+                @for (p of roundPrograms; track p.key) {
+                  <tr>
+                    <td><strong>{{ p.program }}</strong></td>
+                    @for (f of allRounds; track f) {
+                      <td [attr.data-label]="roundNames[f]">
+                        @if (p.rounds?.includes(f)) {
+                          <select class="select" [name]="'rm-' + p.key + '-' + f" [(ngModel)]="r.months[p.key][f]" [attr.aria-label]="p.program + ', ' + roundNames[f]">
+                            @for (m of monthChoices; track m) { <option [value]="m">{{ m }}</option> }
+                          </select>
+                        } @else {
+                          <span class="muted small" [title]="'AHA’s ' + p.program + ' file has no ' + roundNames[f]">—</span>
+                        }
+                      </td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm usual" (click)="usualMonths()">Use AHA's usual months</button>
+          @if (formError()) { <p class="dlg-error" role="alert">{{ formError() }}</p> }
+          <div class="dlg-actions">
+            <button type="button" class="btn btn-ghost" (click)="md.close()">Cancel</button>
+            <button class="btn btn-primary" type="submit" [disabled]="busy()">Save round months</button>
+          </div>
+        </form>
+      </pl-form-dialog>
+    }
+
     <section class="card adm-table">
       <div class="sec-head">
         <h2>School years</h2>
@@ -81,6 +120,7 @@ import { FormDialog } from '../../shared/form-dialog';
                 <td>
                   <div class="adm-actions">
                     <button type="button" class="btn btn-ghost btn-sm" (click)="editYear(y)" [disabled]="busy()">Change</button>
+                    <button type="button" class="btn btn-ghost btn-sm" (click)="editRounds(y)" [disabled]="busy()" title="The months under the Baseline, Midline and Endline headings in each program's tracker">Round months</button>
                     @if (!y.current) { <button type="button" class="btn btn-ghost btn-sm" (click)="makeCurrent(y, $event)" [disabled]="busy()">Make current</button> }
                   </div>
                 </td>
@@ -137,6 +177,9 @@ import { FormDialog } from '../../shared/form-dialog';
     tr.dim td { opacity: .6; }
     .check { display: inline-flex; gap: 8px; align-items: center; min-height: 40px; font-weight: 600; margin-top: 8px; }
     .check input { width: 18px; height: 18px; accent-color: var(--accent); }
+    .rounds td { padding: 8px 10px; }
+    .rounds select { min-width: 176px; min-height: 40px; padding: 8px 10px; }
+    .usual { margin-top: 10px; }
     @media (max-width: 560px) { .add { width: 100%; } .add .input { min-width: 0; flex: 1; } }
   `,
 })
@@ -152,6 +195,12 @@ export class AdminProgramsPage {
   readonly formError = signal('');
   readonly renaming = signal<Program | null>(null);
   readonly yearForm = signal<(SchoolYearInput & { id?: string }) | null>(null);
+  /** The round months being changed (Plan 13, step 16): each program's months in one school year. */
+  readonly roundsFor = signal<{ id: string; label: string; months: Record<string, Partial<Record<Round, string>>> } | null>(null);
+  readonly roundPrograms = TRACKER_TYPES.filter((t) => t.rounds);
+  readonly allRounds: Round[] = ['bl', 'ml', 'el'];
+  readonly roundNames = ROUND_NAMES;
+  readonly monthChoices = MONTH_CHOICES;
   readonly fmt = fmtDate;
   newName = '';
   renameTo = '';
@@ -262,6 +311,30 @@ export class AdminProgramsPage {
       this.years.set(await this.admin.schoolYears());
       this.yearForm.set(null);
     }, y.id ? 'School year saved' : 'School year added', event, (m) => this.formError.set(m));
+  }
+
+  editRounds(y: SchoolYear): void {
+    this.formError.set('');
+    const months: Record<string, Partial<Record<Round, string>>> = {};
+    for (const p of this.roundPrograms) months[p.key] = Object.fromEntries((p.rounds ?? []).map((f) => [f, y.rounds?.[p.key]?.[f] ?? ROUND_MONTHS[f]]));
+    this.roundsFor.set({ id: y.id, label: y.label, months });
+  }
+
+  usualMonths(): void {
+    const r = this.roundsFor();
+    if (!r) return;
+    for (const p of this.roundPrograms) for (const f of p.rounds ?? []) r.months[p.key][f] = ROUND_MONTHS[f];
+  }
+
+  async saveRounds(event?: Event): Promise<void> {
+    const r = this.roundsFor();
+    if (!r) return;
+    this.formError.set('');
+    await this.act('Saving the round months', r.label, async () => {
+      await this.admin.updateSchoolYear(r.id, { rounds: r.months });
+      this.years.set(await this.admin.schoolYears());
+      this.roundsFor.set(null);
+    }, 'Round months saved', event, (m) => this.formError.set(m));
   }
 
   async makeCurrent(y: SchoolYear, event?: Event): Promise<void> {
