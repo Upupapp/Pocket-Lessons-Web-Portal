@@ -76,6 +76,59 @@ h2 { font-family: var(--serif); font-size: 20px; margin-bottom: 12px; }
   .num-grid { grid-template-columns: 1fr; }
   .num-grid .part + .part { border-left: 0; border-top: 1px dashed var(--line); }
 }
+// AHA's Alpabasa test: the six sound skills (two items each, AHA's slide picture where a slide has the item), the
+// letters with AHA's four marks, and the words. Marks are 1 / 0 or 2 / 1n / 1s / 0, as AHA's file takes them.
+.alp .part h4 { font: 700 13px var(--font); letter-spacing: .06em; color: var(--title); margin: 0; }
+.skills { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.skill { border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px; display: grid; gap: 10px; align-content: start; }
+.skill-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.items { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.item { display: grid; gap: 6px; justify-items: start; }
+.item img, .say { width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; }
+.item img { object-fit: cover; border: 1px solid var(--line); }
+.say { display: grid; place-items: center; background: var(--cream-2); color: var(--muted); font: 600 13px var(--font); }
+.item-label { font: 700 18px var(--font); color: var(--ink); }
+.rw { display: inline-flex; gap: 6px; }
+.mk {
+  border: 1px solid var(--line); background: var(--white); border-radius: 999px; padding: 4px 12px; cursor: pointer;
+  font: 700 13px var(--font); color: var(--muted); font-variant-numeric: tabular-nums;
+  &.ok.on { background: var(--accent); border-color: var(--accent); color: var(--white); }
+  &.no.on { background: var(--red-bg); border-color: var(--red); color: var(--red); }
+}
+.letter-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; margin-bottom: 8px; }
+.letter { border: 1px solid var(--line); border-radius: 12px; padding: 8px 6px 6px; display: grid; justify-items: center; gap: 6px; background: var(--white); }
+.letter.done { background: var(--cream-2); }
+.glyph { font: 700 30px var(--font); color: var(--ink); line-height: 1.1; }
+.lm {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; width: 100%;
+  button {
+    border: 1px solid var(--line); background: var(--white); border-radius: 6px; padding: 3px 0; cursor: pointer;
+    font: 700 12px var(--font); color: var(--muted);
+    &.on { background: var(--accent); border-color: var(--accent); color: var(--white); }
+  }
+}
+.word-sets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.word-list { display: grid; gap: 8px; margin-top: 8px; }
+.word { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--line); border-radius: 12px; padding: 6px 10px; }
+.word .glyph { font-size: 24px; }
+.alp-score { border-collapse: collapse; font-size: 14px; flex-basis: 100%; max-width: 560px; }
+.alp-score th, .alp-score td { text-align: left; padding: 5px 10px 5px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.alp-score th { font-weight: 600; color: var(--ink); }
+.alp-score .all th, .alp-score .all td { font-weight: 700; border-bottom: 0; padding-top: 8px; }
+.alp-center { margin-top: 20px; display: grid; gap: 12px; }
+.alp-center h3 { font: 700 15px var(--font); color: var(--title); margin: 6px 0 0; }
+.alp-center-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.alp-center-head h2 { margin-bottom: 4px; }
+.note-box { background: var(--sun-soft); border-radius: var(--r-md); padding: 10px 14px; }
+.note-box ul { margin: 6px 0 0; padding-left: 18px; }
+.table-wrap { overflow-x: auto; }
+.alp-table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.alp-table th, .alp-table td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: left; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.alp-table thead th { font-weight: 600; color: var(--muted); font-size: 13px; }
+.alp-table tbody th { font-weight: 600; color: var(--ink); }
+.alp-table .all th, .alp-table .all td { font-weight: 700; background: var(--cream-2); }
+@media (max-width: 1279px) { .skills { grid-template-columns: 1fr; } }
+@media (max-width: 599px) { .items, .word-sets { grid-template-columns: 1fr; } }
 .timer-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .clock { font: 700 28px var(--serif); color: var(--teal); min-width: 70px; font-variant-numeric: tabular-nums; }
 .passage { display: flex; flex-wrap: wrap; gap: 6px; padding: 18px; border-radius: var(--r-lg); background: var(--surface); border: 2px solid var(--line); }
@@ -101,4 +154,4 @@ h2 { font-family: var(--serif); font-size: 20px; margin-bottom: 12px; }
 // One column on tablets and phones; there the check's card fits what it holds (no tall empty card before a child is chosen).
 @media (max-width: 959px) { .grid { grid-template-columns: 1fr; } .stats { grid-template-columns: 1fr; } .work { min-height: 0; } }
 // Touch screens: the words to tap and the small links are 44 px to tap.
-@media (pointer: coarse) { .w, .link, .tick, .tile, .seg button { min-height: 44px; } }
+@media (pointer: coarse) { .w, .link, .tick, .tile, .seg button, .mk, .lm button { min-height: 44px; } }

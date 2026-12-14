@@ -1,11 +1,36 @@
 <div class="page-head">
   <div>
     <h1>Check a child's reading and numeracy</h1>
-    <p>Place a child on AHA's reading or numeracy level, or time their reading of a lesson. Results go to their history and the class's TaRL tracker.</p>
+    <p>Place a child on AHA's reading or numeracy level, give AHA's Alpabasa test, or time their reading of a lesson. Results go to their history and the class's tracker.</p>
   </div>
 </div>
 
-@if (numSaved(); as n) {
+@if (alpSaved(); as a) {
+  <section class="card done">
+    <div class="done-icon" aria-hidden="true">✓</div>
+    <div>
+      <h2>Saved for {{ learner()?.name }}</h2>
+      <p>{{ alpRoundName[a.round] }}: <span class="pill" [class.pill-teal]="a.score.category !== 'No Assessment'" [class.pill-grey]="a.score.category === 'No Assessment'">{{ a.score.category }}</span> · {{ pctText(a.score.pct) }}</p>
+      <p class="muted">
+        Phonological Awareness {{ pctText(a.score.paPct) }}@if (a.score.bands.pa) { ({{ a.score.bands.pa }})} · Letter-Sound Knowledge {{ pctText(a.score.lskPct) }}@if (a.score.bands.lsk) { ({{ a.score.bands.lsk }})} · Decoding
+        {{ pctText(a.score.decPct) }}@if (a.score.bands.dec) { ({{ a.score.bands.dec }})}
+      </p>
+      @if (a.score.category === 'No Assessment') {
+        <p class="muted">A part with nothing marked is N/A in AHA’s file, so this test is “No Assessment” and the Alpabasa tracker keeps its level.</p>
+      } @else if (a.filled.length) {
+        <p class="muted">
+          Filled {{ alpRoundName[a.round] }} on
+          @for (f of a.filled; track $index; let last = $last) { {{ f.tracker }} · {{ f.cls }}@if (!last) {, } }.
+        </p>
+      } @else {
+        <p class="muted">No Alpabasa tracker of a class you teach has {{ learner()?.name?.split(' ')?.[0] }} on it this school year, so no tracker was filled.</p>
+      }
+      <div class="row">
+        <button type="button" class="btn btn-primary" (click)="checkAnother()">Test another child</button>
+      </div>
+    </div>
+  </section>
+} @else if (numSaved(); as n) {
   <section class="card done">
     <div class="done-icon" aria-hidden="true">✓</div>
     <div>
@@ -90,6 +115,10 @@
         <button type="button" class="mode" [class.on]="mode() === 'numeracy'" (click)="setMode('numeracy')">
           <strong>Numeracy test</strong>
           <span>The child answers AHA’s TaRL Numeracy card; you mark it and record the level for the round.</span>
+        </button>
+        <button type="button" class="mode" [class.on]="mode() === 'alpabasa'" (click)="setMode('alpabasa')">
+          <strong>Alpabasa test</strong>
+          <span>AHA’s Alpabasa Assessment: sounds, letters and words. Scored as AHA’s file does; fills the Alpabasa tracker.</span>
         </button>
       </div>
     </section>
@@ -289,6 +318,116 @@
         } @else {
           <div class="empty">Loading AHA’s numeracy cards…</div>
         }
+      } @else if (mode() === 'alpabasa') {
+        <!-- AHA's Alpabasa test, item for item as AHA's Center-based Alpabasa Assessment Tracker -->
+        <div class="picks">
+          <div class="pick" role="group" aria-label="Round">
+            <span class="label">Round</span>
+            <div class="seg">
+              @for (r of alpRounds; track r) {
+                <button type="button" [class.on]="alpRound() === r" [attr.aria-pressed]="alpRound() === r" (click)="alpRound.set(r)">{{ alpRoundName[r] }}</button>
+              }
+            </div>
+          </div>
+        </div>
+
+        @if (alp(); as a) {
+          @let m = alpMarks();
+          @let sc = alpScore();
+          <p class="small muted">Show the child each picture and letter; where there is no picture, say the item aloud. Mark what the child answered; tap a mark again to clear it.</p>
+          <article class="aha-card alp">
+            <p class="set-title">{{ a.parts.pa.slide }}</p>
+            <section class="part">
+              <header>
+                <h3>{{ a.parts.pa.name }}</h3>
+                <span class="count">{{ sc.paTotal ?? 'N/A' }} of 12 · {{ pctText(sc.paPct) }}</span>
+              </header>
+              <p class="small muted">{{ a.parts.pa.scoring }}</p>
+              <div class="skills">
+                @for (sk of a.skills; track sk.key; let si = $index) {
+                  <div class="skill">
+                    <div class="skill-head">
+                      <h4>{{ sk.slide }}</h4>
+                      <span class="muted small">{{ sk.name }} · TOTAL {{ sc.skills[si] ?? 'N/A' }}</span>
+                    </div>
+                    <div class="items">
+                      @for (it of sk.items; track $index; let ii = $index) {
+                        @let i = si * 2 + ii;
+                        <div class="item">
+                          @if (picture(it.pic); as src) {
+                            <img [src]="src" [alt]="'AHA slide for ' + it.label" />
+                          } @else {
+                            <div class="say">Say aloud</div>
+                          }
+                          <span class="item-label">{{ it.label }}</span>
+                          <div class="rw">
+                            <button type="button" class="mk ok" [class.on]="m.pa[i] === 1" [attr.aria-pressed]="m.pa[i] === 1" (click)="markRight('pa', i, 1)">✓ 1</button>
+                            <button type="button" class="mk no" [class.on]="m.pa[i] === 0" [attr.aria-pressed]="m.pa[i] === 0" (click)="markRight('pa', i, 0)">✗ 0</button>
+                          </div>
+                        </div>
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
+            </section>
+            <p class="set-title">{{ a.parts.lsk.slide }}</p>
+            <section class="part">
+              <header>
+                <h3>{{ a.parts.lsk.name }}</h3>
+                <span class="count">{{ (sc.small?.two ?? 0) + (sc.capital?.two ?? 0) }} of 56 with name and sound · {{ pctText(sc.lskPct) }}</span>
+              </header>
+              <p class="small muted">2 = name and sound · 1n = name only · 1s = sound only · 0 = no answer</p>
+              @for (w of letterSets; track w) {
+                <div class="skill-head">
+                  <h4>{{ a[w].slide }}</h4>
+                  <button type="button" class="link small" (click)="restOfLettersNoAnswer(w)">Mark the letters left “0”</button>
+                </div>
+                <div class="letter-grid">
+                  @for (it of a[w].items; track $index; let i = $index) {
+                    <div class="letter" [class.done]="m[w][i] != null">
+                      <span class="glyph">{{ it.show ?? it.label }}</span>
+                      <div class="lm">
+                        @for (lm of letterMarks; track lm.mark) {
+                          <button type="button" [class.on]="m[w][i] === lm.mark" [attr.aria-pressed]="m[w][i] === lm.mark" [attr.aria-label]="(it.show ?? it.label) + ': ' + lm.title" [title]="lm.title" (click)="markLetter(w, i, lm.mark)">{{ lm.mark }}</button>
+                        }
+                      </div>
+                    </div>
+                  }
+                </div>
+              }
+            </section>
+            <section class="part">
+              <header>
+                <h3>{{ a.parts.dec.name }}</h3>
+                <span class="count">{{ (sc.decodable ?? 0) + (sc.sight ?? 0) }} of 10 · {{ pctText(sc.decPct) }}</span>
+              </header>
+              <div class="word-sets">
+                @for (w of wordSets; track w) {
+                  <div>
+                    <h4>{{ a[w].name }}</h4>
+                    <div class="word-list">
+                      @for (it of a[w].items; track $index; let i = $index) {
+                        <div class="word">
+                          <span class="glyph">{{ it.label }}</span>
+                          <div class="rw">
+                            <button type="button" class="mk ok" [class.on]="m[w][i] === 1" [attr.aria-pressed]="m[w][i] === 1" (click)="markRight(w, i, 1)">✓ 1</button>
+                            <button type="button" class="mk no" [class.on]="m[w][i] === 0" [attr.aria-pressed]="m[w][i] === 0" (click)="markRight(w, i, 0)">✗ 0</button>
+                          </div>
+                        </div>
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
+            </section>
+          </article>
+          <p class="small muted">From AHA’s Center-based Alpabasa Assessment Tracker, item for item. The pictures are AHA’s BBP Assessment Slides for the same items.</p>
+        } @else if (alpProblem()) {
+          <div class="empty">{{ alpProblem() }}</div>
+        } @else {
+          <div class="empty">Loading AHA’s Alpabasa test…</div>
+        }
       } @else {
         <!-- Timed reading -->
         <label class="field">
@@ -332,7 +471,25 @@
         }
       }
 
-      @if (canSave() && mode() === 'numeracy') {
+      @if (canSave() && mode() === 'alpabasa') {
+        @let sc = alpScore();
+        <div class="save">
+          <table class="alp-score">
+            <tbody>
+              <tr><th scope="row">Phonological Awareness</th><td>{{ pctText(sc.paPct) }}</td><td>{{ sc.bands.pa ?? '—' }}</td></tr>
+              <tr><th scope="row">Letter-Sound Knowledge</th><td>{{ pctText(sc.lskPct) }}</td><td>{{ sc.bands.lsk ?? '—' }}</td></tr>
+              <tr><th scope="row">Decoding</th><td>{{ pctText(sc.decPct) }}</td><td>{{ sc.bands.dec ?? '—' }}</td></tr>
+              <tr class="all"><th scope="row">{{ alpRoundName[alpRound()] }} %</th><td>{{ pctText(sc.pct) }}</td><td><span class="pill" [class.pill-teal]="sc.category !== 'No Assessment'" [class.pill-grey]="sc.category === 'No Assessment'">{{ sc.category }}</span></td></tr>
+            </tbody>
+          </table>
+          <p class="summary small">{{ alpMarked() }} of 78 items marked. @if (sc.category === 'No Assessment') { A part with nothing marked is N/A, as in AHA’s file, and the test stays “No Assessment”. }</p>
+          <label class="field grow">
+            <span>Note (optional)</span>
+            <input class="input" [(ngModel)]="note" placeholder="e.g. Shy at first; answered after the pictures" maxlength="200" />
+          </label>
+          <button type="button" class="btn btn-primary" [disabled]="!alpMarked()" (click)="saveAlpabasa($event)">Save test</button>
+        </div>
+      } @else if (canSave() && mode() === 'numeracy') {
         <div class="save">
           <p class="summary small"><strong>Marked:</strong> {{ numSummary() }}</p>
           <label class="field">
@@ -369,4 +526,105 @@
       }
     </section>
   </div>
+
+  @if (mode() === 'alpabasa' && alp()) {
+    <section class="card alp-center">
+      <div class="alp-center-head">
+        <div>
+          <h2>The center’s Alpabasa results</h2>
+          <p class="small muted">
+            @if (alpSummary(); as s) { {{ s.schoolYear ?? 'All tests' }} · {{ s.children }} {{ s.children === 1 ? 'child' : 'children' }} tested. } As AHA’s summary tabs work them out.
+          </p>
+        </div>
+        <button type="button" class="btn btn-ghost" (click)="exportAlpabasa($event)">Download AHA’s file</button>
+      </div>
+      @if (alpExportNote().length) {
+        <div class="note-box small">
+          <strong>Left out of AHA’s file or worth knowing:</strong>
+          <ul>
+            @for (n of alpExportNote(); track $index) { <li>{{ n }}</li> }
+          </ul>
+        </div>
+      }
+      @if (alpSummary(); as s) {
+        @if (s.children) {
+          <h3>Learning level</h3>
+          <div class="table-wrap">
+            <table class="alp-table">
+              <thead>
+                <tr><th scope="col">Round</th><th scope="col">No Assessment</th><th scope="col">Developing Learner</th><th scope="col">Exploring Learner</th><th scope="col">Reading-ready Learner</th><th scope="col">Grand Total</th></tr>
+              </thead>
+              <tbody>
+                @for (r of s.rounds; track r.round) {
+                  <tr>
+                    <th scope="row">{{ alpRoundName[r.round] }}</th>
+                    <td>{{ r.levels['No Assessment'] }}</td>
+                    <td>{{ r.levels['Developing Learner'] }}</td>
+                    <td>{{ r.levels['Exploring Learner'] }}</td>
+                    <td>{{ r.levels['Reading-ready Learner'] }}</td>
+                    <td>{{ r.takers }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <h3>Progress, Baseline to Endline</h3>
+          <div class="table-wrap">
+            <table class="alp-table">
+              <thead>
+                <tr><th scope="col">−2</th><th scope="col">−1</th><th scope="col">0</th><th scope="col">1</th><th scope="col">2</th><th scope="col">↓ Decreased</th><th scope="col">→ Retained</th><th scope="col">↑ Increased</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  @for (k of ['-2', '-1', '0', '1', '2']; track k) { <td>{{ s.progress.steps[k] ?? 0 }}</td> }
+                  @for (k of ['↓ Decreased', '→ Retained', '↑ Increased']; track k) { <td>{{ s.progress.results[k] ?? 0 }}</td> }
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>Skill progress</h3>
+          <div class="table-wrap">
+            <table class="alp-table skills-table">
+              <thead>
+                <tr><th scope="col">Skill</th>@for (r of s.rounds; track r.round) { <th scope="col">{{ alpRoundName[r.round] }}</th> }</tr>
+              </thead>
+              <tbody>
+                @for (sk of s.rounds[0].skills; track sk.name; let i = $index) {
+                  <tr><th scope="row">{{ sk.name }}</th>@for (r of s.rounds; track r.round) { <td>{{ pctText(r.skills[i].avg) }}</td> }</tr>
+                }
+                <tr class="all"><th scope="row">Phonological Awareness</th>@for (r of s.rounds; track r.round) { <td>{{ pctText(r.parts.pa.avg) }} · {{ r.parts.pa.band ?? '—' }}</td> }</tr>
+                <tr><th scope="row">Small Letters</th>@for (r of s.rounds; track r.round) { <td>{{ pctText(r.parts.lsk.small) }}</td> }</tr>
+                <tr><th scope="row">Capital Letters</th>@for (r of s.rounds; track r.round) { <td>{{ pctText(r.parts.lsk.capital) }}</td> }</tr>
+                <tr class="all"><th scope="row">Letter-Sound Knowledge</th>@for (r of s.rounds; track r.round) { <td>{{ pctText(r.parts.lsk.avg) }} · {{ r.parts.lsk.band ?? '—' }}</td> }</tr>
+                <tr><th scope="row">Decodable Words</th>@for (r of s.rounds; track r.round) { <td>{{ pctText(r.parts.dec.decodable) }}</td> }</tr>
+                <tr><th scope="row">Sight Words</th>@for (r of s.rounds; track r.round) { <td>{{ pctText(r.parts.dec.sight) }}</td> }</tr>
+                <tr class="all"><th scope="row">Decoding</th>@for (r of s.rounds; track r.round) { <td>{{ pctText(r.parts.dec.avg) }} · {{ r.parts.dec.band ?? '—' }}</td> }</tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>Children by competency</h3>
+          <div class="table-wrap">
+            <table class="alp-table">
+              <thead>
+                <tr><th scope="col">Round</th><th scope="col">Part</th>@for (b of bandNames; track b) { <th scope="col">{{ b }}</th> }</tr>
+              </thead>
+              <tbody>
+                @for (r of s.rounds; track r.round) {
+                  @for (p of partNames; track p.k) {
+                    <tr>
+                      <th scope="row">{{ alpRoundName[r.round] }}</th>
+                      <td>{{ p.n }}</td>
+                      @for (b of bandNames; track b) { <td>{{ r.bands[p.k][b] }}</td> }
+                    </tr>
+                  }
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <p class="muted">No Alpabasa tests yet this school year.</p>
+        }
+      }
+    </section>
+  }
 }

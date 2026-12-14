@@ -4,11 +4,28 @@ import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { DataService } from '../../core/data.service';
 import { AhaCard, AhaCards, AhaLang, NumCard, NumCards, NumLang, ROUND_NAME, Round, roundNow } from '../../core/aha-cards';
+import {
+  ALP_ROUND_NAME,
+  AlpItems,
+  AlpMarks,
+  AlpRound,
+  AlpScore,
+  AlpSummary,
+  BANDS,
+  LETTER_MARKS,
+  LetterMark,
+  Right,
+  alpRoundNow,
+  emptyMarks,
+  pctText,
+  scoreAlpabasa,
+} from '../../core/alpabasa';
 import { api, apiMode } from '../../core/api';
 import { Assessment, LEVELS, LEVEL_HINT, Level, NUMERACY_LEVELS, NumeracyLevel, daysSince, levelIndex, uid } from '../../core/models';
-import { Processing } from '../../core/processing';
+import { Processing, describeError } from '../../core/processing';
+import { downloadBlob } from '../../core/xlsx';
 
-type Mode = 'placement' | 'fluency' | 'numeracy';
+type Mode = 'placement' | 'fluency' | 'numeracy' | 'alpabasa';
 
 /**
  * The reading-level check reads from AHA's TaRL Literacy cards (Plan 05, step 8): the teacher picks Filipino, Cebuano
@@ -19,6 +36,11 @@ type Mode = 'placement' | 'fluency' | 'numeracy';
  * The numeracy test (Plan 05, step 7) works the same way on AHA's TaRL Numeracy cards (Filipino or English): the
  * teacher marks the numbers read and the sums answered right, picks the numeracy level, and the server fills the
  * round on the child's TaRL Numeracy tracker. It is saved apart from the reading checks.
+ *
+ * The Alpabasa test (Plan 05, step 5) has the items, order and scoring of AHA's Center-based Alpabasa Assessment
+ * Tracker: the teacher marks each sound item 1 or 0, each letter 2 / 1n / 1s / 0 and each word 1 or 0; the totals, %,
+ * category and competencies follow the file's formulas. The category fills that round on the child's Alpabasa tracker,
+ * and the center's tests download as AHA's own file.
  */
 @Component({
   selector: 'pl-assess',
@@ -94,6 +116,33 @@ export class Assess {
     ].join(' · '),
   );
 
+  // Alpabasa: AHA's items (from the server), the marks, the scores the file's formulas give, and the center's summary
+  readonly alpRounds: AlpRound[] = ['bl', 'el'];
+  readonly alpRoundName = ALP_ROUND_NAME;
+  readonly letterMarks = LETTER_MARKS;
+  readonly bandNames = BANDS;
+  readonly pctText = pctText;
+  readonly alp = signal<AlpItems | null>(null);
+  readonly alpProblem = signal('');
+  readonly alpRound = signal<AlpRound>(alpRoundNow());
+  readonly alpMarks = signal<AlpMarks>(emptyMarks());
+  readonly alpScore = computed<AlpScore>(() => scoreAlpabasa(this.alpMarks()));
+  /** How many items are marked, of 78. */
+  readonly alpMarked = computed(() => {
+    const m = this.alpMarks();
+    return [...m.pa, ...m.small, ...m.capital, ...m.decodable, ...m.sight].filter((v) => v != null).length;
+  });
+  readonly alpSaved = signal<{ score: AlpScore; round: AlpRound; filled: { tracker: string; cls: string }[] } | null>(null);
+  readonly alpSummary = signal<AlpSummary | null>(null);
+  readonly alpExportNote = signal<string[]>([]);
+  readonly letterSets = ['small', 'capital'] as const;
+  readonly wordSets = ['decodable', 'sight'] as const;
+  readonly partNames = [
+    { k: 'pa', n: 'Phonological Awareness' },
+    { k: 'lsk', n: 'Letter-Sound Knowledge' },
+    { k: 'dec', n: 'Decoding' },
+  ] as const;
+
   // Fluency
   readonly sources = computed(() =>
     this.data.lessons().map((l) => ({ id: l.id, label: `${l.title || 'Untitled'} (${l.level})`, text: l.pages.map((p) => p.text).join(' ').trim() })),
@@ -129,7 +178,7 @@ export class Assess {
       const mode = this.modeParam();
       untracked(() => {
         if (id && this.data.learner(id)) this.choose(id);
-        if (mode === 'fluency' || mode === 'numeracy') this.mode.set(mode);
+        if (mode === 'fluency' || mode === 'numeracy' || mode === 'alpabasa') this.mode.set(mode);
       });
     });
     inject(DestroyRef).onDestroy(() => clearInterval(this.timer));
@@ -142,9 +191,15 @@ export class Assess {
         (c) => this.num.set(c),
         () => this.numProblem.set('AHA’s numeracy cards could not be loaded. Check your connection and open this page again.'),
       );
+      api.get<AlpItems>('/alpabasa-tests/items').then(
+        (c) => this.alp.set(c),
+        () => this.alpProblem.set('AHA’s Alpabasa test could not be loaded. Check your connection and open this page again.'),
+      );
+      this.loadAlpSummary();
     } else {
       this.ahaProblem.set('AHA’s reading cards come from the Pocket Lessons server. Open the portal signed in to the server.');
       this.numProblem.set('AHA’s numeracy cards come from the Pocket Lessons server. Open the portal signed in to the server.');
+      this.alpProblem.set('AHA’s Alpabasa test comes from the Pocket Lessons server. Open the portal signed in to the server.');
     }
   }
 
@@ -208,6 +263,90 @@ export class Assess {
     this.probRight.set([false, false]);
   }
 
+  // ---------- Alpabasa ----------
+
+  /** Marks a sound item or a word 1 or 0; the same mark again clears it (not given yet). */
+  markRight(which: 'pa' | 'decodable' | 'sight', i: number, v: 0 | 1): void {
+    this.alpMarks.update((m) => ({ ...m, [which]: m[which].map((x, k): Right => (k === i ? (x === v ? null : v) : x)) }));
+  }
+
+  /** Marks a letter 2, 1n, 1s or 0; the same mark again clears it. */
+  markLetter(which: 'small' | 'capital', i: number, v: Exclude<LetterMark, null>): void {
+    this.alpMarks.update((m) => ({ ...m, [which]: m[which].map((x, k): LetterMark => (k === i ? (x === v ? null : v) : x)) }));
+  }
+
+  /** The letters the child has not answered yet get 0 (AHA's "did not answer"). */
+  restOfLettersNoAnswer(which: 'small' | 'capital'): void {
+    this.alpMarks.update((m) => ({ ...m, [which]: m[which].map((x): LetterMark => x ?? '0') }));
+  }
+
+  picture(name: string | undefined): string | null {
+    return name ? (this.alp()?.pictures[name] ?? null) : null;
+  }
+
+  private loadAlpSummary(): void {
+    api.get<AlpSummary>('/alpabasa-tests/summary').then(
+      (s) => this.alpSummary.set(s),
+      () => this.alpSummary.set(null),
+    );
+  }
+
+  /** Saving the test on the server, which works out the scores and fills the round on the child's Alpabasa tracker. */
+  async saveAlpabasa(event?: Event): Promise<void> {
+    const l = this.learner();
+    if (!l || !this.alp()) return;
+    const round = this.alpRound();
+    const s = this.alpScore();
+    let saved: { score: AlpScore; filled: { tracker: string; cls: string }[] } | undefined;
+    await this.processing.run({
+      title: 'Saving the Alpabasa test',
+      detail: l.name,
+      from: event,
+      steps: [
+        { label: 'Scoring as AHA’s file does', detail: `${pctText(s.pct)} · ${s.category} · ${ALP_ROUND_NAME[round]}` },
+        {
+          label: 'Saving to the Pocket Lessons server',
+          run: async () => {
+            saved ??= await api.put<{ score: AlpScore; filled: { tracker: string; cls: string }[] }>(`/alpabasa-tests/${uid('alp')}`, {
+              learnerId: l.id,
+              date: new Date().toISOString(),
+              round,
+              marks: this.alpMarks(),
+              note: this.note.trim(),
+              by: this.auth.user()?.name ?? 'Teacher',
+            });
+          },
+        },
+        ...(s.category === 'No Assessment' ? [] : [{ label: `Filling ${ALP_ROUND_NAME[round]} on the Alpabasa tracker`, detail: `${l.name}’s row on the class’s tracker` }]),
+      ],
+      done: { title: 'Alpabasa test saved', detail: `${l.name}: ${s.category}` },
+    });
+    if (saved) {
+      this.alpSaved.set({ score: saved.score, round, filled: saved.filled });
+      this.loadAlpSummary();
+    }
+  }
+
+  /** The center's Alpabasa tests as AHA's Center-based Alpabasa Assessment Tracker, filled in. */
+  async exportAlpabasa(event: Event): Promise<void> {
+    let name = '';
+    let note: string[] = [];
+    const r = await this.processing.run({
+      title: 'Exporting AHA’s file',
+      detail: 'Center-based Alpabasa Assessment Tracker',
+      from: event,
+      errorText: describeError,
+      run: async () => {
+        const f = await api.file('/alpabasa-tests/export');
+        name = f.name || 'Center-based Alpabasa Assessment Tracker.xlsx';
+        note = f.note;
+        downloadBlob(f.blob, name);
+      },
+      done: () => ({ title: 'AHA’s file is ready', detail: name, quiet: note.length > 0 }),
+    });
+    this.alpExportNote.set(r.ok ? note : []);
+  }
+
   // ---------- Fluency ----------
 
   pickSource(id: string): void {
@@ -246,7 +385,7 @@ export class Assess {
   canSave = computed(() => {
     if (!this.learner()) return false;
     const m = this.mode();
-    return m === 'placement' ? !!this.card() : m === 'numeracy' ? !!this.numCard() : this.phase() === 'done';
+    return m === 'placement' ? !!this.card() : m === 'numeracy' ? !!this.numCard() : m === 'alpabasa' ? !!this.alp() : this.phase() === 'done';
   });
 
   /** Saving the check behind the loader: scored, saved, and the child's reading level updated. */
@@ -391,5 +530,7 @@ export class Assess {
     this.saved.set(null);
     this.numSaved.set(null);
     this.numLevel.set('');
+    this.alpMarks.set(emptyMarks());
+    this.alpSaved.set(null);
   }
 }
