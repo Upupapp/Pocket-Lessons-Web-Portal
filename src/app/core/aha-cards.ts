@@ -50,3 +50,43 @@ export function roundNow(d = new Date()): Round {
   const m = d.getMonth();
   return m >= 5 && m <= 7 ? 'bl' : m === 8 || m === 9 ? 'ml' : 'el';
 }
+
+// ---------------------------------------------------------------- numeracy (Plan 05, step 7)
+
+/** AHA's TaRL Numeracy cards: three Pagbilang (Filipino) and three English (GET /numeracy-checks/cards). */
+export type NumLang = 'fil' | 'en';
+
+export interface NumLanguage {
+  key: NumLang;
+  name: string;
+  /** The set's title in AHA's file: PAGBILANG or NUMERACY. */
+  title: string;
+}
+
+export interface NumCard {
+  lang: NumLang;
+  no: number;
+  /** 1-Digit: eight numbers, four rows of two. 2-Digit: ten numbers, five rows of two. */
+  oneDigit: number[];
+  twoDigit: number[];
+  /** [top, bottom]: top minus bottom. */
+  subtraction: [number, number][];
+  /** [dividend, divisor]: the number inside the bracket, and the one outside it. */
+  division: [number, number][];
+  problems: string[];
+}
+
+export interface NumCards {
+  languages: NumLanguage[];
+  heads: { oneDigit: string; twoDigit: string; subtraction: string; division: string; problems: string };
+  cards: NumCard[];
+}
+
+/** What the teacher marked on a numeracy card. Numbers are their places on the card, from 0. */
+export interface NumMarks {
+  oneDigit: number[];
+  twoDigit: number[];
+  subtraction: boolean[];
+  division: boolean[];
+  problems: boolean[];
+}
