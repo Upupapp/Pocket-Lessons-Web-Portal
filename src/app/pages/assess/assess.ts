@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
@@ -190,6 +190,28 @@ export class Assess {
       `${this.lettersRead().size} of 10 letters`,
     ].join(' · ');
   });
+
+  /**
+   * AHA's card, part by part, one card at a time (swipe, the arrows, the keys or the steps above): the story with its
+   * questions (AHA prints them under the story), the paragraph, the words and the letters.
+   */
+  readonly litPart = signal(0);
+  readonly litParts = computed(() => {
+    const h = this.heads();
+    const q = this.questionsRight().filter(Boolean).length;
+    const story = this.storyRead() || q > 0;
+    return [
+      { key: 'story', title: h?.story ?? 'Story', marked: story, status: story ? `${this.storyRead() ? 'Read' : 'Not read'} · ${q} of 2 right` : 'Not marked yet' },
+      { key: 'paragraph', title: h?.paragraph ?? 'Paragraph', marked: this.paragraphRead(), status: this.paragraphRead() ? 'Read' : 'Not marked yet' },
+      { key: 'words', title: h?.words ?? 'Words', marked: this.wordsRead().size > 0, status: `${this.wordsRead().size} of 9 read` },
+      { key: 'letters', title: h?.letters ?? 'Letters', marked: this.lettersRead().size > 0, status: `${this.lettersRead().size} of 10 read` },
+    ];
+  });
+  /** How far the cards are dragged now (px), while the teacher swipes. */
+  readonly dragX = signal(0);
+  private drag: { x: number; y: number; on: boolean } | null = null;
+  private dragEndedAt = 0;
+  private readonly deck = viewChild<ElementRef<HTMLElement>>('deck');
 
   // Numeracy: AHA's numeracy cards (from the server), the card picked, what the teacher marked, and the level
   readonly numeracyLevels = NUMERACY_LEVELS;
@@ -436,7 +458,64 @@ export class Assess {
     s.set(next);
   }
 
+  // ---------- AHA's literacy card, one part at a time ----------
+
+  goPart(i: number, focusDeck = false): void {
+    this.litPart.set(Math.max(0, Math.min(3, i)));
+    // The card left behind goes inert: keep the keys working on the cards.
+    if (focusDeck) this.deck()?.nativeElement.focus({ preventScroll: true });
+  }
+
+  deckKey(e: KeyboardEvent): void {
+    if ((e.target as HTMLElement).closest('input, select, textarea')) return;
+    if (e.key === 'ArrowRight') this.goPart(this.litPart() + 1, true);
+    else if (e.key === 'ArrowLeft') this.goPart(this.litPart() - 1, true);
+    else return;
+    e.preventDefault();
+  }
+
+  dragStart(e: PointerEvent): void {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    this.drag = { x: e.clientX, y: e.clientY, on: false };
+  }
+
+  /** The cards follow the finger (or the mouse) once it moves sideways; a tap on a word or a letter stays a tap. */
+  dragMove(e: PointerEvent): void {
+    const d = this.drag;
+    if (!d) return;
+    const dx = e.clientX - d.x;
+    if (!d.on) {
+      if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(e.clientY - d.y)) return;
+      d.on = true;
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    }
+    // Past the first or the last card, the cards give a little, then stop.
+    const end = (dx > 0 && this.litPart() === 0) || (dx < 0 && this.litPart() === 3);
+    this.dragX.set(end ? dx / 4 : dx);
+  }
+
+  dragEnd(e: PointerEvent): void {
+    const d = this.drag;
+    this.drag = null;
+    if (!d?.on) return;
+    const dx = e.type === 'pointercancel' ? 0 : e.clientX - d.x;
+    this.dragX.set(0);
+    this.dragEndedAt = performance.now();
+    if (Math.abs(dx) > 60) this.goPart(this.litPart() + (dx < 0 ? 1 : -1));
+  }
+
+  /** A click on a neighbouring card (beside the card shown) turns to it. */
+  peek(e: MouseEvent): void {
+    if (performance.now() - this.dragEndedAt < 350) return;
+    if ((e.target as HTMLElement).closest('button, .lit-card.on')) return;
+    const on = (e.currentTarget as HTMLElement).querySelector('.lit-card.on')?.getBoundingClientRect();
+    if (!on) return;
+    if (e.clientX < on.left) this.goPart(this.litPart() - 1);
+    else if (e.clientX > on.right) this.goPart(this.litPart() + 1);
+  }
+
   clearMarks(): void {
+    this.litPart.set(0);
     this.storyRead.set(false);
     this.questionsRight.set([false, false]);
     this.paragraphRead.set(false);

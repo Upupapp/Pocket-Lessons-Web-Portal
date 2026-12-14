@@ -13,7 +13,7 @@
 <div class="work">
   <pl-wave-bg />
   <div class="scroll">
-    <div class="inner" [class.wide]="!learner() || (mode() === 'alpabasa' && !alpSaved())">
+    <div class="inner" [class.wide]="!learner() || mode() === 'alpabasa' || mode() === 'placement'">
       <!-- The assessment open now: who, which and which round, and the way back to the register. -->
       @if (learner(); as l) {
         <section class="session" aria-label="The assessment open now">
@@ -255,64 +255,133 @@
           </div>
 
           @if (card(); as c) {
-            <p class="hint">The child reads from the card. Tap what the child read; tap again to undo.</p>
-            <article class="sheet aha-card" [attr.lang]="c.lang">
-              <section class="part">
-                <header>
-                  <h3>{{ heads()?.story }}</h3>
-                  <button type="button" class="tick" [class.on]="storyRead()" [attr.aria-pressed]="storyRead()" (click)="storyRead.set(!storyRead())">Read the story</button>
-                </header>
-                <div class="story">
-                  @for (p of c.story; track $index) { <p>{{ p }}</p> }
-                </div>
-              </section>
-              <section class="part">
-                @if (heads()?.questions) {
-                  <header><h3>{{ heads()?.questions }}</h3></header>
-                } @else {
-                  <hr class="dash" />
-                }
-                <ol class="qs">
-                  @for (q of c.questions; track $index; let i = $index) {
-                    <li>
-                      <span>{{ q }}</span>
-                      <button type="button" class="tick" [class.on]="questionsRight()[i]" [attr.aria-pressed]="questionsRight()[i]" (click)="toggleQuestion(i)">Answered right</button>
-                    </li>
-                  }
-                </ol>
-              </section>
-              <section class="part">
-                <header>
-                  <h3>{{ heads()?.paragraph }}</h3>
-                  <button type="button" class="tick" [class.on]="paragraphRead()" [attr.aria-pressed]="paragraphRead()" (click)="paragraphRead.set(!paragraphRead())">Read the paragraph</button>
-                </header>
-                <div class="para">
-                  @for (line of c.paragraph; track $index) { <span>{{ line }}</span> }
-                </div>
-              </section>
-              <section class="part">
-                <header>
-                  <h3>{{ heads()?.words }}</h3>
-                  <span class="count">{{ wordsRead().size }} of 9 read</span>
-                </header>
-                <div class="tiles words">
-                  @for (w of c.words; track $index; let i = $index) {
-                    <button type="button" class="tile" [class.on]="wordsRead().has(i)" [attr.aria-pressed]="wordsRead().has(i)" (click)="toggleIn('words', i)">{{ w }}</button>
-                  }
-                </div>
-              </section>
-              <section class="part">
-                <header>
-                  <h3>{{ heads()?.letters }}</h3>
-                  <span class="count">{{ lettersRead().size }} of 10 read</span>
-                </header>
-                <div class="tiles letters">
-                  @for (x of c.letters; track $index; let i = $index) {
-                    <button type="button" class="tile" [class.on]="lettersRead().has(i)" [attr.aria-pressed]="lettersRead().has(i)" (click)="toggleIn('letters', i)">{{ x }}</button>
-                  }
-                </div>
-              </section>
-            </article>
+            @let parts = litParts();
+            <p class="hint">The child reads from AHA’s card, one part at a time. Tap what the child read; tap again to undo. Swipe, or use the arrows, for the next part.</p>
+
+            <!-- AHA's four parts, as steps: where the teacher is, and what is marked in each. -->
+            <nav class="parts" aria-label="Parts of AHA’s card">
+              @for (p of parts; track p.key; let i = $index) {
+                <button type="button" class="part-step" [class.on]="litPart() === i" [class.marked]="p.marked" [attr.aria-current]="litPart() === i ? 'step' : null" (click)="goPart(i)">
+                  <span class="step-no" aria-hidden="true">@if (p.marked) { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg> } @else { {{ i + 1 }} }</span>
+                  <span class="step-text">
+                    <strong>{{ p.title }}</strong>
+                    <small>{{ p.status }}</small>
+                  </span>
+                </button>
+              }
+            </nav>
+
+            <!-- The cards: the part shown in the middle, its neighbours beside it. -->
+            <div
+              #deck
+              class="deck"
+              [class.dragging]="dragX() !== 0"
+              tabindex="0"
+              role="region"
+              aria-roledescription="carousel"
+              aria-label="AHA’s TaRL Literacy card"
+              (keydown)="deckKey($event)"
+              (pointerdown)="dragStart($event)"
+              (pointermove)="dragMove($event)"
+              (pointerup)="dragEnd($event)"
+              (pointercancel)="dragEnd($event)"
+              (click)="peek($event)"
+            >
+              <div class="track" [style.--i]="litPart()" [style.--drag]="dragX() + 'px'">
+                <article class="lit-card" [class.on]="litPart() === 0" [attr.inert]="litPart() !== 0 ? '' : null" [attr.lang]="c.lang" role="group" aria-roledescription="slide" [attr.aria-label]="'1 of 4: ' + parts[0].title">
+                  <header class="lc-head">
+                    <span class="lc-no" aria-hidden="true">1</span>
+                    <h3>{{ parts[0].title }}</h3>
+                    <span class="lc-status" [class.marked]="parts[0].marked">@if (parts[0].marked) { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg> }{{ parts[0].status }}</span>
+                  </header>
+                  <div class="lc-body">
+                    <div class="lc-story">
+                      @for (p of c.story; track $index) { <p>{{ p }}</p> }
+                    </div>
+                    <div class="lc-questions">
+                      @if (heads()?.questions) {
+                        <h4>{{ heads()?.questions }}</h4>
+                      }
+                      <ol>
+                        @for (q of c.questions; track $index; let i = $index) {
+                          <li>
+                            <span>{{ q }}</span>
+                            <button type="button" class="tick" [class.on]="questionsRight()[i]" [attr.aria-pressed]="questionsRight()[i]" (click)="toggleQuestion(i)">Answered right</button>
+                          </li>
+                        }
+                      </ol>
+                    </div>
+                  </div>
+                  <footer class="lc-foot">
+                    <button type="button" class="tick big" [class.on]="storyRead()" [attr.aria-pressed]="storyRead()" (click)="storyRead.set(!storyRead())">Read the story</button>
+                    <button type="button" class="lc-next" (click)="goPart(1, true)">Next: {{ parts[1].title }} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
+                  </footer>
+                </article>
+
+                <article class="lit-card" [class.on]="litPart() === 1" [attr.inert]="litPart() !== 1 ? '' : null" [attr.lang]="c.lang" role="group" aria-roledescription="slide" [attr.aria-label]="'2 of 4: ' + parts[1].title">
+                  <header class="lc-head">
+                    <span class="lc-no" aria-hidden="true">2</span>
+                    <h3>{{ parts[1].title }}</h3>
+                    <span class="lc-status" [class.marked]="parts[1].marked">@if (parts[1].marked) { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg> }{{ parts[1].status }}</span>
+                  </header>
+                  <div class="lc-body">
+                    <div class="lc-para">
+                      @for (line of c.paragraph; track $index) { <span>{{ line }}</span> }
+                    </div>
+                  </div>
+                  <footer class="lc-foot">
+                    <button type="button" class="tick big" [class.on]="paragraphRead()" [attr.aria-pressed]="paragraphRead()" (click)="paragraphRead.set(!paragraphRead())">Read the paragraph</button>
+                    <button type="button" class="lc-next" (click)="goPart(2, true)">Next: {{ parts[2].title }} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
+                  </footer>
+                </article>
+
+                <article class="lit-card" [class.on]="litPart() === 2" [attr.inert]="litPart() !== 2 ? '' : null" [attr.lang]="c.lang" role="group" aria-roledescription="slide" [attr.aria-label]="'3 of 4: ' + parts[2].title">
+                  <header class="lc-head">
+                    <span class="lc-no" aria-hidden="true">3</span>
+                    <h3>{{ parts[2].title }}</h3>
+                    <span class="lc-status" [class.marked]="parts[2].marked">@if (parts[2].marked) { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg> }{{ parts[2].status }}</span>
+                  </header>
+                  <div class="lc-body">
+                    <div class="lc-tiles words">
+                      @for (w of c.words; track $index; let i = $index) {
+                        <button type="button" class="tile" [class.on]="wordsRead().has(i)" [attr.aria-pressed]="wordsRead().has(i)" (click)="toggleIn('words', i)">{{ w }}</button>
+                      }
+                    </div>
+                  </div>
+                  <footer class="lc-foot">
+                    <span class="lc-tip">Tap each word the child reads.</span>
+                    <button type="button" class="lc-next" (click)="goPart(3, true)">Next: {{ parts[3].title }} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
+                  </footer>
+                </article>
+
+                <article class="lit-card" [class.on]="litPart() === 3" [attr.inert]="litPart() !== 3 ? '' : null" [attr.lang]="c.lang" role="group" aria-roledescription="slide" [attr.aria-label]="'4 of 4: ' + parts[3].title">
+                  <header class="lc-head">
+                    <span class="lc-no" aria-hidden="true">4</span>
+                    <h3>{{ parts[3].title }}</h3>
+                    <span class="lc-status" [class.marked]="parts[3].marked">@if (parts[3].marked) { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg> }{{ parts[3].status }}</span>
+                  </header>
+                  <div class="lc-body">
+                    <div class="lc-tiles letters">
+                      @for (x of c.letters; track $index; let i = $index) {
+                        <button type="button" class="tile" [class.on]="lettersRead().has(i)" [attr.aria-pressed]="lettersRead().has(i)" (click)="toggleIn('letters', i)">{{ x }}</button>
+                      }
+                    </div>
+                  </div>
+                  <footer class="lc-foot">
+                    <span class="lc-tip">Tap each letter the child reads.</span>
+                    <span class="lc-tip strong">Then choose the level the child reached, in the bar below.</span>
+                  </footer>
+                </article>
+              </div>
+
+              <button type="button" class="deck-arrow prev" [disabled]="litPart() === 0" (click)="goPart(litPart() - 1)" aria-label="Previous part">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+              </button>
+              <button type="button" class="deck-arrow next" [disabled]="litPart() === 3" (click)="goPart(litPart() + 1)" aria-label="Next part">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+              </button>
+            </div>
+            <p class="sr-only" aria-live="polite">Part {{ litPart() + 1 }} of 4: {{ parts[litPart()].title }}</p>
             <p class="source">From AHA’s TaRL Literacy Assessment Tools (FY 2026), word for word.</p>
           } @else if (ahaProblem()) {
             <div class="sheet empty">{{ ahaProblem() }}</div>
