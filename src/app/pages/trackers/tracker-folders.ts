@@ -1,4 +1,4 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { FOLDERS, Folder, TrackerRow, TrackerTypeInfo, typeInfo, typeKeyOf } from '../../core/tracker-types';
 import { hm } from '../../core/time';
@@ -13,8 +13,6 @@ export interface VolunteeringSummary {
 
 /** A folder shows up to three trackers of a program; "Show all" lists the rest. */
 const PER_PROGRAM = 3;
-/** The trackers open at the top: the ones saved last. */
-const OPEN = 2;
 
 type Item =
   | { kind: 'tracker'; key: string; row: TrackerRow; main: string; sub: string }
@@ -25,8 +23,9 @@ const n = (v: number, one: string, many: string) => `${v} ${v === 1 ? one : many
 const joinAnd = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 
 /**
- * The Trackers page (the design the user chose on 13 Dec): the trackers saved last open on the desk as their own small
- * sheets, and AHA's four Drive folders side by side below (ACADS, SP, SSS and General), each program in its place.
+ * The Trackers page (the design the user chose on 13 Dec): every tracker open on the desk as its own small sheet, all the
+ * same size, saved last first; two fit side by side (one on a narrow screen) and the arrows by the heading, or a swipe,
+ * bring in the rest (14 Dec). AHA's four Drive folders sit side by side below (ACADS, SP, SSS and General), each program in its place.
  * A program with no tracker yet has "Start"; one whose AHA file is not ready yet is "Being prepared". General holds
  * Super Parents' volunteering, which opens the Super Parents page.
  */
@@ -34,15 +33,40 @@ const joinAnd = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0
   selector: 'pl-tracker-folders',
   imports: [RouterLink, TrackerWindow],
   template: `
-    <section class="desk" aria-labelledby="desk-h">
-      <div class="sh">
-        <h2 id="desk-h">{{ wide() ? 'Saved last' : 'Your trackers' }}</h2>
-        @if (trackers().length) { <span>{{ deskLine() }}</span> }
+    <section class="desk" aria-labelledby="desk-h" [attr.aria-roledescription]="paged() ? 'carousel' : null">
+      <div class="desk-top">
+        <div class="sh">
+          <h2 id="desk-h">{{ wide() ? 'Saved last' : 'Your trackers' }}</h2>
+          @if (trackers().length) { <span>{{ deskLine() }}</span> }
+        </div>
+        @if (paged()) {
+          <div class="pager">
+            <span class="pos" aria-live="polite">{{ position() }}</span>
+            <button type="button" class="pg" (click)="go(-1)" [attr.aria-disabled]="atStart()" title="Previous trackers" aria-label="Previous trackers">
+              <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6" /></svg>
+            </button>
+            <button type="button" class="pg" (click)="go(1)" [attr.aria-disabled]="atEnd()" title="Next trackers" aria-label="Next trackers">
+              <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6" /></svg>
+            </button>
+          </div>
+        }
       </div>
-      @if (open().length) {
-        <div class="wins" [class.one]="open().length === 1">
-          @for (r of open(); track r.id) {
-            <pl-tracker-window [row]="r" [type]="typeOf(r)" [wide]="wide()" [showCenter]="showCenter()" (trash)="trash.emit($event)" />
+      @if (sorted().length) {
+        <div #strip class="wins" [class.one]="sorted().length === 1">
+          @for (r of sorted(); track r.id; let i = $index) {
+            <div
+              class="slide"
+              [attr.role]="paged() ? 'group' : null"
+              [attr.aria-roledescription]="paged() ? 'slide' : null"
+              [attr.aria-label]="paged() ? i + 1 + ' of ' + sorted().length : null"
+            >
+              <!-- A window opens its sheet when it comes into view (the first two straight away). -->
+              @defer (on viewport; when i < 2) {
+                <pl-tracker-window [row]="r" [type]="typeOf(r)" [wide]="wide()" [showCenter]="showCenter()" (trash)="trash.emit($event)" />
+              } @placeholder {
+                <div class="win-ph" aria-hidden="true"></div>
+              }
+            </div>
           }
         </div>
       } @else {
@@ -158,8 +182,33 @@ const joinAnd = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0
     h2 { margin: 0; font: 700 22px/1.15 var(--serif); color: var(--title); letter-spacing: -0.01em; }
     .sh span { font-size: 13.5px; color: var(--bg-wave-muted, var(--muted)); }
 
-    .wins { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 20px; align-items: stretch; }
-    .wins.one { grid-template-columns: minmax(0, 1fr); }
+    /* The desk (14 Dec): every tracker as its own small sheet, all the same size, two side by side (one on a narrow
+       screen). The row scrolls sideways, by a swipe or the arrows by the heading; its padding gives the shadows room. */
+    .desk-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+    .desk-top .sh { flex: 1 1 260px; min-width: 0; }
+    .pager { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+    .pos { margin-right: 6px; font-size: 13.5px; font-weight: 700; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .pg {
+      width: 36px; height: 36px; padding: 0; display: grid; place-items: center; border-radius: 10px; cursor: pointer;
+      border: 1px solid var(--line-strong); background: var(--surface); color: var(--title); box-shadow: var(--shadow);
+      transition: background-color 0.15s ease-out, border-color 0.15s ease-out, color 0.15s ease-out;
+    }
+    .pg svg.i { stroke-width: 2.2; }
+    .pg:hover:not([aria-disabled='true']) { background: var(--accent-tint); border-color: var(--accent); color: var(--accent); }
+    .pg:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .pg[aria-disabled='true'] { cursor: default; background: var(--surface-2); border-color: var(--line); color: var(--faint); box-shadow: none; }
+    @media (pointer: coarse) { .pg { width: 44px; height: 44px; } }
+    .wins {
+      --per: 2; --gap: 20px;
+      display: flex; gap: var(--gap); align-items: stretch; overflow-x: auto; overscroll-behavior-x: contain;
+      scroll-snap-type: x mandatory; scroll-padding-inline: 8px; scrollbar-width: none;
+      padding: 4px 8px 24px; margin: -4px -8px -24px;
+    }
+    .wins::-webkit-scrollbar { display: none; }
+    .wins.one { --per: 1; }
+    .slide { flex: 0 0 calc((100% - (var(--per) - 1) * var(--gap)) / var(--per)); min-width: 0; display: flex; scroll-snap-align: start; }
+    .slide > pl-tracker-window, .win-ph { flex: 1 1 auto; min-width: 0; }
+    .win-ph { min-height: 416px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow-raise); }
     .none {
       display: flex; align-items: center; gap: 12px; padding: 18px 18px; border-radius: 16px; border: 1.5px dashed var(--line-strong);
       background: rgba(255, 255, 255, 0.8); color: var(--ink-2); font-size: 14.5px;
@@ -217,7 +266,7 @@ const joinAnd = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0
     .dnote { margin: auto 0 0; padding: 10px 4px 2px; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
     .dnote.warn { color: var(--warn); font-weight: 700; }
 
-    @container (max-width: 980px) { .wins { grid-template-columns: minmax(0, 1fr); } }
+    @container (max-width: 980px) { .wins { --per: 1; } }
     @container (max-width: 1100px) { .drawers { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @container (max-width: 560px) { .drawers { grid-template-columns: minmax(0, 1fr); } }
   `,
@@ -242,14 +291,29 @@ export class TrackerFolders {
   readonly expanded = signal<ReadonlySet<string>>(new Set());
 
   readonly sorted = computed(() => [...this.trackers()].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0)));
-  readonly open = computed(() => this.sorted().slice(0, OPEN));
   readonly deskLine = computed(() => {
     const rows = this.trackers(), centers = new Set(rows.map((r) => r.center));
     const achievers = rows.reduce((a, r) => a + (r.achievers ?? 0), 0);
     const where = centers.size > 1 ? `across ${centers.size} centers` : centers.size ? `at ${[...centers][0]}` : '';
-    const more = rows.length > OPEN ? ` · the ${OPEN} saved last are open` : '';
-    return `${n(rows.length, 'tracker', 'trackers')} · ${n(achievers, 'achiever', 'achievers')} ${where}${more}`;
+    return `${n(rows.length, 'tracker', 'trackers')} · ${n(achievers, 'achiever', 'achievers')} ${where}`;
   });
+
+  /** The desk's row (14 Dec): how many windows fit side by side, and the first one in view, read as the row scrolls. */
+  readonly perView = signal(2);
+  readonly first = signal(0);
+  /** More trackers than fit: "1–2 of 6" and the arrows show, and the windows out of view wait to the side. */
+  readonly paged = computed(() => this.sorted().length > this.perView());
+  readonly atStart = computed(() => this.first() <= 0);
+  readonly atEnd = computed(() => this.first() + this.perView() >= this.sorted().length);
+  readonly position = computed(() => {
+    const total = this.sorted().length, from = Math.min(total, this.first() + 1), to = Math.min(total, this.first() + this.perView());
+    return `${from === to ? from : `${from}–${to}`} of ${total}`;
+  });
+  private readonly strip = viewChild<ElementRef<HTMLElement>>('strip');
+  /** One window and the gap after it, in pixels. */
+  private stepPx = 0;
+  /** Where the arrows are taking the row, so a second click goes on from there. */
+  private aim: number | null = null;
   readonly noneText = computed(() => {
     if (this.showCenter()) return 'No tracker yet in this school year.';
     const none = this.wide() ? 'No tracker at this center yet.' : 'No tracker yet.';
@@ -302,6 +366,76 @@ export class TrackerFolders {
       };
     }),
   );
+
+  constructor() {
+    let el: HTMLElement | undefined, ro: ResizeObserver | undefined, frame = 0, ids = new Set<string>();
+    const soon = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        this.measure();
+      });
+    };
+    // A swipe or the wheel takes over from the arrows.
+    const handOver = () => {
+      this.aim = null;
+    };
+    const attach = (next: HTMLElement | undefined) => {
+      el?.removeEventListener('scroll', soon);
+      el?.removeEventListener('pointerdown', handOver);
+      el?.removeEventListener('wheel', handOver);
+      ro?.disconnect();
+      el = next;
+      if (!el) return;
+      el.addEventListener('scroll', soon, { passive: true });
+      el.addEventListener('pointerdown', handOver, { passive: true });
+      el.addEventListener('wheel', handOver, { passive: true });
+      if (typeof ResizeObserver !== 'undefined') {
+        ro = new ResizeObserver(soon);
+        ro.observe(el);
+      }
+    };
+    effect(() => {
+      const next = this.strip()?.nativeElement, rows = this.sorted();
+      if (next !== el) attach(next);
+      // Another center or A.Y. (no tracker in common): the row starts again at the first tracker.
+      if (el && rows.length && !rows.some((r) => ids.has(r.id))) {
+        el.scrollLeft = 0;
+        this.aim = null;
+      }
+      ids = new Set(rows.map((r) => r.id));
+      soon();
+    });
+    inject(DestroyRef).onDestroy(() => {
+      attach(undefined);
+      cancelAnimationFrame(frame);
+    });
+  }
+
+  /** The arrows: the next (or previous) windows, as many as fit. */
+  go(dir: number): void {
+    const el = this.strip()?.nativeElement, per = this.perView(), from = this.aim ?? this.first();
+    if (!el || !this.stepPx) return;
+    const to = Math.max(0, Math.min(this.sorted().length - per, from + dir * per));
+    if (to === from) return;
+    this.aim = to;
+    const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    el.scrollTo({ left: to * this.stepPx, behavior: still ? 'auto' : 'smooth' });
+  }
+
+  /** Reads the row as it is now: a window's width, how many fit, and the first one in view. */
+  private measure(): void {
+    const el = this.strip()?.nativeElement, slide = el?.firstElementChild;
+    if (!el || !(slide instanceof HTMLElement)) return;
+    const cs = getComputedStyle(el), gap = parseFloat(cs.columnGap) || 0, w = slide.getBoundingClientRect().width;
+    if (!w) return;
+    const inner = el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+    this.stepPx = w + gap;
+    const per = Math.max(1, Math.round((inner + gap) / this.stepPx)), at = Math.round(el.scrollLeft / this.stepPx);
+    if (at === this.aim) this.aim = null;
+    this.perView.set(per);
+    this.first.set(Math.max(0, Math.min(at, this.sorted().length - per)));
+  }
 
   typeOf(r: TrackerRow): TrackerTypeInfo {
     const key = typeKeyOf(r);

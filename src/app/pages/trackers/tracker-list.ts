@@ -16,7 +16,7 @@ import { TrackerFolders, VolunteeringSummary } from './tracker-folders';
 import { TrackerTrash } from './tracker-trash';
 
 /**
- * The Trackers page, for the chosen center and A.Y.: the trackers saved last open as small sheets, then AHA's Drive
+ * The Trackers page, for the chosen center and A.Y.: every tracker open as a small sheet in one row (arrows or a swipe), then AHA's Drive
  * folders (Plan 13: ACADS, SP, SSS and General). Teachers open it on its own page (/trackers, like the tracker itself);
  * the Center Lead, M&E Officers and administrators see the same page in their menu's Trackers list, with the trackers
  * their teachers keep (AHA's answer to Q4). Every change in a tracker keeps the person's name in its change history.
