@@ -80,6 +80,23 @@ export interface TrackerRow {
   classes?: number;
   achievers?: number;
   updatedAt: string;
+  /** The teacher who keeps it, the Center Lead or an administrator may move it to the Trash (14 Dec). */
+  canTrash?: boolean;
+}
+
+/** A tracker in the Trash (GET /trackers/trash): restored, or deleted for good, from there. */
+export interface TrashedTracker {
+  id: string;
+  type?: string;
+  program: string;
+  title: string;
+  ownerName: string;
+  centerId: string;
+  center: string;
+  schoolYear?: string | null;
+  classes?: number;
+  achievers?: number;
+  trashedAt: string;
 }
 
 /**
