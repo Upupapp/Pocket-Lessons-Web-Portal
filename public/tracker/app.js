@@ -143,7 +143,8 @@
     return `${j < 5 ? 'Baseline' : 'Endline'} · ${AREAS[j % 5][0]}`;
   };
   const scOf = (r, j) => (r.sc && r.sc[j] != null ? r.sc[j] : null);
-  const PART2 = HAS_LEVELS ? ['Levels &amp; anecdotes', 'Levels', 'levels and anecdotes'] : MEAL ? ['Group, assessments &amp; anecdotes', 'Assessments', 'group, assessments and anecdotes'] : NSC ? ['Scores &amp; anecdotes', 'Scores', 'scores and anecdotes'] : ['Anecdotes', 'Anecdotes', 'anecdotes'];
+  // The second view's name, in the words of AHA's A.Y. 2026-2027 headings ("Baseline Learning Level" …, "ASSESSMENTS", "Anecdote").
+  const PART2 = HAS_LEVELS ? ['Learning Levels &amp; Anecdote', 'Learning Levels', 'learning levels and anecdote'] : MEAL ? ['Group, Assessments &amp; Anecdote', 'Assessments', 'group, assessments and anecdote'] : NSC ? ['Scores &amp; Anecdote', 'Scores', 'scores and anecdote'] : ['Anecdote', 'Anecdote', 'anecdote'];
   const KEY = `plTrackerDemo.v3.${DS}`;
   const firstTeacher = Object.values(RAW.sections)[0]?.teacher || 'Teacher';
   const ME = (MEINFO && MEINFO.name) || firstTeacher;
@@ -1726,10 +1727,10 @@
     return [
       ['Marking', [['P · E · A', 'Present, Excused or Absent on the selected day (Enter or ↓ goes to the next achiever)'], ['N', 'The reason (note) for the selected E or A'], ['Delete', 'Clear the selected mark'], ['F', 'Fill the rest of the day with P: the selected day, or today'], ['M', 'Mark today: the first achiever not marked yet'], ['C', 'Cancel a class on the selected day (the CDT form)']]],
       ['Moving around', [['← ↑ → ↓', 'Move between cells (Enter goes down)'], ['Tab · Shift+Tab', 'Next or previous cell'], ['T', "Go to today's column"], ['L', `Switch between Attendance and ${PART2[0].replace('&amp;', '&')}`], ['[ · ]', 'Previous or next tab (Summary, CDT, the classes, Change history)']]],
-      HAS_LEVELS ? ['Levels and anecdotes', [[`1 – ${LEVELS.length}`, `On a level cell, pick the level: ${LEVELS.map((l, n) => `${n + 1} ${lvName(l)}`).join(', ')}`], ['0', 'No Assessment'], ...(OUT_LEVELS.length ? [['D', 'Dropped (Midline and Endline)']] : []), ['F2', 'Open the level list, or edit the name or anecdote']]]
-        : NSC ? ['Scores and anecdotes', [[KIND === 'computer' ? '1 – 4' : '0 – 9', KIND === 'computer' ? 'On a score cell, the score (AHA\'s 1 to 4)' : 'On a score cell, the score (F2 types any number)'], ['Delete', 'Clear the selected score'], ['F2', 'Edit the score, the anecdote or the name']]]
-          : MEAL ? ['Group, assessments and anecdotes', [['F2', `Edit the ${GROUP_LABEL}, an assessment, the anecdote or the name`]]]
-            : ['Anecdotes', [['F2', 'Edit the anecdote or the name']]],
+      HAS_LEVELS ? ['Learning Levels and Anecdote', [[`1 – ${LEVELS.length}`, `On a level cell, pick the level: ${LEVELS.map((l, n) => `${n + 1} ${lvName(l)}`).join(', ')}`], ['0', 'No Assessment'], ...(OUT_LEVELS.length ? [['D', 'Dropped (Midline and Endline)']] : []), ['F2', 'Open the level list, or edit the name or anecdote']]]
+        : NSC ? ['Scores and Anecdote', [[KIND === 'computer' ? '1 – 4' : '0 – 9', KIND === 'computer' ? 'On a score cell, the score (AHA\'s 1 to 4)' : 'On a score cell, the score (F2 types any number)'], ['Delete', 'Clear the selected score'], ['F2', 'Edit the score, the anecdote or the name']]]
+          : MEAL ? ['Group, Assessments and Anecdote', [['F2', `Edit the ${GROUP_LABEL}, an assessment, the anecdote or the name`]]]
+            : ['Anecdote', [['F2', 'Edit the anecdote or the name']]],
       ['Anywhere', [['Ctrl+Z · Ctrl+Y', 'Undo · Redo'], ['Esc', 'Close a menu or form'], ['?', 'This list']]],
     ];
   }
