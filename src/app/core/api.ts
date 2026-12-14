@@ -95,6 +95,8 @@ interface RequestOptions {
   raw?: Blob;
   /** false for sign-in and joining, which do not send a token. */
   auth?: boolean;
+  /** A file download: the bytes with the name from Content-Disposition and the X-Export-Note header. */
+  file?: boolean;
 }
 
 export async function request<T>(method: string, path: string, opts: RequestOptions = {}): Promise<T> {
@@ -135,6 +137,15 @@ export async function request<T>(method: string, path: string, opts: RequestOpti
     throw new ApiError(res.status, message, data);
   }
   if (res.status === 204) return undefined as T;
+  if (opts.file) {
+    let note = res.headers.get('X-Export-Note') ?? '';
+    try {
+      note = decodeURIComponent(note);
+    } catch {
+      /* shown as it came */
+    }
+    return { blob: await res.blob(), name: fileNameOf(res.headers.get('Content-Disposition')), note: note ? note.split('\n') : [] } as T;
+  }
   const type = res.headers.get('Content-Type') ?? '';
   return (type.includes('application/json') ? await res.json() : await res.blob()) as T;
 }
@@ -147,4 +158,28 @@ export const api = {
   delete: (path: string) => request<void>('DELETE', path),
   upload: (path: string, blob: Blob) => request<unknown>('PUT', path, { raw: blob }),
   download: (path: string) => request<Blob>('GET', path),
+  file: (path: string) => request<ApiFile>('GET', path, { file: true }),
 };
+
+/** A file the server makes (an AHA tracker export): its bytes, its name, and the server's note about it. */
+export interface ApiFile {
+  blob: Blob;
+  name: string;
+  /** What did not fit AHA's file, one line each (empty when everything fit). */
+  note: string[];
+}
+
+/** The file name of a download: RFC 5987 filename* first (UTF-8), then the plain filename. */
+export function fileNameOf(disposition: string | null): string {
+  if (!disposition) return '';
+  const star = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(disposition);
+  if (star) {
+    try {
+      return decodeURIComponent(star[1].trim());
+    } catch {
+      /* the plain name below */
+    }
+  }
+  const plain = /filename\s*=\s*"((?:[^"\\]|\\.)*)"|filename\s*=\s*([^;]+)/i.exec(disposition);
+  return plain ? (plain[1] ?? plain[2] ?? '').replace(/\\(.)/g, '$1').trim() : '';
+}

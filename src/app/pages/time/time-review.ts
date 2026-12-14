@@ -280,6 +280,6 @@ export class TimeReview {
 
   export(): void {
     const d = this.data();
-    if (d) exportReview(d.center.name, d.month, d.sessions, d.teachers, d.toCheck);
+    if (d) exportReview(d.center.name, d.month, d.sessions);
   }
 }

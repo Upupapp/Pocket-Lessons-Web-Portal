@@ -14,6 +14,8 @@ interface LinkRow {
   index: number;
   name: string;
   dropped: boolean;
+  /** How the row left the class: dropped, withdrawn or inactive (Plan 13, step 17). */
+  out?: 'dropped' | 'withdrawn' | 'inactive' | null;
   lid: string | null;
   match: 'exact' | 'several' | 'close' | 'none';
   candidates: Candidate[];
@@ -61,7 +63,7 @@ interface Links {
               <div class="rows">
                 @for (r of s.rows; track r.index) {
                   <div class="row" [class.need]="needs(s, r)">
-                    <span class="nm">{{ r.index + 1 }}. {{ r.name }}@if (r.dropped) { <span class="tag">Dropped</span> }</span>
+                    <span class="nm">{{ r.index + 1 }}. {{ r.name }}@if (r.dropped) { <span class="tag">{{ r.out === 'withdrawn' ? 'Withdrawn' : r.out === 'inactive' ? 'Inactive' : 'Dropped' }}</span> }</span>
                     <select class="select" [name]="'r' + s.key + r.index" [ngModel]="rowPick()[s.key + '|' + r.index] ?? ''" (ngModelChange)="setRow(s.key, r.index, $event)" [attr.aria-label]="'Child for ' + r.name">
                       <option value="">{{ autoLabel(r) }}</option>
                       @for (c of r.candidates; track c.id) {

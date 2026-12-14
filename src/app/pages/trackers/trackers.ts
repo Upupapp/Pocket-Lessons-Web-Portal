@@ -4,19 +4,29 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { api, ApiError, apiMode, OFFLINE_MESSAGE } from '../../core/api';
 import { AuthService } from '../../core/auth.service';
+import { describeError, Processing, ProcessError } from '../../core/processing';
+import { TRACKER_TYPES, typeInfo, typeKeyOf } from '../../core/tracker-types';
+import { downloadBlob } from '../../core/xlsx';
+import { FormDialog } from '../../shared/form-dialog';
 import { WaveBand } from '../../shared/wave-band';
 import { WaveBg } from '../../shared/wave-bg';
-import { NewTracker } from './new-tracker';
+import { FamilyPick, NewTracker } from './new-tracker';
 import { TrackerLinks } from './tracker-links';
 
 interface TrackerSummary {
   id: string;
+  /** AHA's program as a tracker type (Plan 13): it decides the AHA file the tracker exports to. */
+  type?: string;
   program: string;
   title: string;
   ownerName: string;
   updatedAt: string;
 }
 interface TrackerFull extends TrackerSummary {
+  center?: string;
+  schoolYear?: string | null;
+  /** The months under its round headings (Plan 13, step 16): the administrator's for its program and year, else AHA's. */
+  rounds?: Record<string, string> | null;
   data: unknown;
 }
 type SaveState = 'saved' | 'saving' | 'error';
@@ -29,7 +39,7 @@ type SaveState = 'saved' | 'saving' | 'error';
  */
 @Component({
   selector: 'pl-trackers',
-  imports: [DatePipe, RouterLink, WaveBand, WaveBg, NewTracker, TrackerLinks],
+  imports: [DatePipe, RouterLink, FormDialog, WaveBand, WaveBg, NewTracker, TrackerLinks],
   template: `
     <header class="topbar">
       <pl-wave-band variant="bar" />
@@ -45,22 +55,34 @@ type SaveState = 'saved' | 'saving' | 'error';
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></svg>
         </button>
       </span>
-      <!-- The tracker's name, then where and when; with more than one tracker the name also switches between them. -->
-      <div class="tb-name" [class.switch]="list().length > 1">
-        <h1 class="tb-title">
-          <span class="tb-title-text">{{ current()?.program || 'Attendance & assessment trackers' }}</span>
-          @if (list().length > 1) {
-            <svg class="caret" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 9.5l5.5 5.5 5.5-5.5" /></svg>
-          }
-        </h1>
-        <span class="tb-sub">{{ subtitle() }}</span>
-        @if (list().length > 1) {
-          <select class="tb-pick" [value]="current()?.id ?? ''" (change)="go($any($event.target).value)" aria-label="Switch to another tracker" title="Switch to another tracker">
-            @for (t of list(); track t.id) {
-              <option [value]="t.id">{{ t.title }}@if (wide()) { {{ ' · ' + t.ownerName }} }</option>
-            }
-          </select>
+      <!-- Where it is in AHA's folders, the tracker's name, then where and when; with more than one tracker the name also
+           switches between them, grouped the same way. -->
+      <div class="tb-name">
+        @if (current()) {
+          <nav class="tb-crumb" aria-label="Breadcrumb">
+            <a [routerLink]="home().link">Trackers</a><span aria-hidden="true">›</span><span>{{ folder() }}</span>
+          </nav>
         }
+        <div class="tb-pickwrap" [class.switch]="list().length > 1">
+          <h1 class="tb-title">
+            <span class="tb-title-text">{{ current()?.program || 'Attendance & assessment trackers' }}</span>
+            @if (list().length > 1) {
+              <svg class="caret" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 9.5l5.5 5.5 5.5-5.5" /></svg>
+            }
+          </h1>
+          @if (list().length > 1) {
+            <select class="tb-pick" [value]="current()?.id ?? ''" (change)="go($any($event.target).value)" aria-label="Switch to another tracker" title="Switch to another tracker">
+              @for (g of groups(); track g.label) {
+                <optgroup [label]="g.label">
+                  @for (t of g.rows; track t.id) {
+                    <option [value]="t.id" [selected]="t.id === current()?.id">{{ t.title }}@if (wide()) { {{ ' · ' + t.ownerName }} }</option>
+                  }
+                </optgroup>
+              }
+            </select>
+          }
+        </div>
+        <span class="tb-sub">{{ subtitle() }}</span>
       </div>
       @if (canCreate()) {
       <button type="button" class="btn btn-ghost btn-sm tb-new" (click)="creating.set(true)" title="Start a tracker for another class or program" aria-label="New tracker">
@@ -81,17 +103,19 @@ type SaveState = 'saved' | 'saving' | 'error';
       }
       @if (state() !== 'none' && state() !== 'preview') {
       <div class="tb-end">
+        @if (!parentsGroup()) {
         <button type="button" class="btn btn-ghost btn-sm" (click)="openLinks()" [disabled]="state() !== 'ready'" title="Link the class sheets to classes and their rows to children">
           <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></svg>
           <span class="lbl">Link to classes</span>
         </button>
+        }
         <button type="button" class="btn btn-ghost btn-sm" (click)="act('cancel')" [disabled]="state() !== 'ready'" title="Cancel a class (C)">
           <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v3M16 3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM9.5 12.5l5 5M14.5 12.5l-5 5" /></svg>
           <span class="lbl">Cancel a class</span>
         </button>
-        <button type="button" class="btn btn-ghost btn-sm" (click)="act('export')" [disabled]="state() !== 'ready'">
+        <button type="button" class="btn btn-ghost btn-sm" (click)="exportFile($event)" [disabled]="state() !== 'ready'" title="AHA's own file for this program, with this tracker filled in">
           <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 9h16M9 9v11M14 9v11" /></svg>
-          <span class="lbl">Export (AHA layout)</span>
+          <span class="lbl">Export AHA file</span>
         </button>
         <button type="button" class="btn btn-primary btn-sm" (click)="act('mark')" [disabled]="state() !== 'ready' || markDisabled()" title="Mark today (M) · all shortcuts: ?">
           <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v3M16 3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM8.5 14l2.2 2.2 4.8-4.8" /></svg>
@@ -149,6 +173,72 @@ type SaveState = 'saved' | 'saving' | 'error';
     @if (creating()) {
       <pl-new-tracker (cancelled)="creating.set(false)" (created)="afterCreate($event)" />
     }
+    @if (enrolling(); as f) {
+      <!-- An Alpabasa finisher joins a TaRL or Achievers English or Math class (Plan 13, step 8). -->
+      <pl-form-dialog #ed [title]="'Enrol ' + f.first + ' in a class'" [lead]="f.name + ' · ' + f.cls + ' · reached Reading-Ready'" (closed)="enrolling.set(null)">
+        @if (finClasses(); as list) {
+          @if (list.length) {
+            <label class="field"><span>Class</span>
+              <select class="select" (change)="finPick.set($any($event.target).value)" [value]="finPick()">
+                @for (c of list; track c.id) { <option [value]="c.id">{{ c.program }} · {{ c.name }}@if (c.schoolYear) { (A.Y. {{ c.schoolYear }}) }</option> }
+              </select>
+            </label>
+            <p class="xn-lead fin-note">Their Alpabasa row, its marks and levels stay in this tracker.</p>
+          } @else {
+            <p class="xn-lead">There is no TaRL or Achievers English or Math class at this center yet. An administrator adds classes in Classes.</p>
+          }
+        } @else {
+          <p class="msg" role="status">Finding the classes…</p>
+        }
+        @if (finError()) { <p class="fin-err" role="alert">{{ finError() }}</p> }
+        <div class="dlg-actions">
+          <button type="button" class="btn btn-ghost" (click)="ed.close()">Cancel</button>
+          <button type="button" class="btn btn-primary" (click)="enrol(ed)" [disabled]="!finPick() || finBusy()">{{ finBusy() ? 'Enrolling…' : 'Enrol' }}</button>
+        </div>
+      </pl-form-dialog>
+    }
+    @if (addingParents(); as ap) {
+      <!-- ABKS and Suporta Eskwela Club: Super Parents from the center's family records (Plan 13, step 12). -->
+      <pl-form-dialog #pd title="Add Super Parents" [lead]="'From the family records · ' + ap.room + ' of AHA’s 50 rows free'" (closed)="addingParents.set(null)">
+        @if (parentList(); as list) {
+          @if (list.length) {
+            <input type="search" class="pq" [value]="parentQuery()" (input)="parentQuery.set($any($event.target).value)" placeholder="Find a parent" aria-label="Find a parent" />
+            <div class="plist" role="group" aria-label="Family records">
+              @for (f of shownParents(); track f.id) {
+                <label class="prow" [class.on]="parentPick().has(f.id)">
+                  <input type="checkbox" [checked]="parentPick().has(f.id)" (change)="togglePar(f.id)" />
+                  <span class="pn"><b>{{ f.sur }}, {{ f.first }}{{ f.mi ? ' ' + f.mi : '' }}</b>
+                    <small>{{ ap.abks ? (f.group || 'No Kababaihan Group in the family record') : (f.teacher || 'No class teacher yet') }}</small></span>
+                </label>
+              } @empty {
+                <p class="fin-note">No parent's name has “{{ parentQuery() }}”.</p>
+              }
+            </div>
+            @if (parentPick().size > ap.room) { <p class="fin-err" role="status">AHA's sheet has {{ ap.room }} rows free: pick {{ ap.room }} at most.</p> }
+          } @else {
+            <p class="xn-lead fin-note">Every family of this center is in the sheet already, or the center has no family records yet. Someone who is not in the records can be typed in with “Type a name”.</p>
+          }
+        } @else if (!finError()) {
+          <p class="msg" role="status">Finding the family records…</p>
+        }
+        @if (finError()) { <p class="fin-err" role="alert">{{ finError() }}</p> }
+        <div class="dlg-actions">
+          <button type="button" class="btn btn-ghost" (click)="pd.close()">Cancel</button>
+          <button type="button" class="btn btn-primary" (click)="addParents(pd)" [disabled]="!parentPick().size || parentPick().size > ap.room">
+            Add {{ parentPick().size || '' }} Super Parent{{ parentPick().size === 1 ? '' : 's' }}
+          </button>
+        </div>
+      </pl-form-dialog>
+    }
+    @if (exportNote(); as n) {
+      <pl-form-dialog #xn title="AHA’s file is ready" [lead]="n.name" (closed)="exportNote.set(null)">
+        <p class="xn-lead">AHA’s file has no place for these, so they stay in Pocket Lessons:</p>
+        <ul class="xn-list">
+          @for (l of n.lines; track $index) { <li>{{ l }}</li> }
+        </ul>
+        <div class="dlg-actions"><button type="button" class="btn btn-primary" (click)="xn.close()">OK</button></div>
+      </pl-form-dialog>
+    }
   `,
   styles: `
     :host { display: flex; flex-direction: column; height: var(--screen-h, 100vh); min-height: 520px; background: var(--ground); }
@@ -174,15 +264,19 @@ type SaveState = 'saved' | 'saving' | 'error';
     .tb-icon:disabled { opacity: .35; cursor: default; }
     /* The name takes the room that is left (up to its full length), so the bar stays one row on a laptop. */
     .tb-name { display: grid; gap: 1px; flex: 1 1 160px; min-width: 120px; max-width: max-content; position: relative; }
+    .tb-crumb { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+    .tb-crumb a { color: var(--accent); text-decoration: none; }
+    .tb-crumb a:hover { text-decoration: underline; }
+    .tb-pickwrap { position: relative; min-width: 0; }
     .tb-title { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0; font: 700 21px/1.15 var(--serif); color: var(--title); letter-spacing: -0.01em; }
     .tb-title-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .tb-title .caret { flex: none; margin-top: 2px; }
     .tb-title .caret path { fill: none; stroke: var(--icon, #3f7a6b); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
     .tb-sub { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     /* With more than one tracker, the name is the switch: a native list lies over it, invisible. */
-    .tb-name.switch { padding: 3px 8px; margin: -3px -8px; border-radius: 10px; cursor: pointer; }
-    .tb-name.switch:hover { background: var(--surface-2); }
-    .tb-name.switch:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .tb-pickwrap.switch { padding: 1px 8px; margin: -1px -8px; border-radius: 10px; cursor: pointer; }
+    .tb-pickwrap.switch:hover { background: var(--surface-2); }
+    .tb-pickwrap.switch:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
     .tb-pick { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font: inherit; border: 0; }
     .tb-new { position: relative; display: inline-flex; align-items: center; gap: 6px; }
     .tb-new svg path { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
@@ -218,6 +312,20 @@ type SaveState = 'saved' | 'saving' | 'error';
     .empty .row { justify-content: center; margin-top: 8px; }
     @media (max-width: 599px) { .empty { padding: 28px 18px 22px; } .empty .row .btn { flex: 1 1 100%; } }
     .row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .xn-lead { margin: 14px 0 6px; font-weight: 700; color: var(--ink-2); }
+    .fin-note { font-weight: 400; color: var(--muted); font-size: 13.5px; }
+    .fin-err { margin: 10px 0 0; color: var(--bad); font-weight: 600; }
+    .pq { width: 100%; box-sizing: border-box; margin: 14px 0 8px; font: inherit; font-size: 15px; border: 1px solid var(--line-strong); border-radius: 10px; padding: 9px 12px; }
+    .pq:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); }
+    .plist { display: grid; gap: 2px; max-height: 46vh; overflow: auto; margin: 0 -6px; padding: 2px 6px; }
+    .prow { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 10px; cursor: pointer; }
+    .prow:hover { background: var(--surface-2); }
+    .prow.on { background: var(--accent-tint); }
+    .prow input { width: 18px; height: 18px; flex: none; accent-color: var(--accent); cursor: pointer; }
+    .pn { display: grid; gap: 1px; min-width: 0; }
+    .pn b { color: var(--title); font-size: 14.5px; }
+    .pn small { color: var(--muted); font-size: 12.5px; }
+    .xn-list { margin: 0; padding-left: 20px; display: grid; gap: 5px; max-height: 46vh; overflow: auto; color: var(--ink-2); font-size: 14px; line-height: 1.45; }
 
     @media (max-width: 1360px) {
       .tb-new { width: 36px; padding: 0; justify-content: center; }
@@ -230,7 +338,7 @@ type SaveState = 'saved' | 'saving' | 'error';
     @media (max-width: 640px) {
       .topbar { gap: 8px; padding: 6px 8px; }
       .tb-back { width: 44px; height: 44px; padding: 0; justify-content: center; gap: 0; }
-      .tb-back-text, .tb-sub { display: none; }
+      .tb-back-text, .tb-sub, .tb-crumb { display: none; }
       .tb-name { flex-basis: 80px; min-width: 80px; }
       .tb-new { width: 44px; }
       .tb-title { font-size: 18px; }
@@ -243,6 +351,7 @@ export class Trackers implements OnInit, OnDestroy {
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly processing = inject(Processing);
   private readonly frame = viewChild<ElementRef<HTMLIFrameElement>>('frame');
   readonly list = signal<TrackerSummary[]>([]);
   readonly current = signal<TrackerFull | null>(null);
@@ -258,8 +367,31 @@ export class Trackers implements OnInit, OnDestroy {
   readonly linking = signal(false);
   readonly canUndo = signal(false);
   readonly canRedo = signal(false);
+  /** What AHA's file had no place for, after an export (shown in a pop-up). */
+  readonly exportNote = signal<{ name: string; lines: string[] } | null>(null);
   readonly undoLabel = signal('');
+  /** An Alpabasa finisher being enrolled in a class, the classes they can join, and the one picked. */
+  readonly enrolling = signal<{ section: string; row: number; name: string; first: string; cls: string } | null>(null);
+  readonly finClasses = signal<{ id: string; name: string; program: string; schoolYear: string | null }[] | null>(null);
+  readonly finPick = signal('');
+  readonly finBusy = signal(false);
+  readonly finError = signal('');
   readonly redoLabel = signal('');
+  /** ABKS and Suporta Eskwela Club: the sheet asked for Super Parents from the family records (Plan 13, step 12). */
+  readonly addingParents = signal<{ section: string; have: string[]; room: number; abks: boolean } | null>(null);
+  readonly parentList = signal<FamilyPick[] | null>(null);
+  readonly parentQuery = signal('');
+  readonly parentPick = signal<ReadonlySet<string>>(new Set());
+  readonly shownParents = computed(() => {
+    const q = this.parentQuery().trim().toLowerCase(), ap = this.addingParents();
+    const list = this.parentList() ?? [];
+    return q ? list.filter((f) => `${f.sur} ${f.first} ${f.mi} ${ap?.abks ? f.group : f.teacher}`.toLowerCase().includes(q)) : list;
+  });
+  /** Super Parents are the rows (ABKS, Suporta Eskwela Club): there is no class to link. */
+  readonly parentsGroup = computed(() => {
+    const t = this.current();
+    return !!t && !!typeInfo(typeKeyOf(t)).parents;
+  });
   /** A centred pop-up (or the phone's bottom sheet) is open in the sheet. */
   readonly modalOpen = signal(false);
   /** Achievers in the classes today, and the classes, as the sheet counts them. */
@@ -276,13 +408,22 @@ export class Trackers implements OnInit, OnDestroy {
   readonly wide = computed(() => ['Center Lead', 'M&E Officer', 'Admin'].includes(this.role()));
   /** Administrators and M&E Officers keep no class, so they start no tracker. */
   readonly canCreate = computed(() => this.role() !== 'Admin' && this.role() !== 'M&E Officer');
-  /** Where the back button goes: the dashboard, or the list of the centers' trackers. */
+  /** Where the back button and the breadcrumb go: the Trackers page, set out like AHA's folders. */
   readonly home = computed(() =>
     this.role() === 'Admin'
       ? { link: '/admin/trackers', label: 'Trackers' }
       : this.wide()
         ? { link: '/app/center-trackers', label: 'Trackers' }
-        : { link: '/app', label: 'Dashboard' },
+        : { link: '/trackers', label: 'Trackers' },
+  );
+  /** The tracker's AHA folder (ACADS, SP, SSS), for the breadcrumb. */
+  readonly folder = computed(() => {
+    const t = this.current();
+    return t ? typeInfo(typeKeyOf(t)).folder : '';
+  });
+  /** The switcher's trackers, grouped like AHA's folders: "ACADS › TaRL Pagbasa". */
+  readonly groups = computed(() =>
+    TRACKER_TYPES.map((x) => ({ label: `${x.folder} › ${x.program}`, rows: this.list().filter((t) => typeKeyOf(t) === x.key) })).filter((g) => g.rows.length),
   );
   /** Shown only when the tracker is someone else's (an administrator opening a teacher's tracker). */
   readonly owner = computed(() => {
@@ -310,8 +451,14 @@ export class Trackers implements OnInit, OnDestroy {
       this.redoLabel.set(String(e.data.redoLabel || ''));
       const achievers = Number(e.data.achievers), classes = Number(e.data.classes);
       this.counts.set(Number.isFinite(achievers) && Number.isFinite(classes) && classes > 0 ? { achievers, classes } : null);
+    } else if (e.data.type === 'enrol') {
+      void this.openEnrol(e.data);
+    } else if (e.data.type === 'parents') {
+      void this.openParents(e.data);
     } else if (e.data.type === 'modal') {
       this.modalOpen.set(!!e.data.open);
+    } else if (e.data.type === 'contacts') {
+      void this.sendContacts(e.data.lids);
     } else if (e.data.type === 'change') {
       this.pending = e.data.doc;
       this.save.set('saving');
@@ -343,11 +490,16 @@ export class Trackers implements OnInit, OnDestroy {
         this.list.set(await api.get<TrackerSummary[]>('/trackers'));
       }
       const rows = this.list();
-      if (!rows.length) {
+      // A tracker that is not (or no longer) on the list: the Trackers page, set out like AHA's folders.
+      if (!rows.length || !wanted || !rows.some((t) => t.id === wanted)) {
+        if (rows.length || wanted) {
+          await this.router.navigate([this.home().link]);
+          return;
+        }
         this.state.set('none');
         return;
       }
-      await this.open(rows.some((t) => t.id === wanted) ? wanted! : rows[0].id);
+      await this.open(wanted);
     } catch (err) {
       this.fail(err);
     }
@@ -403,7 +555,129 @@ export class Trackers implements OnInit, OnDestroy {
     frame?.focus();
   }
 
-  act(name: 'mark' | 'cancel' | 'export' | 'undo' | 'redo' | 'close'): void {
+  /**
+   * AHA's own file for the tracker's program, made on the server from AHA's copy with only the typed-in cells filled
+   * in (Plan 13). The latest changes are saved first, so the file has them.
+   */
+  async exportFile(event: Event): Promise<void> {
+    const t = this.current();
+    if (!t) return;
+    let name = '';
+    let note: string[] = [];
+    const r = await this.processing.run({
+      title: 'Exporting AHA’s file',
+      detail: t.program,
+      from: event,
+      errorText: describeError,
+      run: async () => {
+        if (!(await this.settle())) throw new ProcessError('The latest changes are not saved yet, so the file would miss them. Try again in a moment.');
+        const f = await api.file(`/trackers/${t.id}/export`);
+        name = f.name || `${t.title}.xlsx`;
+        note = f.note;
+        downloadBlob(f.blob, name);
+      },
+      done: () => ({ title: 'AHA’s file is ready', detail: name, quiet: note.length > 0 }),
+    });
+    if (r.ok && note.length) this.exportNote.set({ name, lines: note });
+  }
+
+  /** The classes an Alpabasa finisher can join; the latest changes are saved first, so the server has the row. */
+  private async openEnrol(d: { section: unknown; row: unknown; name: unknown; first: unknown; cls: unknown }): Promise<void> {
+    const t = this.current();
+    if (!t || this.enrolling()) return;
+    this.enrolling.set({ section: String(d.section), row: Number(d.row), name: String(d.name), first: String(d.first), cls: String(d.cls) });
+    this.finClasses.set(null);
+    this.finPick.set('');
+    this.finError.set('');
+    try {
+      await this.settle();
+      const r = await api.get<{ classes: { id: string; name: string; program: string; schoolYear: string | null }[] }>(`/trackers/${t.id}/finishers`);
+      this.finClasses.set(r.classes);
+      this.finPick.set(r.classes[0]?.id ?? '');
+    } catch (err) {
+      this.finClasses.set([]);
+      this.finError.set(err instanceof ApiError ? err.message : OFFLINE_MESSAGE);
+    }
+  }
+
+  async enrol(dlg: FormDialog): Promise<void> {
+    const t = this.current(), f = this.enrolling(), c = this.finClasses()?.find((x) => x.id === this.finPick());
+    if (!t || !f || !c || this.finBusy()) return;
+    this.finBusy.set(true);
+    this.finError.set('');
+    try {
+      if (!(await this.settle())) throw new ProcessError('The latest changes are not saved yet. Try again in a moment.');
+      await api.post(`/trackers/${t.id}/finishers`, { section: f.section, row: f.row, classId: c.id });
+      // The sheet writes it in its change history, and its Finishers list shows the class.
+      this.frame()?.nativeElement.contentWindow?.postMessage({ type: 'enrolled', section: f.section, row: f.row, className: c.name, program: c.program }, location.origin);
+      dlg.close();
+    } catch (err) {
+      this.finError.set(err instanceof ApiError || err instanceof ProcessError ? err.message : OFFLINE_MESSAGE);
+    } finally {
+      this.finBusy.set(false);
+    }
+  }
+
+  /**
+   * The For Home Visitation list (Plan 13, step 19): the address and the parent's contact of the children the sheet
+   * flags, from their family records. The server answers only for this tracker's rows, and only for the people who may
+   * open it. The sheet keeps them on screen; they are never saved in the tracker.
+   */
+  private async sendContacts(lids: unknown): Promise<void> {
+    const t = this.current(), win = this.frame()?.nativeElement.contentWindow;
+    if (!t || !win || !Array.isArray(lids)) return;
+    const asked = lids.map(String).slice(0, 1000);
+    try {
+      const r = await api.post<{ contacts: Record<string, { parent: string; phone: string; address: string }> }>(`/trackers/${t.id}/contacts`, { lids: asked });
+      win.postMessage({ type: 'contacts', lids: asked, contacts: r.contacts }, location.origin);
+    } catch (err) {
+      win.postMessage({ type: 'contacts', lids: asked, error: err instanceof ApiError ? err.message : OFFLINE_MESSAGE }, location.origin);
+    }
+  }
+
+  /** The center's family records that are not in the sheet yet. */
+  private async openParents(d: { section: unknown; have: unknown; room: unknown }): Promise<void> {
+    const t = this.current();
+    if (!t || this.addingParents()) return;
+    const have = Array.isArray(d.have) ? d.have.map(String) : [];
+    this.addingParents.set({ section: String(d.section), have, room: Math.max(0, Number(d.room) || 0), abks: typeKeyOf(t) === 'abks' });
+    this.parentList.set(null);
+    this.parentQuery.set('');
+    this.parentPick.set(new Set());
+    this.finError.set('');
+    try {
+      const r = await api.get<{ parents: FamilyPick[] }>(`/trackers/families?trackerId=${encodeURIComponent(t.id)}`);
+      this.parentList.set(r.parents.filter((f) => !have.includes(f.id)));
+    } catch (err) {
+      this.finError.set(err instanceof ApiError ? err.message : OFFLINE_MESSAGE);
+    }
+  }
+
+  togglePar(id: string): void {
+    const next = new Set(this.parentPick());
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    this.parentPick.set(next);
+  }
+
+  /** The picked parents go into the sheet as rows (it saves them, and writes them in its change history). */
+  addParents(dlg: FormDialog): void {
+    const ap = this.addingParents(), pick = this.parentPick();
+    if (!ap || !pick.size || pick.size > ap.room) return;
+    const parents = (this.parentList() ?? []).filter((f) => pick.has(f.id)).map((f) => ({ fam: f.id, sur: f.sur, first: f.first, mi: f.mi, grp: ap.abks ? f.group : f.teacher }));
+    this.frame()?.nativeElement.contentWindow?.postMessage({ type: 'addParents', section: ap.section, parents }, location.origin);
+    dlg.close();
+  }
+
+  /** Waits for a save on its way, then saves what is still waiting. True when everything is saved. */
+  private async settle(): Promise<boolean> {
+    clearTimeout(this.timer);
+    for (let i = 0; i < 50 && this.saving; i++) await new Promise((r) => setTimeout(r, 100));
+    if (this.pending !== null && !this.saving) await this.flush();
+    return this.pending === null && !this.saving && this.save() !== 'error';
+  }
+
+  act(name: 'mark' | 'cancel' | 'undo' | 'redo' | 'close'): void {
     this.frame()?.nativeElement.contentWindow?.postMessage({ type: 'action', name }, location.origin);
     this.frame()?.nativeElement.focus();
   }
@@ -428,8 +702,13 @@ export class Trackers implements OnInit, OnDestroy {
   private handOver(): void {
     const t = this.current(), win = this.frame()?.nativeElement.contentWindow;
     if (!t || !this.frameReady || !win) return;
-    win.postMessage({ type: 'load', doc: t.data, me: { name: this.auth.user()?.name ?? '' } }, location.origin);
+    // From the Trackers page: the class sheet to open (?section=, "sum" is the Summary) and "Continue marking" (?mark=1).
+    const q = this.route.snapshot.queryParamMap;
+    const open = q.has('section') ? { section: q.get('section'), mark: q.get('mark') === '1' } : null;
+    win.postMessage({ type: 'load', doc: t.data, me: { name: this.auth.user()?.name ?? '' }, open, rounds: t.rounds ?? null }, location.origin);
     this.state.set('ready');
+    // Once used, the address loses them: opening the page again starts as usual.
+    if (open) void this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
   }
 
   private async flush(): Promise<void> {

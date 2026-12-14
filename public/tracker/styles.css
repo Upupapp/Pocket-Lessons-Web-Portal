@@ -249,6 +249,13 @@ table.grid { border-collapse: separate; border-spacing: 0; table-layout: fixed; 
 .grid td.an { text-align: left; padding: 0 12px; color: var(--ink-2); text-overflow: ellipsis; }
 .grid td.an.empty { color: #a3ada8; }
 .grid tfoot td.lvt { text-align: left; padding: 0 12px; font-weight: 400; }
+/* Scores (Arts & Dance's questions, Basic Computer's areas): a number per cell, typed in; AHA's sums beside them. */
+.grid.sco th.lh { white-space: normal; line-height: 1.2; font-size: 12px !important; vertical-align: bottom; }
+.grid.sco th.l2 { text-align: center !important; }
+.grid td.scc { text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink); }
+.grid td.scc.empty::after { content: '·'; color: #c3ccc7; font-weight: 400; }
+.grid td.scc input { width: 100%; text-align: center; }
+.grid.sco td.calc { text-align: center; font-variant-numeric: tabular-nums; }
 
 /* The key under the sheet */
 .legend {
@@ -518,3 +525,30 @@ table.st { border-collapse: collapse; width: 100%; font-size: 13.5px; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* ABKS and Suporta Eskwela Club (Plan 13, Phase 3): adding Super Parents, the assessment columns, the monthly absentees. */
+.grid tr.addrow td.addc { white-space: nowrap; }
+.grid tr.addrow button + button { margin-left: 4px; color: var(--ink-2); }
+.padd { display: flex; gap: 8px; flex-wrap: wrap; }
+.grid.sco th.ach { cursor: pointer; }
+.grid.sco th.ach:hover { background: var(--accent-tint); color: var(--title); }
+.grid.sco th.addcol { vertical-align: bottom; }
+.grid.sco th.addcol .btn { white-space: nowrap; }
+.ctable.abst th:nth-child(3), .ctable.abst td:nth-child(3) { display: table-cell; }
+.ctable.abst td { padding-top: 8px; padding-bottom: 8px; }
+.ctable.abst .field.sm { margin: 0; min-height: 36px; padding: 6px 10px; }
+.ctable.abst td:nth-child(3) { width: 190px; }
+.absadd { padding: 12px 16px 0; }
+
+/* For Home Visitation (Plan 13, step 19): BWSM's columns, grouped by class; the round months (step 16) in a band. */
+.ctable.home th:nth-child(3), .ctable.home td:nth-child(3) { display: table-cell; }
+.ctable.home tr.gh td { background: var(--surface-2); padding: 8px 14px; font-size: 13px; color: var(--muted); }
+.ctable.home tr.gh td b { color: var(--title); }
+.ctable.home td:first-child { width: 1%; white-space: nowrap; }
+.ctable.home td:first-child > b { font-size: 16px; color: var(--bad); }
+.ctable.home td.wrap { min-width: 220px; }
+.ctable.home a { color: var(--accent); font-weight: 700; text-decoration: none; }
+.ctable.home a:hover { text-decoration: underline; }
+.cdt-note.err { color: var(--bad); flex-wrap: wrap; }
+.cdt-note.err svg.i { color: var(--bad); }
+.grid thead tr.mband th .mo { font-weight: 400; color: var(--muted); }

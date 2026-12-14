@@ -12,7 +12,8 @@ export interface XStyle {
   /** Cell fill, "0185BA". */
   fill?: string;
   size?: number;
-  border?: boolean;
+  /** Thin grey lines; "dotted" for AHA's dotted lines. */
+  border?: boolean | 'dotted';
   align?: 'left' | 'center' | 'right';
   wrap?: boolean;
   /** For example "0.00". */
@@ -92,7 +93,7 @@ class Styles {
       `<font>${s.bold ? '<b/>' : ''}${s.italic ? '<i/>' : ''}<sz val="${s.size ?? 10}"/>${s.color ? `<color rgb="FF${s.color}"/>` : ''}<name val="Arial"/></font>`,
     );
     const fill = s.fill ? this.index(this.fills, `<fill><patternFill patternType="solid"><fgColor rgb="FF${s.fill}"/><bgColor indexed="64"/></patternFill></fill>`) : 0;
-    const side = (n: string) => `<${n} style="thin"><color rgb="FFBFBFBF"/></${n}>`;
+    const side = (n: string) => (s.border === 'dotted' ? `<${n} style="dotted"><color rgb="FF000000"/></${n}>` : `<${n} style="thin"><color rgb="FFBFBFBF"/></${n}>`);
     const border = s.border ? this.index(this.borders, `<border>${side('left')}${side('right')}${side('top')}${side('bottom')}<diagonal/></border>`) : 0;
     const fmt = s.numFmt ? 164 + this.index(this.numFmts, s.numFmt) : 0;
     const align = `<alignment vertical="center"${s.align ? ` horizontal="${s.align}"` : ''}${s.wrap ? ' wrapText="1"' : ''}/>`;

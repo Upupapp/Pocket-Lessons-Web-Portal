@@ -339,8 +339,6 @@ export class MyTimeLog {
       center: me.center,
       month: d.month,
       sessions: d.sessions.map((s) => ({ ...s, teacherName: me.name })),
-      teachers: [{ name: me.name, classes: d.classes.map((c) => c.label), sessions: d.totals.sessions, minutes: d.totals.minutes, avgPresent: d.totals.avgPresent, status: d.status, approvedAt: d.approvedAt, approvedBy: d.approvedBy }],
-      checks: [],
       scope: me.name,
     });
   }

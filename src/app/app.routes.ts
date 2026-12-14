@@ -70,12 +70,17 @@ export const routes: Routes = [
   },
   {
     // Attendance & assessment trackers on their own page, like the lesson editor: no side menu, the whole width for
-    // the sheet, and a top bar back to the dashboard.
+    // the sheet, and a top bar back to the Trackers page (set out like AHA's folders, Plan 13) and the dashboard.
     path: 'trackers',
     component: StudioShell,
     canActivate: [anyStaffGuard],
     children: [
-      { path: '', title: T('Attendance & assessment trackers'), loadComponent: () => import('./pages/trackers/trackers').then((m) => m.Trackers) },
+      {
+        path: '',
+        title: T('Trackers'),
+        data: { studio: true },
+        loadComponent: () => import('./pages/trackers/tracker-list').then((m) => m.TrackerList),
+      },
       { path: ':id', title: T('Attendance & assessment trackers'), loadComponent: () => import('./pages/trackers/trackers').then((m) => m.Trackers) },
     ],
   },

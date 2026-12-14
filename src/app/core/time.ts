@@ -2,7 +2,7 @@
  * Teacher and Volunteer Time (AHA's answers to Q9–11): the sessions each teacher held and their hours (no clock-in),
  * each teacher's month approved by the Center Lead or the administrator, and Super Parents' check-ins and check-outs.
  */
-import { api } from './api';
+import { api, ApiFile } from './api';
 
 export interface SessionChange {
   at: string;
@@ -110,6 +110,9 @@ export interface Visit {
 export interface VolunteerParent {
   familyId: string;
   name: string;
+  /** AHA's columns (Plan 13): the parent's Kababaihan Group, and their anecdote for this July-to-June year. */
+  group: string;
+  anecdote: string;
   /** Minutes in each month, July first. */
   minutes: number[];
   visits: number;
@@ -164,6 +167,11 @@ export const timeApi = {
   volunteers: (p: { centerId?: string; year?: number; month?: string }) =>
     api.get<Volunteers>(`/volunteers${q({ centerId: p.centerId, year: p.year ? String(p.year) : undefined, month: p.month })}`),
   checkOut: (id: string, outAt: string, reason: string) => api.post<Visit>(`/volunteers/visits/${id}/check-out`, { outAt, reason }),
+  /** A Super Parent's Kababaihan Group and their anecdote for the year. */
+  saveParent: (familyId: string, body: { year: number; group: string; anecdote: string }) =>
+    api.put<{ familyId: string; year: number; group: string; anecdote: string }>(`/volunteers/parents/${familyId}`, body),
+  /** AHA's Volunteering Tracker file, filled in on the server. */
+  exportFile: (p: { centerId?: string; year: number }) => api.file(`/volunteers/export${q({ centerId: p.centerId, year: String(p.year) })}`) as Promise<ApiFile>,
 };
 
 // ------------------------------------------------------------------ words and numbers
