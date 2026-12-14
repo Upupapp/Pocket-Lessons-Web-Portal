@@ -52,6 +52,10 @@
 .session-what > span { display: grid; }
 .session-what strong { color: #fff; font-size: 14px; }
 .session-what small { font-size: 12px; }
+// Assessed from a tracker's list: the tracker and class sheet the level goes into.
+.session-where { max-width: 100%; min-width: 0; }
+.session-where > span { min-width: 0; }
+.session-where strong, .session-where small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .avatar {
   flex: none; width: 40px; height: 40px; aspect-ratio: 1; padding: 0; border-radius: 50%; background: var(--accent-tint);
   border: 1px solid var(--accent-tint-2); color: var(--title); display: grid; place-items: center; font: 700 16px var(--serif);
@@ -60,6 +64,7 @@
 // ---------- The register ----------
 // Three figures for the round, one per AHA assessment: how many of the children shown are assessed.
 .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.stats.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .stat {
   display: flex; gap: 14px; align-items: flex-start; padding: 16px 18px; border-radius: var(--r-lg); background: var(--surface);
   border: 1px solid var(--line); box-shadow: 0 14px 30px -28px rgba(14, 63, 54, 0.6);
@@ -79,6 +84,23 @@
 .reg-sheet { overflow: hidden; }
 .reg-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 14px 18px; border-bottom: 1px solid var(--line); background: #fbfcfa; }
 .reg-class .select { min-width: 170px; }
+// The List picker: every child, or one tracker's rows.
+.reg-list { display: inline-flex; align-items: center; gap: 8px; }
+.reg-list .select { min-width: 220px; max-width: 340px; font-weight: 600; }
+.tool-label { font-size: 13px; font-weight: 700; color: var(--muted); }
+// A tracker's list: its title, who keeps it, and the way to the tracker page.
+.list-head {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.list-title { display: grid; gap: 2px; min-width: 0; }
+.list-title strong { font: 700 18px/1.2 var(--serif); color: var(--title); }
+.list-title small { font-size: 13px; color: var(--muted); }
+.tag { width: fit-content; margin-top: 3px; padding: 1px 8px; font-size: 11.5px; }
+// A name that left the class keeps its levels, muted.
+.reg tbody tr.gone > * { color: var(--muted); }
+.reg tbody tr.gone .kid-text strong { color: var(--muted); font-weight: 600; }
+.reg tbody tr.gone .avatar { opacity: 0.6; }
 .find { position: relative; flex: 1 1 200px; max-width: 320px; }
 .find svg { position: absolute; left: 12px; top: 50%; translate: 0 -50%; width: 18px; height: 18px; pointer-events: none; }
 .find svg path { fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; }
@@ -369,10 +391,11 @@ h2 { font: 700 22px/1.2 var(--serif); color: var(--title); margin: 0; letter-spa
   &:disabled { cursor: default; border-color: transparent; background: transparent; }
   &.miss { background: var(--red-bg); border-color: var(--red); color: var(--red); text-decoration: line-through; }
 }
-.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.stats div { background: var(--accent-tint); border-radius: var(--r-md); padding: 12px; display: grid; }
-.stats strong { font: 600 26px var(--font); color: var(--ink); }
-.stats span { font-size: 13px; color: var(--muted); }
+// The timed reading's three figures (only there: the register's .stats cards have their own look).
+.fluency .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.fluency .stats div { background: var(--accent-tint); border-radius: var(--r-md); padding: 12px; display: grid; }
+.fluency .stats strong { font: 600 26px var(--font); color: var(--ink); }
+.fluency .stats span { font-size: 13px; color: var(--muted); }
 
 // ---------- Saved ----------
 .done { justify-self: center; width: min(640px, 100%); padding: 30px 28px 26px; display: grid; justify-items: center; text-align: center; gap: 6px; }
@@ -449,7 +472,10 @@ h2 { font: 700 22px/1.2 var(--serif); color: var(--title); margin: 0; letter-spa
   .part { padding: 14px 14px; }
   .num-grid, .word-sets { grid-template-columns: 1fr; }
   .num-grid .part + .part { border-left: 0; border-top: 1px dashed var(--line); }
-  .stats { grid-template-columns: 1fr; }
+  .stats.two, .fluency .stats { grid-template-columns: 1fr; }
+  .reg-list { flex: 1 1 100%; }
+  .reg-list .select { flex: 1; min-width: 0; max-width: none; }
+  .list-head { padding: 12px; }
   .track { --w: calc(100cqi - 20px); --gap: 10px; }
   .deck-arrow { display: none; }
   .lit-card { min-height: 0; }

@@ -536,6 +536,17 @@ export class DataService {
     return assessment;
   }
 
+  /**
+   * A check the server has saved already (assessed from a tracker's list, 14 Dec): kept with the child's checks and
+   * their reading level updated, as addAssessment does. A check of a row not in Students yet stays on its tracker.
+   */
+  keepAssessment(a: Assessment): void {
+    if (!a.learnerId) return;
+    this.saveAssessments([...this.assessments().filter((x) => x.id !== a.id), a]);
+    const learner = this.learner(a.learnerId);
+    if (learner && learner.level !== a.level) this.updateLearner({ ...learner, level: a.level });
+  }
+
   // ---------- Lessons ----------
 
   newLesson(level: Level = 'Word'): Lesson {

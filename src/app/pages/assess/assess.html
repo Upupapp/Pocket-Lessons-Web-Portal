@@ -13,29 +13,35 @@
 <div class="work">
   <pl-wave-bg />
   <div class="scroll">
-    <div class="inner" [class.wide]="!learner() || mode() === 'alpabasa' || mode() === 'placement'">
-      <!-- The assessment open now: who, which and which round, and the way back to the register. -->
-      @if (learner(); as l) {
+    <div class="inner" [class.wide]="!assessing() || mode() === 'alpabasa' || mode() === 'placement'">
+      <!-- The assessment open now: who, which and which round, the tracker row it fills, and the way back to the register. -->
+      @if (who(); as w) {
         <section class="session" aria-label="The assessment open now">
           <button type="button" class="back-reg" (click)="backToRegister()">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>Register
           </button>
-          <span class="avatar" aria-hidden="true">{{ l.name.charAt(0) }}</span>
+          <span class="avatar" aria-hidden="true">{{ w.name.charAt(0) }}</span>
           <span class="session-who">
-            <strong>{{ l.name }}</strong>
-            <small>Grade {{ l.grade }} · reading level {{ l.level }}</small>
+            <strong>{{ w.name }}</strong>
+            <small>{{ w.sub }}</small>
           </span>
           <span class="session-what">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="modeInfo().icon" /></svg>
             <span><strong>{{ modeInfo().name }}</strong>@if (roundLabel()) { <small>{{ roundLabel() }}</small> }</span>
           </span>
+          @if (target(); as t) {
+            <span class="session-what session-where">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 10h16M4 14.5h16M9.5 10v9" /></svg>
+              <span><strong>{{ t.title }}</strong><small>{{ t.sheetName }} · fills this row only</small></span>
+            </span>
+          }
         </section>
       }
 
       @if (alpSaved(); as a) {
         <section class="sheet done" aria-live="polite">
           <span class="done-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span>
-          <h2>Saved for {{ learner()?.name }}</h2>
+          <h2>Saved for {{ who()?.name }}</h2>
           <p>
             Alpabasa Assessment, {{ alpRoundName[a.round] }}:
             <span class="pill" [class.pill-teal]="a.score.category !== 'No Assessment'" [class.pill-grey]="a.score.category === 'No Assessment'">{{ a.score.category }}</span>
@@ -56,14 +62,13 @@
             <p class="muted">No Alpabasa tracker of a class you teach has {{ learner()?.name?.split(' ')?.[0] }} on it this school year, so no tracker was filled.</p>
           }
           <div class="done-actions">
-            <a class="btn btn-ghost" routerLink="/app">Go to dashboard</a>
-            <button type="button" class="btn btn-primary" (click)="checkAnother()">Assess another child</button>
+            <ng-container *ngTemplateOutlet="doneActions" />
           </div>
         </section>
       } @else if (numSaved(); as n) {
         <section class="sheet done" aria-live="polite">
           <span class="done-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span>
-          <h2>Saved for {{ learner()?.name }}</h2>
+          <h2>Saved for {{ who()?.name }}</h2>
           <p>Numeracy level: <span class="pill pill-teal">{{ n.level }}</span></p>
           <p class="muted">{{ roundName[n.round] }} · AHA {{ n.card }}</p>
           @if (n.filled.length) {
@@ -75,77 +80,132 @@
             <p class="muted">No TaRL Numeracy tracker of a class you teach has {{ learner()?.name?.split(' ')?.[0] }} on it this school year, so no tracker was filled.</p>
           }
           <div class="done-actions">
-            <a class="btn btn-ghost" routerLink="/app">Go to dashboard</a>
-            <button type="button" class="btn btn-primary" (click)="checkAnother()">Assess another child</button>
+            <ng-container *ngTemplateOutlet="doneActions" />
           </div>
         </section>
       } @else if (saved(); as s) {
         <section class="sheet done" aria-live="polite">
           <span class="done-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span>
-          <h2>Saved for {{ learner()?.name }}</h2>
+          <h2>Saved for {{ who()?.name }}</h2>
           <p>
             Reading level:
             @if (s.previousLevel && s.previousLevel !== s.level) {
-              <span class="pill pill-grey">{{ s.previousLevel }}</span> to <span class="pill" [class.pill-teal]="direction(s) === 'up'" [class.pill-sun]="direction(s) === 'down'">{{ s.level }}</span>
+              <span class="pill pill-grey">{{ shown(s.previousLevel) }}</span> to <span class="pill" [class.pill-teal]="direction(s) === 'up'" [class.pill-sun]="direction(s) === 'down'">{{ shown(s.level) }}</span>
               @if (direction(s) === 'up') { <strong class="up">Moved up a level.</strong> }
+            } @else if (s.previousLevel) {
+              <span class="pill pill-teal">{{ shown(s.level) }}</span> (no change)
             } @else {
-              <span class="pill pill-teal">{{ s.level }}</span> (no change)
+              <span class="pill pill-teal">{{ shown(s.level) }}</span>
             }
           </p>
           @if (s.type === 'fluency') {
             <p class="muted">{{ s.accuracy }}% accuracy · {{ s.wcpm }} words correct per minute · {{ s.seconds }} s</p>
           }
           @if (s.card && s.round) {
-            <p class="muted">{{ roundName[s.round] }} · AHA {{ cardLabel(s) }} · the level goes into {{ roundName[s.round] }} on {{ learner()?.name?.split(' ')?.[0] }}’s TaRL tracker.</p>
+            @if (savedFilled(); as f) {
+              <p class="muted">{{ roundName[s.round] }} · AHA {{ cardLabel(s) }}</p>
+              <p class="muted">
+                Filled {{ roundName[s.round] }} on
+                @for (x of f; track $index; let last = $last) { {{ x.tracker }} · {{ x.cls }}@if (!last) {, } }.
+              </p>
+            } @else {
+              <p class="muted">{{ roundName[s.round] }} · AHA {{ cardLabel(s) }} · the level goes into {{ roundName[s.round] }} on {{ learner()?.name?.split(' ')?.[0] }}’s TaRL tracker.</p>
+            }
           }
           <div class="done-actions">
-            <a class="btn btn-ghost" [routerLink]="['/app/learners', s.learnerId]">See {{ learner()?.name?.split(' ')?.[0] }}’s history</a>
-            <a class="btn btn-ghost" routerLink="/app">Go to dashboard</a>
-            <button type="button" class="btn btn-primary" (click)="checkAnother()">Assess another child</button>
+            @if (learner(); as l) {
+              <a class="btn btn-ghost" [routerLink]="['/app/learners', l.id]">See {{ l.name.split(' ')[0] }}’s history</a>
+            }
+            <ng-container *ngTemplateOutlet="doneActions" />
           </div>
         </section>
-      } @else if (!learner()) {
-        <!-- The register: every child against AHA's three assessments for the round, like AHA's tracker sheets. -->
-        <section class="stats" aria-label="Assessed this round">
-          @for (st of regStats(); track st.key) {
-            <div class="stat">
-              <span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path [attr.d]="st.icon" /></svg></span>
-              <div class="stat-body">
-                <strong class="stat-name">{{ st.name }}</strong>
-                @if (st.none) {
-                  <span class="stat-num none">No Midline</span>
-                  <span class="stat-sub">AHA’s Alpabasa has Baseline and Endline only</span>
-                } @else {
+      } @else if (!assessing()) {
+        <!-- The register: every child against AHA's three assessments for the round, like AHA's tracker sheets; or one
+             tracker's list, its rows against the tracker's rounds (names not in Students yet included). -->
+        @if (list()) {
+          <section class="stats" [class.two]="listStats().length === 2" aria-label="Assessed on this tracker">
+            @for (st of listStats(); track st.key) {
+              <div class="stat">
+                <span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path [attr.d]="st.icon" /></svg></span>
+                <div class="stat-body">
+                  <strong class="stat-name">{{ st.name }}</strong>
                   <span class="stat-num"><b>{{ st.done }}</b> of {{ st.total }} assessed</span>
                   <span class="bar" aria-hidden="true"><span [style.width.%]="st.pct"></span></span>
                   <span class="stat-sub">{{ st.total - st.done }} still to assess</span>
-                }
+                </div>
               </div>
-            </div>
-          }
-        </section>
+            }
+          </section>
+        } @else {
+          <section class="stats" aria-label="Assessed this round">
+            @for (st of regStats(); track st.key) {
+              <div class="stat">
+                <span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path [attr.d]="st.icon" /></svg></span>
+                <div class="stat-body">
+                  <strong class="stat-name">{{ st.name }}</strong>
+                  @if (st.none) {
+                    <span class="stat-num none">No Midline</span>
+                    <span class="stat-sub">AHA’s Alpabasa has Baseline and Endline only</span>
+                  } @else {
+                    <span class="stat-num"><b>{{ st.done }}</b> of {{ st.total }} assessed</span>
+                    <span class="bar" aria-hidden="true"><span [style.width.%]="st.pct"></span></span>
+                    <span class="stat-sub">{{ st.total - st.done }} still to assess</span>
+                  }
+                </div>
+              </div>
+            }
+          </section>
+        }
 
         <section class="sheet reg-sheet" aria-label="Assessment register">
           <div class="reg-tools">
-            <div class="seg" role="group" aria-label="Round">
-              @for (r of rounds; track r) {
-                <button type="button" [class.on]="regRound() === r" [attr.aria-pressed]="regRound() === r" (click)="regRound.set(r)">{{ roundName[r] }}</button>
+            <!-- The list: every child, or one TaRL or Alpabasa tracker's rows. -->
+            <label class="reg-list">
+              <span class="tool-label">List</span>
+              <select class="select" (change)="pickList($any($event.target).value)">
+                <option value="" [selected]="!regList()">All children</option>
+                @for (g of listGroups(); track g.type) {
+                  <optgroup [label]="g.name + ' trackers'">
+                    @for (tr of g.trackers; track tr.id) {
+                      <option [value]="tr.id" [selected]="regList() === tr.id">{{ tr.title || tr.program }}</option>
+                    }
+                  </optgroup>
+                }
+              </select>
+            </label>
+            @if (list(); as t) {
+              @if (t.sheets.length > 1) {
+                <label class="reg-class">
+                  <span class="sr-only">Class sheet</span>
+                  <select class="select" (change)="regSheet.set($any($event.target).value)">
+                    <option value="" [selected]="!regSheet()">All class sheets</option>
+                    @for (s of t.sheets; track s.key) {
+                      <option [value]="s.key" [selected]="regSheet() === s.key">{{ s.name }}</option>
+                    }
+                  </select>
+                </label>
               }
-            </div>
-            @if (regClasses().length) {
-              <label class="reg-class">
-                <span class="sr-only">Class</span>
-                <select class="select" [value]="regClass()" (change)="regClass.set($any($event.target).value)">
-                  <option value="">All classes</option>
-                  @if (hasMine()) { <option value="mine">My classes</option> }
-                  @for (c of regClasses(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }
-                </select>
-              </label>
+            } @else {
+              <div class="seg" role="group" aria-label="Round">
+                @for (r of rounds; track r) {
+                  <button type="button" [class.on]="regRound() === r" [attr.aria-pressed]="regRound() === r" (click)="regRound.set(r)">{{ roundName[r] }}</button>
+                }
+              </div>
+              @if (regClasses().length) {
+                <label class="reg-class">
+                  <span class="sr-only">Class</span>
+                  <select class="select" [value]="regClass()" (change)="regClass.set($any($event.target).value)">
+                    <option value="">All classes</option>
+                    @if (hasMine()) { <option value="mine">My classes</option> }
+                    @for (c of regClasses(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }
+                  </select>
+                </label>
+              }
             }
             <label class="find">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5L20 20" /></svg>
-              <span class="sr-only">Find a child</span>
-              <input class="input" type="search" placeholder="Find a child" [value]="findText()" (input)="findText.set($any($event.target).value)" />
+              <span class="sr-only">{{ list() ? 'Find a name' : 'Find a child' }}</span>
+              <input class="input" type="search" [placeholder]="list() ? 'Find a name' : 'Find a child'" [value]="findText()" (input)="findText.set($any($event.target).value)" />
             </label>
             <label class="only-due">
               <input type="checkbox" [checked]="onlyDue()" (change)="onlyDue.set($any($event.target).checked)" />
@@ -156,7 +216,77 @@
           @if (registerProblem()) {
             <p class="reg-msg" role="alert">{{ registerProblem() }}</p>
           }
-          @if (regRows().length) {
+          @if (listProblem()) {
+            <p class="reg-msg" role="alert">{{ listProblem() }}</p>
+          }
+          @if (list(); as t) {
+            <!-- One tracker's list: its rows in the tracker's order, a level or "Assess" for each of its rounds. -->
+            <div class="list-head">
+              <div class="list-title">
+                <strong>{{ t.title || t.program }}</strong>
+                <small>{{ t.program }} · kept by {{ t.ownerName }} · {{ listCount() }}</small>
+              </div>
+              <a class="btn btn-ghost btn-sm" [routerLink]="['/trackers', t.id]">Open the tracker</a>
+            </div>
+            @if (listRows().length) {
+              <div class="table-wrap">
+                <table class="reg">
+                  <thead>
+                    <tr>
+                      <th scope="col">Name on the tracker</th>
+                      <th scope="col">Class sheet</th>
+                      @for (k of t.rounds; track k) { <th scope="col">{{ roundName[k] }}</th> }
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (x of listRows(); track x.key) {
+                      <tr [class.gone]="!!x.r.out">
+                        <th scope="row">
+                          <span class="kid">
+                            <span class="avatar" aria-hidden="true">{{ (x.r.first || x.r.sur).charAt(0) }}</span>
+                            <span class="kid-text">
+                              <strong>{{ x.name }}</strong>
+                              @if (x.r.out) {
+                                <small class="pill pill-grey tag">{{ outName(x.r.out) }}</small>
+                              } @else if (!x.r.lid) {
+                                <small class="pill pill-sun tag">Not in Students yet</small>
+                              } @else if (x.kid; as kid) {
+                                <small>Grade {{ kid.grade }} · {{ kid.level }}</small>
+                              } @else {
+                                <small>In Students</small>
+                              }
+                            </span>
+                          </span>
+                        </th>
+                        <td class="cls">{{ x.s.name }}</td>
+                        @for (k of t.rounds; track k) {
+                          @let v = x.r[k];
+                          <td>
+                            @if (x.r.out || v === 'Dropped') {
+                              <span class="na">{{ isLevel(v) ? shown(v) : v === 'Dropped' ? 'Dropped' : '—' }}</span>
+                            } @else if (isLevel(v)) {
+                              <button type="button" class="result" [class]="'result tone-' + resultTone(listMode(), v)" (click)="startRow(t, x.s, x.r, k)" [attr.aria-label]="x.name + ', ' + roundName[k] + ': ' + shown(v) + '. Assess again'">
+                                <span class="res-level">{{ shown(v) }}</span>
+                              </button>
+                            } @else {
+                              <button type="button" class="assess-btn" (click)="startRow(t, x.s, x.r, k)" [attr.aria-label]="'Assess ' + x.name + ', ' + roundName[k]">
+                                Assess
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+                              </button>
+                            }
+                          </td>
+                        }
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else if (listTotal()) {
+              <p class="reg-msg">No name matches. Clear the search or the filters.</p>
+            } @else {
+              <p class="reg-msg">No names on this tracker yet. Add them on the tracker page, then assess them here.</p>
+            }
+          } @else if (regRows().length) {
             <div class="table-wrap">
               <table class="reg">
                 <thead>
@@ -211,16 +341,20 @@
           }
 
           <div class="reg-foot">
-            <span>Click a result to assess again. Saving fills the round on the child’s tracker.</span>
-            @if (data.learners().length) {
-              <label class="timed">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2.5 2M10 2.5h4" /></svg>
-                <span>Timed reading of a lesson</span>
-                <select class="select" (change)="startTimed($any($event.target).value, $any($event.target))">
-                  <option value="">Choose the child…</option>
-                  @for (l of data.learners(); track l.id) { <option [value]="l.id">{{ l.name }}</option> }
-                </select>
-              </label>
+            @if (list(); as t) {
+              <span>Click a level to assess again. Saving fills that round on the name’s row of {{ t.title || t.program }} only. Names not in Students yet are assessed too, and go into AHA’s file when the tracker is exported.</span>
+            } @else {
+              <span>Click a result to assess again. Saving fills the round on the child’s tracker.</span>
+              @if (data.learners().length) {
+                <label class="timed">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2.5 2M10 2.5h4" /></svg>
+                  <span>Timed reading of a lesson</span>
+                  <select class="select" (change)="startTimed($any($event.target).value, $any($event.target))">
+                    <option value="">Choose the child…</option>
+                    @for (l of data.learners(); track l.id) { <option [value]="l.id">{{ l.name }}</option> }
+                  </select>
+                </label>
+              }
             }
           </div>
         </section>
@@ -231,7 +365,7 @@
             <div class="pick" role="group" aria-label="Language">
               <span class="label">Language</span>
               <div class="seg">
-                @for (l of aha()?.languages ?? []; track l.key) {
+                @for (l of langs(); track l.key) {
                   <button type="button" [class.on]="lang() === l.key" [attr.aria-pressed]="lang() === l.key" (click)="pickLang(l.key)">{{ l.name }}</button>
                 }
               </div>
@@ -661,7 +795,7 @@
         </section>
       }
 
-      @if (alp() && (!learner() || alpSaved())) {
+      @if (alp() && (!assessing() || alpSaved())) {
         <details class="sheet alp-center">
           <summary>
             <span>
@@ -812,7 +946,7 @@
             <span>{{ mode() === 'placement' ? 'Level the child reached' : 'Reading level to record' }}</span>
             <select class="select" [ngModel]="resultLevel()" (ngModelChange)="resultLevel.set($event)" required>
               @if (!resultLevel()) { <option value="" disabled>Choose the level…</option> }
-              @for (lv of levels; track lv) { <option [value]="lv">{{ lv }}</option> }
+              @for (lv of levels; track lv) { <option [value]="lv">{{ shown(lv) }}</option> }
             </select>
           </label>
           <label class="field grow">
@@ -825,3 +959,16 @@
     </footer>
   }
 </div>
+
+<!-- A done card's ways on: the tracker (assessed from its list; first when the teacher came from it), the dashboard, the next one. -->
+<ng-template #doneActions>
+  @if (target(); as t) {
+    <a class="btn" [class.btn-primary]="fromTracker()" [class.btn-ghost]="!fromTracker()" [routerLink]="['/trackers', t.trackerId]" [queryParams]="{ section: t.sheet }">
+      {{ fromTracker() ? 'Back to the tracker' : 'Open the tracker' }}
+    </a>
+  }
+  <a class="btn btn-ghost" routerLink="/app">Go to dashboard</a>
+  <button type="button" class="btn" [class.btn-primary]="!(fromTracker() && target())" [class.btn-ghost]="!!(fromTracker() && target())" (click)="checkAnother()">
+    {{ target() ? 'Assess another name' : 'Assess another child' }}
+  </button>
+</ng-template>
