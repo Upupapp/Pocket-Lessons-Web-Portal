@@ -218,6 +218,8 @@
           ...(r.sc && r.sc.some((v) => v != null) ? { sc: r.sc } : {}), ...(r.rec ? { rec: r.rec } : {}),
           ...(r.joined ? { joined: r.joined } : {}), ...(r.left ? { left: r.left, ...(OUT[r.out] ? { out: r.out } : {}), ...(r.why ? { why: r.why } : {}) } : {}),
           ...(r.lid ? { lid: r.lid } : {}),
+          // Added with "+ Add achiever" on a linked class sheet: the server makes them a child of the class (Plan 02).
+          ...(r.add && !r.lid && s.classId ? { add: true } : {}),
           ...(r.fam ? { fam: r.fam } : {}), ...(r.grp ? { grp: r.grp } : {}), ...(r.as && Object.keys(r.as).length ? { as: r.as } : {}),
         })),
       };
@@ -247,7 +249,7 @@
       for (const [k, list] of Object.entries(e.data.lids || {})) {
         const s = S.secs[k];
         if (!s || !Array.isArray(list) || list.length !== s.rows.length) continue;
-        s.rows.forEach((r, i) => { if (list[i]) r.lid = list[i]; });
+        s.rows.forEach((r, i) => { if (list[i]) { r.lid = list[i]; delete r.add; } });
       }
       lastDoc = JSON.stringify(toDoc());
     });
@@ -938,8 +940,9 @@
     askContacts(list);
     const faint = (t) => `<span class="c-faint">${t}</span>`;
     // The address and the parent's contact: from the family records of the child the row is (once its class is linked).
-    const cells = (r) => {
+    const cells = (r, s) => {
       if (DS !== 'server') return [faint('From the family records'), faint('—')];
+      if (!r.lid && s.classId) return [faint('Not in Students yet: choose who they are in Link to classes'), faint('—')];
       if (!r.lid) return [faint('Link this class to its class in Pocket Lessons (Link to classes) to see it'), faint('—')];
       if (!(r.lid in CONTACTS)) return [faint(CONTACT_ERR ? 'Not loaded' : 'Loading…'), faint(CONTACT_ERR ? 'Not loaded' : 'Loading…')];
       const c = CONTACTS[r.lid];
@@ -950,7 +953,7 @@
     const groups = Object.keys(S.secs).map((k) => ({ s: S.secs[k], rows: list.filter((x) => x.k === k) })).filter((g) => g.rows.length);
     const rows = groups.map(({ s, rows: rs }) => `<tr class="gh"><td colspan="5"><b>${esc(s.name)}</b>${s.teacher ? ` · ${esc(teacherText(s.teacher))}` : ''}</td></tr>`
       + rs.map(({ r, f }) => {
-        const [addr, contact] = cells(r);
+        const [addr, contact] = cells(r, s);
         return `<tr><td><b>${absences(s, r)}</b><span class="sub">${esc(flagWhy(f))}</span></td><td><b>${esc(r.sur)}</b></td><td>${esc(r.first)}${r.mi ? ` ${esc(r.mi)}` : ''}</td>
           <td class="wrap">${addr}</td><td>${contact}</td></tr>`;
       }).join('')).join('');
@@ -1419,7 +1422,7 @@
       const newName = fullName({ sur, first, mi });
       if (isNew) {
         if (s.rows.length >= MAX_ROWS) return dlgErr(d, `AHA's sheet holds ${MAX_ROWS} ${WHOS}${MEAL ? '' : ' in a class'}.`);
-        const row = { sur, first, mi, marks: '.'.repeat(s.dates.length), fut: '.'.repeat((s.futureDates || []).length), notes: {}, bl: 'No Assessment', ml: 'No Assessment', el: 'No Assessment', anec: '', ...(joined ? { joined } : {}) };
+        const row = { sur, first, mi, marks: '.'.repeat(s.dates.length), fut: '.'.repeat((s.futureDates || []).length), notes: {}, bl: 'No Assessment', ml: 'No Assessment', el: 'No Assessment', anec: '', ...(joined ? { joined } : {}), ...(s.classId ? { add: true } : {}) };
         change(`Added ${newName}`, s.name, () => { s.rows.push(row); }, { log: `Added ${newName} as No. ${s.rows.length + 1}${joined ? `, in the class from ${long(joined)}` : ''}` });
         toast(`${newName} added as No. ${s.rows.length}.`, true);
         return;

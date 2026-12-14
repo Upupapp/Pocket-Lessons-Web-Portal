@@ -35,15 +35,17 @@ interface Links {
 
 /**
  * "Link to classes" (Plan 02, step 4): each class sheet of a tracker becomes a class in Pocket Lessons, and each row a
- * child. Rows with the same name as a child are matched; the rest become new children unless a close match is chosen.
- * Once linked, the sheet lists every child enrolled in the class, "+ Add achiever" enrols the child, Dropped ends
- * their enrollment, and every teacher of the class opens the tracker.
+ * child. Rows with the same name as a child are matched. Any other row is the review step's: it stays "not in Students
+ * yet" until someone picks the child, or picks "A new child" on purpose. Children come from AHA's Centralized Database
+ * (the administrator's import, Q20), so a list never makes children by itself. Once linked, the sheet lists every child
+ * enrolled in the class, "+ Add achiever" enrols the child, Dropped ends their enrollment, and every teacher of the class
+ * opens the tracker.
  */
 @Component({
   selector: 'pl-tracker-links',
   imports: [FormsModule, FormDialog],
   template: `
-    <pl-form-dialog #fd title="Link to classes" [wide]="true" lead="Each class sheet becomes a class in Pocket Lessons, and each row a child. Every teacher of the class then opens this tracker." (closed)="closed.emit()">
+    <pl-form-dialog #fd title="Link to classes" [wide]="true" lead="Each class sheet becomes a class in Pocket Lessons, and each row a child already in Students. A name that matches no child stays “not in Students yet” until you choose. Every teacher of the class then opens this tracker." (closed)="closed.emit()">
       @if (!data()) {
         <p class="small muted" role="status">{{ error() || 'Reading the tracker…' }}</p>
       } @else {
@@ -69,7 +71,7 @@ interface Links {
                       @for (c of r.candidates; track c.id) {
                         @if (c.id !== r.lid) { <option [value]="c.id">{{ c.name }}{{ c.classes.length ? ' · ' + c.classes.join(', ') : '' }}{{ c.left ? ' · left' : '' }}</option> }
                       }
-                      @if (r.lid || r.match !== 'none') { <option value="new">A new child</option> }
+                      <option value="new">A new child (not in Students yet)</option>
                     </select>
                   </div>
                 }
@@ -136,7 +138,7 @@ export class TrackerLinks {
     if (r.lid) return `Linked: ${r.candidates.find((c) => c.id === r.lid)?.name ?? r.name}`;
     if (r.match === 'exact') return `Same name: ${r.candidates[0]?.name ?? r.name}`;
     if (r.match === 'several') return 'Two or more children have this name: choose one';
-    return 'A new child';
+    return r.match === 'close' ? 'Not in Students yet: choose a child below, or leave it' : 'Not in Students yet (left unlinked)';
   }
 
   needs(s: LinkSheet, r: LinkRow): boolean {
@@ -147,11 +149,14 @@ export class TrackerLinks {
     const linked = s.rows.filter((r) => r.lid).length;
     const same = s.rows.filter((r) => !r.lid && r.match === 'exact').length;
     const choose = s.rows.filter((r) => this.needs(s, r)).length;
-    const fresh = s.rows.length - linked - same - s.rows.filter((r) => !r.lid && r.match === 'several').length;
+    const picked = (r: LinkRow) => this.rowPick()[`${s.key}|${r.index}`];
+    const fresh = s.rows.filter((r) => picked(r) === 'new').length;
+    const waiting = s.rows.filter((r) => !r.lid && (r.match === 'none' || r.match === 'close') && !picked(r)).length;
     return [
       linked && `${linked} linked`,
       same && `${same} matched by name`,
-      fresh && `${fresh} become new children`,
+      fresh && `${fresh} new ${fresh === 1 ? 'child' : 'children'}`,
+      waiting && `${waiting} not in Students yet`,
       choose && `${choose} to choose (highlighted)`,
     ]
       .filter(Boolean)
