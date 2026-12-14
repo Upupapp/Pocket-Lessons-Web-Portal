@@ -1,7 +1,10 @@
 import type { SubjectKey } from './subjects';
 
-/** Teaching at the Right Level (TaRL) reading levels, lowest to highest. */
-export const LEVELS = ['Beginner', 'Letter', 'Word', 'Paragraph', 'Story'] as const;
+/**
+ * Teaching at the Right Level (TaRL) reading levels, lowest to highest: AHA's six (its answer to Q12 and the level
+ * list of its TaRL Reading and Pagbasa tracker sheets). Saved records always use these English names.
+ */
+export const LEVELS = ['Beginner', 'Letter', 'Word', 'Paragraph', 'Short Story', 'Short Story w/ Comprehension'] as const;
 export type Level = (typeof LEVELS)[number];
 
 export const LEVEL_HINT: Record<Level, string> = {
@@ -9,8 +12,29 @@ export const LEVEL_HINT: Record<Level, string> = {
   Letter: 'Knows letters and their sounds',
   Word: 'Reads simple words',
   Paragraph: 'Reads a short paragraph',
-  Story: 'Reads a short story with understanding',
+  'Short Story': 'Reads a short story',
+  'Short Story w/ Comprehension': 'Reads a short story and answers questions about it',
 };
+
+/** AHA's Filipino names for the reading levels (Q12). AHA gave none for Beginner, so it stays "Beginner". */
+export const LEVEL_FIL: Record<Level, string> = {
+  Beginner: 'Beginner',
+  Letter: 'Titik',
+  Word: 'Salita',
+  Paragraph: 'Maikling Talata',
+  'Short Story': 'Maikling Kwento',
+  'Short Story w/ Comprehension': 'Maikling Kwento na may Pang-unawa',
+};
+
+/** A lesson's level as its teacher reads it: AHA's Filipino name on a Tagalog lesson, the English name on any other. */
+export function levelName(level: Level, language?: string | null): string {
+  return lessonLanguage(language) === 'Tagalog' ? (LEVEL_FIL[level] ?? level) : level;
+}
+
+/** The old fifth level "Story" is AHA's "Short Story" now (records saved before 14 December 2026). */
+export function upgradeLevel(level: string): Level {
+  return (level === 'Story' ? 'Short Story' : level) as Level;
+}
 
 /** AHA's numeracy levels, lowest to highest: a label on Math lessons, like the reading level. */
 export const NUMERACY_LEVELS = ['Beginner', '1-Digit Recognition', '2-Digit Recognition', 'Subtraction', 'Division', 'Word Problem'] as const;
@@ -125,7 +149,7 @@ export interface PairItem {
   word: string;
 }
 
-/** How the child answers a numbered activity: the number pad, word tiles, or 2 to 4 choices. */
+/** How the child answers a numbered activity: the Type pad ("number": number and letter sides), word tiles, or 2 to 4 choices. */
 export type AnswerType = 'number' | 'words' | 'choice';
 
 /**

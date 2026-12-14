@@ -8,13 +8,15 @@ import { Assessment, LEVELS, LEVEL_HINT, Level, daysSince, levelIndex } from '..
 import { Processing } from '../../core/processing';
 
 type Mode = 'placement' | 'fluency';
-type Node = 'paragraph' | 'story' | 'words' | 'letters';
+type Node = 'paragraph' | 'story' | 'comprehension' | 'words' | 'letters';
 
 /**
  * Sample TaRL reading tool in Filipino. AHA should swap these for its official assessment cards.
- * Flow follows the usual TaRL order: start at paragraph, go up to story or down to words, then letters.
+ * Flow follows the usual TaRL order: start at paragraph, go up to the short story or down to words, then letters.
+ * A child who reads the short story is asked about it: AHA's top level is "Short Story w/ Comprehension" (Q12).
+ * `lead` is what the teacher does with the card ("Show the child" when not given).
  */
-const TOOL: Record<Node, { title: string; ask: string; show: string; yes: Node | Level; no: Node | Level }> = {
+const TOOL: Record<Node, { title: string; lead?: string; ask: string; show: string; yes: Node | Level; no: Node | Level }> = {
   paragraph: {
     title: 'Paragraph',
     ask: 'Did the child read the paragraph with 3 mistakes or fewer?',
@@ -23,11 +25,19 @@ const TOOL: Record<Node, { title: string; ask: string; show: string; yes: Node |
     no: 'words',
   },
   story: {
-    title: 'Story',
+    title: 'Short Story',
     ask: 'Did the child read the story with 3 mistakes or fewer?',
     show: 'Maagang gumising si Lito. Nagpunta siya sa palengke kasama ang nanay. Bumili sila ng isda at gulay. Mabigat ang bayong kaya tinulungan ni Lito ang nanay. Pag-uwi, nagluto sila ng masarap na ulam. Masaya ang buong pamilya.',
-    yes: 'Story',
+    yes: 'comprehension',
     no: 'Paragraph',
+  },
+  comprehension: {
+    title: 'Comprehension',
+    lead: 'Ask the child about the story',
+    ask: 'Did the child answer both questions correctly?',
+    show: '1. Saan nagpunta si Lito at ang nanay?\n2. Bakit tinulungan ni Lito ang nanay?',
+    yes: 'Short Story w/ Comprehension',
+    no: 'Short Story',
   },
   words: {
     title: 'Words',

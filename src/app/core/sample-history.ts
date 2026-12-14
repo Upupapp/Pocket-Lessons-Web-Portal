@@ -6,7 +6,7 @@
  * The API server's sample data uses the same rules (src/sample-history.ts in the backend),
  * so both show the same sample school. Keep the two files the same.
  */
-export const LEVEL_ORDER = ['Beginner', 'Letter', 'Word', 'Paragraph', 'Story'] as const;
+export const LEVEL_ORDER = ['Beginner', 'Letter', 'Word', 'Paragraph', 'Short Story', 'Short Story w/ Comprehension'] as const;
 
 export interface SampleCheck {
   id: string;
@@ -29,12 +29,13 @@ const PASSAGES: Record<string, string> = {
   Word: 'Si Mimi ay pusa. Si Mimi ay puti. Gusto ni Mimi ang isda at gatas.',
   Paragraph:
     'Maaga gumising si Lito. Tumulong siya kay Nanay sa kusina. Nagluto sila ng lugaw para sa buong pamilya. Pagkatapos kumain, naglakad si Lito papunta sa paaralan kasama ang kaibigan niya.',
-  Story:
+  'Short Story':
     'Isang umaga, umulan nang malakas sa aming barangay. Hindi makapasok si Ana sa paaralan dahil baha sa kalsada. Binuksan niya ang telepono ni Nanay at pinakinggan ang aralin ni Teacher Ana. Natuto siyang bumasa ng bagong kuwento tungkol sa isang matapang na pagong. Nang humupa ang ulan, ikinuwento niya ito sa mga kapatid niya.',
 };
+PASSAGES['Short Story w/ Comprehension'] = PASSAGES['Short Story'];
 
 /** Words correct per minute a sample child reaches by today, by their current level. */
-const SPEED_TODAY: Record<string, number> = { Word: 27, Paragraph: 45, Story: 64 };
+const SPEED_TODAY: Record<string, number> = { Word: 27, Paragraph: 45, 'Short Story': 64, 'Short Story w/ Comprehension': 70 };
 
 const rank = (level: string) => LEVEL_ORDER.indexOf(level as (typeof LEVEL_ORDER)[number]);
 

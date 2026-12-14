@@ -161,7 +161,7 @@ import { FormDialog } from '../../shared/form-dialog';
     .table-scroll td:first-child { white-space: nowrap; }
     section { margin-bottom: 20px; }
     h2 { font-family: var(--serif); font-size: 20px; margin-bottom: 16px; }
-    .path { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); position: relative; }
+    .path { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); position: relative; }
     .path li { display: grid; justify-items: center; align-content: start; gap: 6px; position: relative; text-align: center; }
     .path li::before { content: ''; position: absolute; top: 18px; left: -50%; width: 100%; height: 4px; background: var(--line); z-index: 0; }
     .path li:first-child::before { display: none; }

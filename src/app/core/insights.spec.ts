@@ -76,9 +76,9 @@ describe('teacher chart numbers', () => {
     const learners = [
       { id: 'a', name: 'Ana', level: 'Word' },
       { id: 'b', name: 'Ben', level: 'Word' },
-      { id: 'c', name: 'Cora', level: 'Story' },
+      { id: 'c', name: 'Cora', level: 'Short Story' },
     ] as Learner[];
-    expect(levelParts(learners).map((p) => p.value)).toEqual([0, 0, 2, 0, 1]);
+    expect(levelParts(learners).map((p) => p.value)).toEqual([0, 0, 2, 0, 1, 0]);
     const speeds = new Map<string, (number | null)[]>([
       ['a', [10, 11, 12, 13, 14, 20]],
       ['b', [30, 30, 30, 30, 28, 25]],
@@ -105,7 +105,7 @@ describe('administrator chart numbers', () => {
 });
 
 describe('sample history', () => {
-  const learners = ['Word', 'Letter', 'Beginner', 'Paragraph', 'Letter', 'Word', 'Story', 'Beginner', 'Word', 'Paragraph', 'Letter', 'Word'].map((level, i) => ({ id: `lrn_seed_${i + 1}`, level }));
+  const learners = ['Word', 'Letter', 'Beginner', 'Paragraph', 'Letter', 'Word', 'Short Story', 'Beginner', 'Word', 'Paragraph', 'Letter', 'Word'].map((level, i) => ({ id: `lrn_seed_${i + 1}`, level }));
   const history = sampleHistory(learners);
 
   it('ends every child at their current level, with records that agree with each other', () => {

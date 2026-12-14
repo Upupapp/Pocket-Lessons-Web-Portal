@@ -158,7 +158,7 @@ const OTHER_CENTER_LEARNERS: [string, [string, number, string, string][]][] = [
       ['Ella Santiago', 1, 'Letter', 'Joy Santiago (mother)'],
       ['Noel Pascual', 2, 'Word', 'Ramon Pascual (father)'],
       ['Grace Tan', 3, 'Word', 'Linda Tan (grandmother)'],
-      ['Inigo Salazar', 4, 'Story', 'Carmen Salazar (mother)'],
+      ['Inigo Salazar', 4, 'Short Story', 'Carmen Salazar (mother)'],
       ['Mae Fernandez', 2, 'Beginner', 'Rico Fernandez (father)'],
       ['Leo Manalo', 3, 'Paragraph', 'Edna Manalo (mother)'],
     ],
@@ -195,7 +195,10 @@ export function upgradeState(state: AdminDemoState): AdminDemoState {
     const { teacherId, ...rest } = c as DClass & { teacherId?: string | null };
     return { ...rest, teacherIds: teacherId ? [teacherId] : [] };
   });
-  return { ...state, classes, students: missing.length ? [...state.students, ...missing] : state.students };
+  // The old fifth level "Story" is AHA's "Short Story" now.
+  const story = <T extends { level: string }>(x: T): T => (x.level === 'Story' ? { ...x, level: 'Short Story' } : x);
+  const students = (missing.length ? [...state.students, ...missing] : state.students).map(story);
+  return { ...state, classes: classes.map(story), students };
 }
 
 /** The same sample records the API's seed creates. */
@@ -208,7 +211,7 @@ export function sampleState(): AdminDemoState {
     ['Paolo Ramos', 4, 'Paragraph', 'Grace Ramos (mother)'],
     ['Liza Mendoza', 2, 'Letter', 'Rey Mendoza (uncle)'],
     ['Carlo Bautista', 3, 'Word', 'Tess Bautista (mother)'],
-    ['Rica Villanueva', 4, 'Story', 'Ana Villanueva (sister, 16)'],
+    ['Rica Villanueva', 4, 'Short Story', 'Ana Villanueva (sister, 16)'],
     ['Joshua Garcia', 1, 'Beginner', 'Rosa Garcia (mother)'],
     ['Nica Flores', 2, 'Word', 'Ben Flores (father)'],
     ['Andrei Torres', 3, 'Paragraph', 'Luz Torres (mother)'],

@@ -28,7 +28,8 @@ describe('a page’s text size on the phone (the phone works it out the same way
     expect(sizes('Beginner')).toEqual([40, 36, 32, 28, 24]);
     expect(sizes('Word')).toEqual([34, 31, 27, 24, 20]);
     expect(sizes('Paragraph')).toEqual([30, 27, 24, 21, 18]);
-    expect(sizes('Story')).toEqual([26, 23, 21, 18, 16]);
+    expect(sizes('Short Story')).toEqual([26, 23, 21, 18, 16]);
+    expect(sizes('Short Story w/ Comprehension')).toEqual([26, 23, 21, 18, 16]);
     expect(textChoices('Paragraph', reading).map((c) => c.label)).toEqual(['Normal · 30 pt', '90% · 27 pt', '80% · 24 pt', '70% · 21 pt', '60% · 18 pt']);
     // A song's lines are at most 30 pt before the page's size.
     expect(textChoices('Beginner', song).map((c) => c.size)).toEqual([30, 27, 24, 21, 18]);

@@ -86,7 +86,7 @@
           <label class="field">
             <span>Reading level (word size)</span>
             <select class="select" [ngModel]="level()" (ngModelChange)="level.set($event)">
-              @for (lv of levels; track lv) { <option [value]="lv">{{ lv }}</option> }
+              @for (lv of levels; track lv) { <option [value]="lv">{{ lvName(lv, language()) }}</option> }
             </select>
             <span class="hint">Sets the size of the words on the phone: Beginner and Letter are biggest.</span>
           </label>
@@ -228,7 +228,7 @@
             <label class="field">
               <span>Reading level</span>
               <select class="select" [ngModel]="level()" (ngModelChange)="level.set($event)">
-                @for (lv of levels; track lv) { <option [value]="lv">{{ lv }}</option> }
+                @for (lv of levels; track lv) { <option [value]="lv">{{ lvName(lv, language()) }}</option> }
               </select>
               <span class="hint">{{ levelHint[level()] }}</span>
             </label>

@@ -6,7 +6,7 @@ import { Router, RouterLink } from '@angular/router';
 import { ImportDraft, ImportDraftData } from '../../core/import-draft';
 import { ImportDialog } from '../../shared/import-dialog';
 import { DataService } from '../../core/data.service';
-import { LEVELS, Lesson, LessonPage, Level, PACK_LIMIT_BYTES, TRASH_DAYS, Unit, formatBytes, languageLabel, plural } from '../../core/models';
+import { LEVELS, Lesson, LessonPage, Level, PACK_LIMIT_BYTES, TRASH_DAYS, Unit, formatBytes, languageLabel, levelName, plural } from '../../core/models';
 import { lessonIssues } from '../../core/lesson-checks';
 import { needsVoice } from '../../core/lesson-parts';
 import { SUBJECTS, SubjectTheme, subjectIcon, subjectOf } from '../../core/subjects';
@@ -106,7 +106,7 @@ type Filter = 'all' | 'draft' | 'published';
                 <div class="u-text">
                   <h3>{{ u.unit.title }}</h3>
                   <p>
-                    {{ u.unit.level }} level · {{ langOf(u.unit.language) }}@if (u.unit.sourceLabel) { · {{ u.unit.sourceLabel }} }@if (u.unit.author) { · by {{ u.unit.author }} }
+                    {{ lvName(u.unit.level, u.unit.language) }} level · {{ langOf(u.unit.language) }}@if (u.unit.sourceLabel) { · {{ u.unit.sourceLabel }} }@if (u.unit.author) { · by {{ u.unit.author }} }
                   </p>
                 </div>
                 <button type="button" class="u-trash" (click)="trashUnit(u.unit)" title="Kept in the Trash for 30 days">
@@ -208,7 +208,7 @@ type Filter = 'all' | 'draft' | 'published';
                 }
               </span>
               <div class="lc-body">
-                <p class="lc-level">{{ l.numeracyLevel ?? l.level + ' level' }}</p>
+                <p class="lc-level">{{ l.numeracyLevel ?? lvName(l.level, l.language) + ' level' }}</p>
                 @if (l.subject) {
                   <p class="lc-world" [title]="w.world"><span>{{ subjectName(l.subject) }}</span></p>
                 } @else {
@@ -333,7 +333,8 @@ type Filter = 'all' | 'draft' | 'published';
     .lc-medal { position: relative; width: 56px; height: 56px; margin: -29px auto 0; flex: none; }
     .lc-medal img { width: 34px; height: 34px; }
     .lc-body { flex: 1; display: flex; flex-direction: column; gap: 7px; padding: 8px 14px 14px; text-align: center; color: var(--deep); }
-    .lc-level { margin: 2px 0 0; font: 700 17px/1.25 var(--serif); color: var(--deep); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* AHA's longer level names ("Maikling Kwento na may Pang-unawa") take a second line rather than being cut. */
+    .lc-level { margin: 2px 0 0; font: 700 17px/1.25 var(--serif); color: var(--deep); text-wrap: balance; overflow-wrap: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     /* The world's name under the level, between two fine rules. */
     .lc-world { margin: -3px 0 0; display: flex; align-items: center; gap: 10px; font: 800 10.5px/1.3 var(--font); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-soft); }
     .lc-world::before, .lc-world::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--hl) 55%, var(--deep))); }
@@ -499,6 +500,8 @@ export class Lessons {
   readonly world = subjectOf;
   /** "Tagalog", "Mother tongue · Cebuano". */
   readonly langOf = languageLabel;
+  /** AHA's Filipino level names on Filipino lessons, the English ones on the rest. */
+  readonly lvName = levelName;
   readonly icon = subjectIcon;
   readonly plural = plural;
   private readonly confirm = inject(Confirm);

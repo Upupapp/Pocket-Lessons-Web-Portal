@@ -95,7 +95,7 @@ export function lessonTextSize(level: string | null | undefined): number {
     case '':
       return 30;
     default:
-      return 26; // Story and Short Story levels
+      return 26; // Short Story, Short Story w/ Comprehension (and an old "Story")
   }
 }
 

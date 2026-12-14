@@ -145,7 +145,7 @@ export const TEXT_SIZES: { levels: string; size: number }[] = [
   { levels: 'Beginner, Letter', size: 40 },
   { levels: 'Word', size: 34 },
   { levels: 'Paragraph', size: 30 },
-  { levels: 'Story', size: 26 },
+  { levels: 'Short Story, Short Story w/ Comprehension', size: 26 },
 ];
 
 /** Which word is lit at a moment of the recording: by the teacher's word timing, or evenly across the recording. */

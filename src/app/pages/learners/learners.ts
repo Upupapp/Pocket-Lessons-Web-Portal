@@ -87,7 +87,8 @@ import { FormDialog } from '../../shared/form-dialog';
     </div>
   `,
   styles: `
-    .groups { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
+    /* All, then AHA's six levels. */
+    .groups { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
     .group { border: 1px solid var(--line); background: var(--white); border-radius: var(--r-md); padding: 12px; text-align: left; cursor: pointer; display: grid; font: 400 13px var(--font); color: var(--muted); }
     .group strong { font: 600 24px var(--font); color: var(--ink); }
     .group.on { border-color: var(--accent); background: var(--accent-tint); color: var(--title); }
@@ -97,7 +98,7 @@ import { FormDialog } from '../../shared/form-dialog';
     .tools .input { max-width: 280px; }
     .name { font-weight: 700; text-decoration: none; }
     .end { text-align: right; }
-    @media (max-width: 959px) { .groups { grid-template-columns: repeat(3, 1fr); } .hide-sm { display: none; } }
+    @media (max-width: 959px) { .groups { grid-template-columns: repeat(4, minmax(0, 1fr)); } .hide-sm { display: none; } }
   `,
 })
 export class Learners {

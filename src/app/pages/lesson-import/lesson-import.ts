@@ -12,7 +12,7 @@ import {
   planUnit,
   suggestedLessonCount,
 } from '../../core/lesson-import';
-import { AnswerType, BlockType, LEVELS, LEVEL_HINT, LessonPage, Level, NUMERACY_HINT, NUMERACY_LEVELS, NumeracyLevel, PASS_MARK, Unit, plural, uid } from '../../core/models';
+import { AnswerType, BlockType, LEVELS, LEVEL_HINT, LessonPage, Level, NUMERACY_HINT, NUMERACY_LEVELS, NumeracyLevel, PASS_MARK, Unit, levelName, plural, uid } from '../../core/models';
 import { ANSWER_TYPES, MathLesson, setsOf } from '../../core/math-import';
 import { apiMode } from '../../core/api';
 import { Processing } from '../../core/processing';
@@ -39,6 +39,8 @@ export class LessonImport {
   private readonly processing = inject(Processing);
 
   readonly levels = LEVELS;
+  /** AHA's Filipino level names on Filipino lessons, the English ones on the rest. */
+  readonly lvName = levelName;
   readonly levelHint = LEVEL_HINT;
   readonly perLesson = WORDS_PER_LESSON;
   readonly passMark = PASS_MARK;
@@ -60,7 +62,7 @@ export class LessonImport {
   });
   readonly answerTypes = ANSWER_TYPES;
   readonly title = signal('');
-  readonly level = signal<Level>('Story');
+  readonly level = signal<Level>('Short Story');
   /** AHA Math files: the lessons' numeracy level (optional; it can be set later in each lesson). */
   readonly numeracyLevel = signal<NumeracyLevel | ''>('');
   readonly numeracyLevels = NUMERACY_LEVELS;

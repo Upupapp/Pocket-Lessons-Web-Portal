@@ -17,7 +17,8 @@ export const CHART = {
   waiting: '#e0a21b',
   off: '#7e8a84',
   /** Beginner → Story, light to dark (one hue, monotone lightness). */
-  levels: ['#86bfa9', '#5da58c', '#3b8a70', '#216f57', '#0f5241'],
+  // AHA's six reading levels, light to dark: the same greens as the tracker sheet's level dots.
+  levels: ['#b5dccb', '#86bfa9', '#5da58c', '#3b8a70', '#216f57', '#0f5241'],
 } as const;
 
 export interface WeekBucket {
