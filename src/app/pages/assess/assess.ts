@@ -3,18 +3,22 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { DataService } from '../../core/data.service';
-import { AhaCard, AhaCards, AhaLang, ROUND_NAME, Round, roundNow } from '../../core/aha-cards';
+import { AhaCard, AhaCards, AhaLang, NumCard, NumCards, NumLang, ROUND_NAME, Round, roundNow } from '../../core/aha-cards';
 import { api, apiMode } from '../../core/api';
-import { Assessment, LEVELS, LEVEL_HINT, Level, daysSince, levelIndex } from '../../core/models';
+import { Assessment, LEVELS, LEVEL_HINT, Level, NUMERACY_LEVELS, NumeracyLevel, daysSince, levelIndex, uid } from '../../core/models';
 import { Processing } from '../../core/processing';
 
-type Mode = 'placement' | 'fluency';
+type Mode = 'placement' | 'fluency' | 'numeracy';
 
 /**
  * The reading-level check reads from AHA's TaRL Literacy cards (Plan 05, step 8): the teacher picks Filipino, Cebuano
  * or English and card 1, 2 or 3, the child reads, and the teacher marks what the child read: the short story, the two
  * questions about it, the paragraph, and each word and letter. AHA gave no pass marks, so the teacher picks the level
  * the child reached. A check for a round fills that round on the child's TaRL tracker (on the server).
+ *
+ * The numeracy test (Plan 05, step 7) works the same way on AHA's TaRL Numeracy cards (Filipino or English): the
+ * teacher marks the numbers read and the sums answered right, picks the numeracy level, and the server fills the
+ * round on the child's TaRL Numeracy tracker. It is saved apart from the reading checks.
  */
 @Component({
   selector: 'pl-assess',
@@ -66,6 +70,30 @@ export class Assess {
     ].join(' · ');
   });
 
+  // Numeracy: AHA's numeracy cards (from the server), the card picked, what the teacher marked, and the level
+  readonly numeracyLevels = NUMERACY_LEVELS;
+  readonly num = signal<NumCards | null>(null);
+  readonly numProblem = signal('');
+  readonly numLang = signal<NumLang>('fil');
+  readonly numCard = computed<NumCard | undefined>(() => this.num()?.cards.find((c) => c.lang === this.numLang() && c.no === this.cardNo()));
+  readonly numTitle = computed(() => this.num()?.languages.find((l) => l.key === this.numLang())?.title ?? '');
+  readonly oneRead = signal<Set<number>>(new Set());
+  readonly twoRead = signal<Set<number>>(new Set());
+  readonly subRight = signal<boolean[]>([false, false]);
+  readonly divRight = signal<boolean[]>([false, false]);
+  readonly probRight = signal<boolean[]>([false, false]);
+  readonly numLevel = signal<NumeracyLevel | ''>('');
+  readonly numSaved = signal<{ level: NumeracyLevel; round: Round; card: string; filled: { tracker: string; cls: string }[] } | null>(null);
+  readonly numSummary = computed(() =>
+    [
+      `${this.oneRead().size} of 8 one-digit numbers`,
+      `${this.twoRead().size} of 10 two-digit numbers`,
+      `${this.subRight().filter(Boolean).length} of 2 subtractions`,
+      `${this.divRight().filter(Boolean).length} of 2 divisions`,
+      `${this.probRight().filter(Boolean).length} of 2 word problems`,
+    ].join(' · '),
+  );
+
   // Fluency
   readonly sources = computed(() =>
     this.data.lessons().map((l) => ({ id: l.id, label: `${l.title || 'Untitled'} (${l.level})`, text: l.pages.map((p) => p.text).join(' ').trim() })),
@@ -101,16 +129,23 @@ export class Assess {
       const mode = this.modeParam();
       untracked(() => {
         if (id && this.data.learner(id)) this.choose(id);
-        if (mode === 'fluency') this.mode.set('fluency');
+        if (mode === 'fluency' || mode === 'numeracy') this.mode.set(mode);
       });
     });
     inject(DestroyRef).onDestroy(() => clearInterval(this.timer));
-    if (apiMode)
+    if (apiMode) {
       api.get<AhaCards>('/assessments/cards').then(
         (c) => this.aha.set(c),
         () => this.ahaProblem.set('AHA’s reading cards could not be loaded. Check your connection and open this page again.'),
       );
-    else this.ahaProblem.set('AHA’s reading cards come from the Pocket Lessons server. Open the portal signed in to the server.');
+      api.get<NumCards>('/numeracy-checks/cards').then(
+        (c) => this.num.set(c),
+        () => this.numProblem.set('AHA’s numeracy cards could not be loaded. Check your connection and open this page again.'),
+      );
+    } else {
+      this.ahaProblem.set('AHA’s reading cards come from the Pocket Lessons server. Open the portal signed in to the server.');
+      this.numProblem.set('AHA’s numeracy cards come from the Pocket Lessons server. Open the portal signed in to the server.');
+    }
   }
 
   daysSince = daysSince;
@@ -137,12 +172,23 @@ export class Assess {
     this.clearMarks();
   }
 
+  pickNumLang(l: NumLang): void {
+    this.numLang.set(l);
+    this.clearMarks();
+  }
+
+  /** Ticks one of two answers right (a numeracy card's subtractions, divisions or word problems). */
+  toggleRight(which: 'sub' | 'div' | 'prob', i: number): void {
+    const s = which === 'sub' ? this.subRight : which === 'div' ? this.divRight : this.probRight;
+    s.update((q) => q.map((v, k) => (k === i ? !v : v)));
+  }
+
   toggleQuestion(i: number): void {
     this.questionsRight.update((q) => q.map((v, k) => (k === i ? !v : v)));
   }
 
-  toggleIn(which: 'words' | 'letters', i: number): void {
-    const s = which === 'words' ? this.wordsRead : this.lettersRead;
+  toggleIn(which: 'words' | 'letters' | 'one' | 'two', i: number): void {
+    const s = { words: this.wordsRead, letters: this.lettersRead, one: this.oneRead, two: this.twoRead }[which];
     const next = new Set(s());
     if (next.has(i)) next.delete(i);
     else next.add(i);
@@ -155,6 +201,11 @@ export class Assess {
     this.paragraphRead.set(false);
     this.wordsRead.set(new Set());
     this.lettersRead.set(new Set());
+    this.oneRead.set(new Set());
+    this.twoRead.set(new Set());
+    this.subRight.set([false, false]);
+    this.divRight.set([false, false]);
+    this.probRight.set([false, false]);
   }
 
   // ---------- Fluency ----------
@@ -194,7 +245,8 @@ export class Assess {
 
   canSave = computed(() => {
     if (!this.learner()) return false;
-    return this.mode() === 'placement' ? !!this.card() : this.phase() === 'done';
+    const m = this.mode();
+    return m === 'placement' ? !!this.card() : m === 'numeracy' ? !!this.numCard() : this.phase() === 'done';
   });
 
   /** Saving the check behind the loader: scored, saved, and the child's reading level updated. */
@@ -264,6 +316,52 @@ export class Assess {
     if (saved) this.saved.set(saved);
   }
 
+  /** Saving the numeracy test on the server, which fills the round on the child's TaRL Numeracy tracker. */
+  async saveNumeracy(event?: Event): Promise<void> {
+    const l = this.learner();
+    const level = this.numLevel();
+    const card = this.numCard();
+    if (!l || !level || !card) return;
+    const round = this.round();
+    const label = `${card.lang === 'fil' ? 'Pagbilang' : 'Numeracy'} card ${card.no}`;
+    let filled: { tracker: string; cls: string }[] | undefined;
+    await this.processing.run({
+      title: 'Saving the numeracy test',
+      detail: l.name,
+      from: event,
+      steps: [
+        { label: 'Recording the numeracy level', detail: `${level} · ${ROUND_NAME[round]}` },
+        {
+          label: 'Saving to the Pocket Lessons server',
+          run: async () => {
+            filled ??= (
+              await api.put<{ filled: { tracker: string; cls: string }[] }>(`/numeracy-checks/${uid('num')}`, {
+                learnerId: l.id,
+                date: new Date().toISOString(),
+                language: card.lang,
+                card: card.no,
+                round,
+                level,
+                marks: {
+                  oneDigit: [...this.oneRead()].sort((a, b) => a - b),
+                  twoDigit: [...this.twoRead()].sort((a, b) => a - b),
+                  subtraction: this.subRight(),
+                  division: this.divRight(),
+                  problems: this.probRight(),
+                },
+                note: this.note.trim(),
+                by: this.auth.user()?.name ?? 'Teacher',
+              })
+            ).filled;
+          },
+        },
+        { label: `Filling ${ROUND_NAME[round]} on the TaRL Numeracy tracker`, detail: `${l.name}’s row on the class’s tracker` },
+      ],
+      done: { title: 'Numeracy test saved', detail: `${l.name}: ${level}` },
+    });
+    if (filled) this.numSaved.set({ level, round, card: label, filled });
+  }
+
   checkAnother(): void {
     this.learnerId.set('');
     this.resetAll();
@@ -291,5 +389,7 @@ export class Assess {
     this.seconds.set(0);
     this.note = '';
     this.saved.set(null);
+    this.numSaved.set(null);
+    this.numLevel.set('');
   }
 }
