@@ -302,8 +302,8 @@ for (const [w, h, touch] of WIDTHS) {
     await record(page, '11-learners', w, h, touch);
     const lid = await page.evaluate(() => JSON.parse(localStorage.getItem('pl.v1.learners') || '[]')[0]?.id);
     if (lid) { await go('/app/learners/' + lid); await record(page, '12-learner-detail', w, h, touch); }
-    await go('/app/assess');
-    await record(page, '13-check-reading', w, h, touch);
+    await go('/assessment');
+    await record(page, '13-assessments', w, h, touch);
   } catch (e) {
     console.log('\nteacher screens stopped at', w, String(e).slice(0, 200));
   }

@@ -1,499 +1,661 @@
-<div class="page-head">
-  <div>
-    <h1>Assess a child</h1>
-    <p>AHA's TaRL Literacy, TaRL Numeracy and Alpabasa Assessments, or a timed reading of a lesson. Results go to the child's history and the class's tracker.</p>
+<header class="topbar">
+  <pl-wave-band variant="bar" />
+  <a routerLink="/app" class="tb-back" title="Back to the dashboard">
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg><span class="tb-back-text">Dashboard</span>
+  </a>
+  <span class="tb-rule" aria-hidden="true"></span>
+  <div class="tb-name">
+    <h1 class="tb-title">Assessments</h1>
+    <span class="tb-sub">{{ subtitle() }}</span>
   </div>
-</div>
+</header>
 
-@if (alpSaved(); as a) {
-  <section class="card done">
-    <div class="done-icon" aria-hidden="true">✓</div>
-    <div>
-      <h2>Saved for {{ learner()?.name }}</h2>
-      <p>{{ alpRoundName[a.round] }}: <span class="pill" [class.pill-teal]="a.score.category !== 'No Assessment'" [class.pill-grey]="a.score.category === 'No Assessment'">{{ a.score.category }}</span> · {{ pctText(a.score.pct) }}</p>
-      <p class="muted">
-        Phonological Awareness {{ pctText(a.score.paPct) }}@if (a.score.bands.pa) { ({{ a.score.bands.pa }})} · Letter-Sound Knowledge {{ pctText(a.score.lskPct) }}@if (a.score.bands.lsk) { ({{ a.score.bands.lsk }})} · Decoding
-        {{ pctText(a.score.decPct) }}@if (a.score.bands.dec) { ({{ a.score.bands.dec }})}
-      </p>
-      @if (a.score.category === 'No Assessment') {
-        <p class="muted">A part with nothing marked is N/A in AHA’s file, so this assessment is “No Assessment” and the Alpabasa tracker keeps its level.</p>
-      } @else if (a.filled.length) {
-        <p class="muted">
-          Filled {{ alpRoundName[a.round] }} on
-          @for (f of a.filled; track $index; let last = $last) { {{ f.tracker }} · {{ f.cls }}@if (!last) {, } }.
-        </p>
-      } @else {
-        <p class="muted">No Alpabasa tracker of a class you teach has {{ learner()?.name?.split(' ')?.[0] }} on it this school year, so no tracker was filled.</p>
-      }
-      <div class="row">
-        <button type="button" class="btn btn-primary" (click)="checkAnother()">Assess another child</button>
-      </div>
-    </div>
-  </section>
-} @else if (numSaved(); as n) {
-  <section class="card done">
-    <div class="done-icon" aria-hidden="true">✓</div>
-    <div>
-      <h2>Saved for {{ learner()?.name }}</h2>
-      <p>Numeracy level: <span class="pill pill-teal">{{ n.level }}</span></p>
-      <p class="muted">{{ roundName[n.round] }} · AHA {{ n.card }}</p>
-      @if (n.filled.length) {
-        <p class="muted">
-          Filled {{ roundName[n.round] }} on
-          @for (f of n.filled; track $index; let last = $last) { {{ f.tracker }} · {{ f.cls }}@if (!last) {, } }.
-        </p>
-      } @else {
-        <p class="muted">No TaRL Numeracy tracker of a class you teach has {{ learner()?.name?.split(' ')?.[0] }} on it this school year, so no tracker was filled.</p>
-      }
-      <div class="row">
-        <button type="button" class="btn btn-primary" (click)="checkAnother()">Assess another child</button>
-      </div>
-    </div>
-  </section>
-} @else if (saved(); as s) {
-  <section class="card done">
-    <div class="done-icon" aria-hidden="true">✓</div>
-    <div>
-      <h2>Saved for {{ learner()?.name }}</h2>
-      <p>
-        Reading level:
-        @if (s.previousLevel && s.previousLevel !== s.level) {
-          <span class="pill pill-grey">{{ s.previousLevel }}</span> → <span class="pill" [class.pill-teal]="direction(s) === 'up'" [class.pill-sun]="direction(s) === 'down'">{{ s.level }}</span>
-          @if (direction(s) === 'up') { <strong class="up">Moved up a level.</strong> }
-        } @else {
-          <span class="pill pill-teal">{{ s.level }}</span> (no change)
-        }
-      </p>
-      @if (s.type === 'fluency') {
-        <p class="muted">{{ s.accuracy }}% accuracy · {{ s.wcpm }} words correct per minute · {{ s.seconds }} s</p>
-      }
-      @if (s.card && s.round) {
-        <p class="muted">{{ roundName[s.round] }} · AHA {{ cardLabel(s) }} · the level goes into {{ roundName[s.round] }} on {{ learner()?.name?.split(' ')?.[0] }}’s TaRL tracker.</p>
-      }
-      <div class="row">
-        <a class="btn btn-ghost" [routerLink]="['/app/learners', s.learnerId]">See {{ learner()?.name?.split(' ')?.[0] }}'s history</a>
-        <button type="button" class="btn btn-primary" (click)="checkAnother()">Assess another child</button>
-      </div>
-    </div>
-  </section>
-} @else {
-  <div class="grid">
-    <section class="card who">
-      <h2>1. Choose the child</h2>
-      <label class="field">
-        <span class="sr-only">Learner</span>
-        <select class="select" [ngModel]="learnerId()" (ngModelChange)="choose($event)">
-          <option value="">Select a learner…</option>
-          @for (l of data.learners(); track l.id) {
-            <option [value]="l.id">{{ l.name }} · Grade {{ l.grade }} · {{ l.level }}</option>
-          }
-        </select>
-      </label>
-      @if (learner(); as l) {
-        <div class="learner">
-          <span class="avatar" aria-hidden="true">{{ l.name.charAt(0) }}</span>
-          <div>
-            <strong>{{ l.name }}</strong>
-            <span class="small muted">Grade {{ l.grade }} · now at <b>{{ l.level }}</b></span>
-            <span class="small muted">
-              @if (lastCheck(); as c) { Last assessed {{ daysSince(c.date) }} days ago } @else { Not assessed yet }
-            </span>
-          </div>
-        </div>
-      }
-
-      <h2 class="mt">2. Choose the assessment</h2>
-      <div class="modes">
-        <button type="button" class="mode" [class.on]="mode() === 'placement'" (click)="setMode('placement')">
-          <strong>TaRL Literacy Assessment</strong>
-          <span>The child reads AHA’s TaRL card; you mark it and record the level for the round.</span>
-        </button>
-        <button type="button" class="mode" [class.on]="mode() === 'fluency'" (click)="setMode('fluency')">
-          <strong>Timed reading</strong>
-          <span>Child reads a lesson aloud; tap missed words. Accuracy and speed.</span>
-        </button>
-        <button type="button" class="mode" [class.on]="mode() === 'numeracy'" (click)="setMode('numeracy')">
-          <strong>TaRL Numeracy Assessment</strong>
-          <span>The child answers AHA’s TaRL Numeracy card; you mark it and record the level for the round.</span>
-        </button>
-        <button type="button" class="mode" [class.on]="mode() === 'alpabasa'" (click)="setMode('alpabasa')">
-          <strong>Alpabasa Assessment</strong>
-          <span>Sounds, letters and words from AHA’s Center-based Alpabasa Assessment Tracker. Scored as AHA’s file does; fills the Alpabasa tracker.</span>
-        </button>
-      </div>
-    </section>
-
-    <section class="card work" [class.disabled]="!learner()">
-      @if (!learner()) {
-        <div class="empty">Choose a child first.</div>
-      } @else if (mode() === 'placement') {
-        <!-- TaRL placement on AHA's cards -->
-        <div class="picks">
-          <div class="pick" role="group" aria-label="Language">
-            <span class="label">Language</span>
-            <div class="seg">
-              @for (l of aha()?.languages ?? []; track l.key) {
-                <button type="button" [class.on]="lang() === l.key" [attr.aria-pressed]="lang() === l.key" (click)="pickLang(l.key)">{{ l.name }}</button>
-              }
-            </div>
-          </div>
-          <div class="pick" role="group" aria-label="Card">
-            <span class="label">AHA card</span>
-            <div class="seg">
-              @for (n of [1, 2, 3]; track n) {
-                <button type="button" [class.on]="cardNo() === n" [attr.aria-pressed]="cardNo() === n" (click)="pickCard(n)">Card {{ n }}</button>
-              }
-            </div>
-          </div>
-          <div class="pick" role="group" aria-label="Round">
-            <span class="label">Round</span>
-            <div class="seg">
-              @for (r of rounds; track r) {
-                <button type="button" [class.on]="round() === r" [attr.aria-pressed]="round() === r" (click)="round.set(r)">{{ roundName[r] }}</button>
-              }
-            </div>
-          </div>
-        </div>
-
-        @if (card(); as c) {
-          <p class="small muted">The child reads from the card. Tap what the child read; tap again to undo.</p>
-          <article class="aha-card" [attr.lang]="c.lang">
-            <section class="part">
-              <header>
-                <h3>{{ heads()?.story }}</h3>
-                <button type="button" class="tick" [class.on]="storyRead()" [attr.aria-pressed]="storyRead()" (click)="storyRead.set(!storyRead())">Read the story</button>
-              </header>
-              <div class="story">
-                @for (p of c.story; track $index) { <p>{{ p }}</p> }
-              </div>
-            </section>
-            <section class="part">
-              @if (heads()?.questions) {
-                <header><h3>{{ heads()?.questions }}</h3></header>
-              } @else {
-                <hr class="dash" />
-              }
-              <ol class="qs">
-                @for (q of c.questions; track $index; let i = $index) {
-                  <li>
-                    <span>{{ q }}</span>
-                    <button type="button" class="tick" [class.on]="questionsRight()[i]" [attr.aria-pressed]="questionsRight()[i]" (click)="toggleQuestion(i)">Answered right</button>
-                  </li>
-                }
-              </ol>
-            </section>
-            <section class="part">
-              <header>
-                <h3>{{ heads()?.paragraph }}</h3>
-                <button type="button" class="tick" [class.on]="paragraphRead()" [attr.aria-pressed]="paragraphRead()" (click)="paragraphRead.set(!paragraphRead())">Read the paragraph</button>
-              </header>
-              <div class="para">
-                @for (line of c.paragraph; track $index) { <span>{{ line }}</span> }
-              </div>
-            </section>
-            <section class="part">
-              <header>
-                <h3>{{ heads()?.words }}</h3>
-                <span class="count">{{ wordsRead().size }} of 9 read</span>
-              </header>
-              <div class="tiles words">
-                @for (w of c.words; track $index; let i = $index) {
-                  <button type="button" class="tile" [class.on]="wordsRead().has(i)" [attr.aria-pressed]="wordsRead().has(i)" (click)="toggleIn('words', i)">{{ w }}</button>
-                }
-              </div>
-            </section>
-            <section class="part">
-              <header>
-                <h3>{{ heads()?.letters }}</h3>
-                <span class="count">{{ lettersRead().size }} of 10 read</span>
-              </header>
-              <div class="tiles letters">
-                @for (x of c.letters; track $index; let i = $index) {
-                  <button type="button" class="tile" [class.on]="lettersRead().has(i)" [attr.aria-pressed]="lettersRead().has(i)" (click)="toggleIn('letters', i)">{{ x }}</button>
-                }
-              </div>
-            </section>
-          </article>
-          <p class="small muted">From AHA’s TaRL Literacy Assessment Tools (FY 2026), word for word.</p>
-        } @else if (ahaProblem()) {
-          <div class="empty">{{ ahaProblem() }}</div>
-        } @else {
-          <div class="empty">Loading AHA’s reading cards…</div>
-        }
-      } @else if (mode() === 'numeracy') {
-        <!-- Numeracy test on AHA's cards -->
-        <div class="picks">
-          <div class="pick" role="group" aria-label="Language">
-            <span class="label">Language</span>
-            <div class="seg">
-              @for (l of num()?.languages ?? []; track l.key) {
-                <button type="button" [class.on]="numLang() === l.key" [attr.aria-pressed]="numLang() === l.key" (click)="pickNumLang(l.key)">{{ l.name }}</button>
-              }
-            </div>
-          </div>
-          <div class="pick" role="group" aria-label="Card">
-            <span class="label">AHA card</span>
-            <div class="seg">
-              @for (n of [1, 2, 3]; track n) {
-                <button type="button" [class.on]="cardNo() === n" [attr.aria-pressed]="cardNo() === n" (click)="pickCard(n)">Card {{ n }}</button>
-              }
-            </div>
-          </div>
-          <div class="pick" role="group" aria-label="Round">
-            <span class="label">Round</span>
-            <div class="seg">
-              @for (r of rounds; track r) {
-                <button type="button" [class.on]="round() === r" [attr.aria-pressed]="round() === r" (click)="round.set(r)">{{ roundName[r] }}</button>
-              }
-            </div>
-          </div>
-        </div>
-
-        @if (numCard(); as c) {
-          <p class="small muted">The child reads and answers from the card. Tap what the child got right; tap again to undo.</p>
-          <article class="aha-card" [attr.lang]="c.lang">
-            <p class="set-title">{{ numTitle() }}</p>
-            <div class="num-grid">
-              <section class="part">
-                <header>
-                  <h3>{{ num()?.heads?.oneDigit }}</h3>
-                  <span class="count">{{ oneRead().size }} of 8</span>
-                </header>
-                <div class="tiles pairs">
-                  @for (x of c.oneDigit; track $index; let i = $index) {
-                    <button type="button" class="tile" [class.on]="oneRead().has(i)" [attr.aria-pressed]="oneRead().has(i)" (click)="toggleIn('one', i)">{{ x }}</button>
-                  }
-                </div>
-              </section>
-              <section class="part">
-                <header>
-                  <h3>{{ num()?.heads?.twoDigit }}</h3>
-                  <span class="count">{{ twoRead().size }} of 10</span>
-                </header>
-                <div class="tiles pairs">
-                  @for (x of c.twoDigit; track $index; let i = $index) {
-                    <button type="button" class="tile" [class.on]="twoRead().has(i)" [attr.aria-pressed]="twoRead().has(i)" (click)="toggleIn('two', i)">{{ x }}</button>
-                  }
-                </div>
-              </section>
-              <section class="part">
-                <header><h3>{{ num()?.heads?.subtraction }}</h3></header>
-                @for (p of c.subtraction; track $index; let i = $index) {
-                  <div class="sum-item">
-                    <div class="sum" [attr.aria-label]="p[0] + ' minus ' + p[1]">
-                      <span>{{ p[0] }}</span>
-                      <span><i aria-hidden="true">−</i>{{ p[1] }}</span>
-                    </div>
-                    <button type="button" class="tick" [class.on]="subRight()[i]" [attr.aria-pressed]="subRight()[i]" (click)="toggleRight('sub', i)">Answered right</button>
-                  </div>
-                }
-              </section>
-              <section class="part">
-                <header><h3>{{ num()?.heads?.division }}</h3></header>
-                @for (p of c.division; track $index; let i = $index) {
-                  <div class="sum-item">
-                    <div class="div" [attr.aria-label]="p[0] + ' divided by ' + p[1]">
-                      <span class="dv">{{ p[1] }}</span><span class="dd">{{ p[0] }}</span>
-                    </div>
-                    <button type="button" class="tick" [class.on]="divRight()[i]" [attr.aria-pressed]="divRight()[i]" (click)="toggleRight('div', i)">Answered right</button>
-                  </div>
-                }
-              </section>
-            </div>
-            <section class="part">
-              <header><h3>{{ num()?.heads?.problems }}</h3></header>
-              <ol class="qs">
-                @for (q of c.problems; track $index; let i = $index) {
-                  <li>
-                    <span>{{ q }}</span>
-                    <button type="button" class="tick" [class.on]="probRight()[i]" [attr.aria-pressed]="probRight()[i]" (click)="toggleRight('prob', i)">Answered right</button>
-                  </li>
-                }
-              </ol>
-            </section>
-          </article>
-          <p class="small muted">From AHA’s TaRL Numeracy Assessment Tools (FY 2026), as printed.</p>
-        } @else if (numProblem()) {
-          <div class="empty">{{ numProblem() }}</div>
-        } @else {
-          <div class="empty">Loading AHA’s numeracy cards…</div>
-        }
-      } @else if (mode() === 'alpabasa') {
-        <!-- AHA's Alpabasa test, item for item as AHA's Center-based Alpabasa Assessment Tracker -->
-        <div class="picks">
-          <div class="pick" role="group" aria-label="Round">
-            <span class="label">Round</span>
-            <div class="seg">
-              @for (r of alpRounds; track r) {
-                <button type="button" [class.on]="alpRound() === r" [attr.aria-pressed]="alpRound() === r" (click)="alpRound.set(r)">{{ alpRoundName[r] }}</button>
-              }
-            </div>
-          </div>
-        </div>
-
-        @if (alp(); as a) {
-          @let m = alpMarks();
-          @let sc = alpScore();
-          <p class="small muted">Show the child each picture and letter; where there is no picture, say the item aloud. Mark what the child answered; tap a mark again to clear it.</p>
-          <article class="aha-card alp">
-            <p class="set-title">{{ a.parts.pa.slide }}</p>
-            <section class="part">
-              <header>
-                <h3>{{ a.parts.pa.name }}</h3>
-                <span class="count">{{ sc.paTotal ?? 'N/A' }} of 12 · {{ pctText(sc.paPct) }}</span>
-              </header>
-              <p class="small muted">{{ a.parts.pa.scoring }}</p>
-              <div class="skills">
-                @for (sk of a.skills; track sk.key; let si = $index) {
-                  <div class="skill">
-                    <div class="skill-head">
-                      <h4>{{ sk.slide }}</h4>
-                      <span class="muted small">{{ sk.name }} · TOTAL {{ sc.skills[si] ?? 'N/A' }}</span>
-                    </div>
-                    <div class="items">
-                      @for (it of sk.items; track $index; let ii = $index) {
-                        @let i = si * 2 + ii;
-                        <div class="item">
-                          @if (picture(it.pic); as src) {
-                            <img [src]="src" [alt]="'AHA slide for ' + it.label" />
-                          } @else {
-                            <div class="say">Say aloud</div>
-                          }
-                          <span class="item-label">{{ it.label }}</span>
-                          <div class="rw">
-                            <button type="button" class="mk ok" [class.on]="m.pa[i] === 1" [attr.aria-pressed]="m.pa[i] === 1" (click)="markRight('pa', i, 1)">✓ 1</button>
-                            <button type="button" class="mk no" [class.on]="m.pa[i] === 0" [attr.aria-pressed]="m.pa[i] === 0" (click)="markRight('pa', i, 0)">✗ 0</button>
-                          </div>
-                        </div>
-                      }
-                    </div>
-                  </div>
-                }
-              </div>
-            </section>
-            <p class="set-title">{{ a.parts.lsk.slide }}</p>
-            <section class="part">
-              <header>
-                <h3>{{ a.parts.lsk.name }}</h3>
-                <span class="count">{{ (sc.small?.two ?? 0) + (sc.capital?.two ?? 0) }} of 56 with name and sound · {{ pctText(sc.lskPct) }}</span>
-              </header>
-              <p class="small muted">2 = name and sound · 1n = name only · 1s = sound only · 0 = no answer</p>
-              @for (w of letterSets; track w) {
-                <div class="skill-head">
-                  <h4>{{ a[w].slide }}</h4>
-                  <button type="button" class="link small" (click)="restOfLettersNoAnswer(w)">Mark the letters left “0”</button>
-                </div>
-                <div class="letter-grid">
-                  @for (it of a[w].items; track $index; let i = $index) {
-                    <div class="letter" [class.done]="m[w][i] != null">
-                      <span class="glyph">{{ it.show ?? it.label }}</span>
-                      <div class="lm">
-                        @for (lm of letterMarks; track lm.mark) {
-                          <button type="button" [class.on]="m[w][i] === lm.mark" [attr.aria-pressed]="m[w][i] === lm.mark" [attr.aria-label]="(it.show ?? it.label) + ': ' + lm.title" [title]="lm.title" (click)="markLetter(w, i, lm.mark)">{{ lm.mark }}</button>
-                        }
-                      </div>
-                    </div>
-                  }
-                </div>
-              }
-            </section>
-            <section class="part">
-              <header>
-                <h3>{{ a.parts.dec.name }}</h3>
-                <span class="count">{{ (sc.decodable ?? 0) + (sc.sight ?? 0) }} of 10 · {{ pctText(sc.decPct) }}</span>
-              </header>
-              <div class="word-sets">
-                @for (w of wordSets; track w) {
-                  <div>
-                    <h4>{{ a[w].name }}</h4>
-                    <div class="word-list">
-                      @for (it of a[w].items; track $index; let i = $index) {
-                        <div class="word">
-                          <span class="glyph">{{ it.label }}</span>
-                          <div class="rw">
-                            <button type="button" class="mk ok" [class.on]="m[w][i] === 1" [attr.aria-pressed]="m[w][i] === 1" (click)="markRight(w, i, 1)">✓ 1</button>
-                            <button type="button" class="mk no" [class.on]="m[w][i] === 0" [attr.aria-pressed]="m[w][i] === 0" (click)="markRight(w, i, 0)">✗ 0</button>
-                          </div>
-                        </div>
-                      }
-                    </div>
-                  </div>
-                }
-              </div>
-            </section>
-          </article>
-          <p class="small muted">From AHA’s Center-based Alpabasa Assessment Tracker, item for item. The pictures are AHA’s BBP Assessment Slides for the same items.</p>
-        } @else if (alpProblem()) {
-          <div class="empty">{{ alpProblem() }}</div>
-        } @else {
-          <div class="empty">Loading AHA’s Alpabasa Assessment…</div>
-        }
-      } @else {
-        <!-- Timed reading -->
-        <label class="field">
-          <span>Passage</span>
-          <select class="select" [ngModel]="sourceId()" (ngModelChange)="pickSource($event)" [disabled]="phase() === 'reading'">
-            <option value="">Type or paste a passage…</option>
-            @for (s of sources(); track s.id) { <option [value]="s.id">{{ s.label }}</option> }
-          </select>
-        </label>
-        @if (!sourceId() && phase() === 'ready') {
-          <textarea class="textarea" [ngModel]="passage()" (ngModelChange)="passage.set($event)" placeholder="Type the text the child will read" rows="3"></textarea>
-        }
-
-        @if (words().length) {
-          <div class="timer-row">
-            @if (phase() === 'ready') {
-              <button type="button" class="btn btn-primary" (click)="startReading()">Start timer</button>
-              <span class="small muted">Start when the child begins reading. Tap any word they miss or skip.</span>
-            } @else if (phase() === 'reading') {
-              <span class="clock" aria-live="off">{{ seconds() }} s</span>
-              <button type="button" class="btn btn-danger" (click)="stopReading()">Stop</button>
-              <span class="small muted">Tap missed words. Tap again to undo.</span>
+<div class="work">
+  <pl-wave-bg />
+  <div class="scroll">
+    <div class="inner" [class.wide]="mode() === 'alpabasa' && learner() && !alpSaved()">
+      <!-- Who and which, in one bar above the assessment. -->
+      <section class="pickbar" aria-label="The child and the assessment">
+        <label class="who">
+          <span class="avatar" [class.empty]="!learner()" aria-hidden="true">
+            @if (learner(); as l) {
+              {{ l.name.charAt(0) }}
             } @else {
-              <span class="clock">{{ seconds() }} s</span>
-              <span class="small muted">You can still correct missed words below.</span>
+              <svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5c1.2-3.6 4-5.5 7.5-5.5s6.3 1.9 7.5 5.5" /></svg>
             }
+          </span>
+          <span class="who-text">
+            <span class="sr-only">The child</span>
+            <select class="who-select" [value]="learnerId()" (change)="choose($any($event.target).value, $any($event.target))">
+              <option value="">Choose the child…</option>
+              @for (l of data.learners(); track l.id) {
+                <option [value]="l.id">{{ l.name }} · Grade {{ l.grade }} · {{ l.level }}</option>
+              }
+            </select>
+            <span class="who-meta">
+              @if (learner(); as l) {
+                Grade {{ l.grade }} · now at {{ l.level }} ·
+                @if (lastCheck(); as c) { last assessed {{ daysSince(c.date) }} days ago } @else { not assessed yet }
+              } @else {
+                {{ data.learners().length }} children in your classes
+              }
+            </span>
+          </span>
+          <svg class="caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+        </label>
+        <div class="tabs" role="group" aria-label="The assessment">
+          @for (m of modes; track m.key) {
+            <button type="button" class="tab" [class.on]="mode() === m.key" [attr.aria-pressed]="mode() === m.key" (click)="setMode(m.key)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="m.icon" /></svg>
+              <span class="tab-text">
+                <strong>{{ m.name }}</strong>
+                <small>{{ m.short }}</small>
+              </span>
+            </button>
+          }
+        </div>
+      </section>
+
+      @if (alpSaved(); as a) {
+        <section class="sheet done" aria-live="polite">
+          <span class="done-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span>
+          <h2>Saved for {{ learner()?.name }}</h2>
+          <p>
+            Alpabasa Assessment, {{ alpRoundName[a.round] }}:
+            <span class="pill" [class.pill-teal]="a.score.category !== 'No Assessment'" [class.pill-grey]="a.score.category === 'No Assessment'">{{ a.score.category }}</span>
+            · {{ pctText(a.score.pct) }}
+          </p>
+          <p class="muted">
+            Phonological Awareness {{ pctText(a.score.paPct) }}@if (a.score.bands.pa) { ({{ a.score.bands.pa }})} · Letter-Sound Knowledge {{ pctText(a.score.lskPct) }}@if (a.score.bands.lsk) { ({{ a.score.bands.lsk }})} · Decoding
+            {{ pctText(a.score.decPct) }}@if (a.score.bands.dec) { ({{ a.score.bands.dec }})}
+          </p>
+          @if (a.score.category === 'No Assessment') {
+            <p class="muted">A part with nothing marked is N/A in AHA’s file, so this assessment is “No Assessment” and the Alpabasa tracker keeps its level.</p>
+          } @else if (a.filled.length) {
+            <p class="muted">
+              Filled {{ alpRoundName[a.round] }} on
+              @for (f of a.filled; track $index; let last = $last) { {{ f.tracker }} · {{ f.cls }}@if (!last) {, } }.
+            </p>
+          } @else {
+            <p class="muted">No Alpabasa tracker of a class you teach has {{ learner()?.name?.split(' ')?.[0] }} on it this school year, so no tracker was filled.</p>
+          }
+          <div class="done-actions">
+            <a class="btn btn-ghost" routerLink="/app">Go to dashboard</a>
+            <button type="button" class="btn btn-primary" (click)="checkAnother()">Assess another child</button>
           </div>
-          <p class="passage" [class.live]="phase() !== 'ready'" lang="fil">
-            @for (w of words(); track $index) {
-              <button type="button" class="w" [class.miss]="missed().has($index)" (click)="toggleWord($index)" [disabled]="phase() === 'ready'" [attr.aria-pressed]="missed().has($index)">{{ w }}</button>
+        </section>
+      } @else if (numSaved(); as n) {
+        <section class="sheet done" aria-live="polite">
+          <span class="done-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span>
+          <h2>Saved for {{ learner()?.name }}</h2>
+          <p>Numeracy level: <span class="pill pill-teal">{{ n.level }}</span></p>
+          <p class="muted">{{ roundName[n.round] }} · AHA {{ n.card }}</p>
+          @if (n.filled.length) {
+            <p class="muted">
+              Filled {{ roundName[n.round] }} on
+              @for (f of n.filled; track $index; let last = $last) { {{ f.tracker }} · {{ f.cls }}@if (!last) {, } }.
+            </p>
+          } @else {
+            <p class="muted">No TaRL Numeracy tracker of a class you teach has {{ learner()?.name?.split(' ')?.[0] }} on it this school year, so no tracker was filled.</p>
+          }
+          <div class="done-actions">
+            <a class="btn btn-ghost" routerLink="/app">Go to dashboard</a>
+            <button type="button" class="btn btn-primary" (click)="checkAnother()">Assess another child</button>
+          </div>
+        </section>
+      } @else if (saved(); as s) {
+        <section class="sheet done" aria-live="polite">
+          <span class="done-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span>
+          <h2>Saved for {{ learner()?.name }}</h2>
+          <p>
+            Reading level:
+            @if (s.previousLevel && s.previousLevel !== s.level) {
+              <span class="pill pill-grey">{{ s.previousLevel }}</span> to <span class="pill" [class.pill-teal]="direction(s) === 'up'" [class.pill-sun]="direction(s) === 'down'">{{ s.level }}</span>
+              @if (direction(s) === 'up') { <strong class="up">Moved up a level.</strong> }
+            } @else {
+              <span class="pill pill-teal">{{ s.level }}</span> (no change)
             }
           </p>
-          @if (phase() === 'done') {
-            <div class="stats">
-              <div><strong>{{ accuracy() }}%</strong><span>accuracy</span></div>
-              <div><strong>{{ wcpm() }}</strong><span>words correct per minute</span></div>
-              <div><strong>{{ correct() }}/{{ words().length }}</strong><span>words read correctly</span></div>
-            </div>
-            <p><span class="pill {{ fluencyAdvice().tone }}">{{ fluencyAdvice().text }}</span></p>
+          @if (s.type === 'fluency') {
+            <p class="muted">{{ s.accuracy }}% accuracy · {{ s.wcpm }} words correct per minute · {{ s.seconds }} s</p>
           }
-        }
+          @if (s.card && s.round) {
+            <p class="muted">{{ roundName[s.round] }} · AHA {{ cardLabel(s) }} · the level goes into {{ roundName[s.round] }} on {{ learner()?.name?.split(' ')?.[0] }}’s TaRL tracker.</p>
+          }
+          <div class="done-actions">
+            <a class="btn btn-ghost" [routerLink]="['/app/learners', s.learnerId]">See {{ learner()?.name?.split(' ')?.[0] }}’s history</a>
+            <a class="btn btn-ghost" routerLink="/app">Go to dashboard</a>
+            <button type="button" class="btn btn-primary" (click)="checkAnother()">Assess another child</button>
+          </div>
+        </section>
+      } @else if (!learner()) {
+        <!-- Before a child is chosen: the children, the ones due an assessment first. -->
+        <section class="sheet chooser">
+          <div class="chooser-head">
+            <h2>Who is being assessed?</h2>
+            <p class="muted">Choose the child, then the assessment above. Children with no assessment in 30 days come first.</p>
+          </div>
+          @if (data.learners().length > 8) {
+            <label class="find">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5L20 20" /></svg>
+              <span class="sr-only">Find a child</span>
+              <input class="input" type="search" placeholder="Find a child by name" [value]="findText()" (input)="findText.set($any($event.target).value)" />
+            </label>
+          }
+          @if (found().length) {
+            <div class="kids">
+              @for (l of found(); track l.id) {
+                <button type="button" class="kid" (click)="choose(l.id)">
+                  <span class="avatar" aria-hidden="true">{{ l.name.charAt(0) }}</span>
+                  <span class="kid-text">
+                    <strong>{{ l.name }}</strong>
+                    <small>Grade {{ l.grade }} · {{ l.level }}</small>
+                  </span>
+                  @if (due().has(l.id)) { <span class="due">Due</span> }
+                </button>
+              }
+            </div>
+          } @else if (data.learners().length) {
+            <p class="muted">No child with that name in your classes.</p>
+          } @else {
+            <p class="muted">No children in your classes yet. The administrator adds children in Students.</p>
+          }
+        </section>
+      } @else if (mode() === 'placement') {
+        <!-- TaRL Literacy on AHA's cards -->
+        <section class="stage">
+          <div class="picks">
+            <div class="pick" role="group" aria-label="Language">
+              <span class="label">Language</span>
+              <div class="seg">
+                @for (l of aha()?.languages ?? []; track l.key) {
+                  <button type="button" [class.on]="lang() === l.key" [attr.aria-pressed]="lang() === l.key" (click)="pickLang(l.key)">{{ l.name }}</button>
+                }
+              </div>
+            </div>
+            <div class="pick" role="group" aria-label="Card">
+              <span class="label">AHA card</span>
+              <div class="seg">
+                @for (n of [1, 2, 3]; track n) {
+                  <button type="button" [class.on]="cardNo() === n" [attr.aria-pressed]="cardNo() === n" (click)="pickCard(n)">Card {{ n }}</button>
+                }
+              </div>
+            </div>
+            <div class="pick" role="group" aria-label="Round">
+              <span class="label">Round</span>
+              <div class="seg">
+                @for (r of rounds; track r) {
+                  <button type="button" [class.on]="round() === r" [attr.aria-pressed]="round() === r" (click)="round.set(r)">{{ roundName[r] }}</button>
+                }
+              </div>
+            </div>
+          </div>
+
+          @if (card(); as c) {
+            <p class="hint">The child reads from the card. Tap what the child read; tap again to undo.</p>
+            <article class="sheet aha-card" [attr.lang]="c.lang">
+              <section class="part">
+                <header>
+                  <h3>{{ heads()?.story }}</h3>
+                  <button type="button" class="tick" [class.on]="storyRead()" [attr.aria-pressed]="storyRead()" (click)="storyRead.set(!storyRead())">Read the story</button>
+                </header>
+                <div class="story">
+                  @for (p of c.story; track $index) { <p>{{ p }}</p> }
+                </div>
+              </section>
+              <section class="part">
+                @if (heads()?.questions) {
+                  <header><h3>{{ heads()?.questions }}</h3></header>
+                } @else {
+                  <hr class="dash" />
+                }
+                <ol class="qs">
+                  @for (q of c.questions; track $index; let i = $index) {
+                    <li>
+                      <span>{{ q }}</span>
+                      <button type="button" class="tick" [class.on]="questionsRight()[i]" [attr.aria-pressed]="questionsRight()[i]" (click)="toggleQuestion(i)">Answered right</button>
+                    </li>
+                  }
+                </ol>
+              </section>
+              <section class="part">
+                <header>
+                  <h3>{{ heads()?.paragraph }}</h3>
+                  <button type="button" class="tick" [class.on]="paragraphRead()" [attr.aria-pressed]="paragraphRead()" (click)="paragraphRead.set(!paragraphRead())">Read the paragraph</button>
+                </header>
+                <div class="para">
+                  @for (line of c.paragraph; track $index) { <span>{{ line }}</span> }
+                </div>
+              </section>
+              <section class="part">
+                <header>
+                  <h3>{{ heads()?.words }}</h3>
+                  <span class="count">{{ wordsRead().size }} of 9 read</span>
+                </header>
+                <div class="tiles words">
+                  @for (w of c.words; track $index; let i = $index) {
+                    <button type="button" class="tile" [class.on]="wordsRead().has(i)" [attr.aria-pressed]="wordsRead().has(i)" (click)="toggleIn('words', i)">{{ w }}</button>
+                  }
+                </div>
+              </section>
+              <section class="part">
+                <header>
+                  <h3>{{ heads()?.letters }}</h3>
+                  <span class="count">{{ lettersRead().size }} of 10 read</span>
+                </header>
+                <div class="tiles letters">
+                  @for (x of c.letters; track $index; let i = $index) {
+                    <button type="button" class="tile" [class.on]="lettersRead().has(i)" [attr.aria-pressed]="lettersRead().has(i)" (click)="toggleIn('letters', i)">{{ x }}</button>
+                  }
+                </div>
+              </section>
+            </article>
+            <p class="source">From AHA’s TaRL Literacy Assessment Tools (FY 2026), word for word.</p>
+          } @else if (ahaProblem()) {
+            <div class="sheet empty">{{ ahaProblem() }}</div>
+          } @else {
+            <div class="sheet empty" role="status">Loading AHA’s reading cards…</div>
+          }
+        </section>
+      } @else if (mode() === 'numeracy') {
+        <!-- TaRL Numeracy on AHA's cards -->
+        <section class="stage">
+          <div class="picks">
+            <div class="pick" role="group" aria-label="Language">
+              <span class="label">Language</span>
+              <div class="seg">
+                @for (l of num()?.languages ?? []; track l.key) {
+                  <button type="button" [class.on]="numLang() === l.key" [attr.aria-pressed]="numLang() === l.key" (click)="pickNumLang(l.key)">{{ l.name }}</button>
+                }
+              </div>
+            </div>
+            <div class="pick" role="group" aria-label="Card">
+              <span class="label">AHA card</span>
+              <div class="seg">
+                @for (n of [1, 2, 3]; track n) {
+                  <button type="button" [class.on]="cardNo() === n" [attr.aria-pressed]="cardNo() === n" (click)="pickCard(n)">Card {{ n }}</button>
+                }
+              </div>
+            </div>
+            <div class="pick" role="group" aria-label="Round">
+              <span class="label">Round</span>
+              <div class="seg">
+                @for (r of rounds; track r) {
+                  <button type="button" [class.on]="round() === r" [attr.aria-pressed]="round() === r" (click)="round.set(r)">{{ roundName[r] }}</button>
+                }
+              </div>
+            </div>
+          </div>
+
+          @if (numCard(); as c) {
+            <p class="hint">The child reads and answers from the card. Tap what the child got right; tap again to undo.</p>
+            <article class="sheet aha-card" [attr.lang]="c.lang">
+              <p class="set-title">{{ numTitle() }}</p>
+              <div class="num-grid">
+                <section class="part">
+                  <header>
+                    <h3>{{ num()?.heads?.oneDigit }}</h3>
+                    <span class="count">{{ oneRead().size }} of 8</span>
+                  </header>
+                  <div class="tiles pairs">
+                    @for (x of c.oneDigit; track $index; let i = $index) {
+                      <button type="button" class="tile" [class.on]="oneRead().has(i)" [attr.aria-pressed]="oneRead().has(i)" (click)="toggleIn('one', i)">{{ x }}</button>
+                    }
+                  </div>
+                </section>
+                <section class="part">
+                  <header>
+                    <h3>{{ num()?.heads?.twoDigit }}</h3>
+                    <span class="count">{{ twoRead().size }} of 10</span>
+                  </header>
+                  <div class="tiles pairs">
+                    @for (x of c.twoDigit; track $index; let i = $index) {
+                      <button type="button" class="tile" [class.on]="twoRead().has(i)" [attr.aria-pressed]="twoRead().has(i)" (click)="toggleIn('two', i)">{{ x }}</button>
+                    }
+                  </div>
+                </section>
+                <section class="part">
+                  <header><h3>{{ num()?.heads?.subtraction }}</h3></header>
+                  @for (p of c.subtraction; track $index; let i = $index) {
+                    <div class="sum-item">
+                      <div class="sum" [attr.aria-label]="p[0] + ' minus ' + p[1]">
+                        <span>{{ p[0] }}</span>
+                        <span><i aria-hidden="true">−</i>{{ p[1] }}</span>
+                      </div>
+                      <button type="button" class="tick" [class.on]="subRight()[i]" [attr.aria-pressed]="subRight()[i]" (click)="toggleRight('sub', i)">Answered right</button>
+                    </div>
+                  }
+                </section>
+                <section class="part">
+                  <header><h3>{{ num()?.heads?.division }}</h3></header>
+                  @for (p of c.division; track $index; let i = $index) {
+                    <div class="sum-item">
+                      <div class="div" [attr.aria-label]="p[0] + ' divided by ' + p[1]">
+                        <span class="dv">{{ p[1] }}</span><span class="dd">{{ p[0] }}</span>
+                      </div>
+                      <button type="button" class="tick" [class.on]="divRight()[i]" [attr.aria-pressed]="divRight()[i]" (click)="toggleRight('div', i)">Answered right</button>
+                    </div>
+                  }
+                </section>
+              </div>
+              <section class="part">
+                <header><h3>{{ num()?.heads?.problems }}</h3></header>
+                <ol class="qs">
+                  @for (q of c.problems; track $index; let i = $index) {
+                    <li>
+                      <span>{{ q }}</span>
+                      <button type="button" class="tick" [class.on]="probRight()[i]" [attr.aria-pressed]="probRight()[i]" (click)="toggleRight('prob', i)">Answered right</button>
+                    </li>
+                  }
+                </ol>
+              </section>
+            </article>
+            <p class="source">From AHA’s TaRL Numeracy Assessment Tools (FY 2026), as printed.</p>
+          } @else if (numProblem()) {
+            <div class="sheet empty">{{ numProblem() }}</div>
+          } @else {
+            <div class="sheet empty" role="status">Loading AHA’s numeracy cards…</div>
+          }
+        </section>
+      } @else if (mode() === 'alpabasa') {
+        <!-- The Alpabasa Assessment: AHA's BBP slides on the board, the marks as AHA's Center-based Alpabasa Assessment Tracker -->
+        <section class="stage">
+          <div class="picks">
+            <div class="pick" role="group" aria-label="Round">
+              <span class="label">Round</span>
+              <div class="seg">
+                @for (r of alpRounds; track r) {
+                  <button type="button" [class.on]="alpRound() === r" [attr.aria-pressed]="alpRound() === r" (click)="alpRound.set(r)">{{ alpRoundName[r] }}</button>
+                }
+              </div>
+            </div>
+          </div>
+
+          @if (alp(); as a) {
+            @let m = alpMarks();
+            @let sc = alpScore();
+            <div class="alp-layout">
+              <div class="board-col">
+                <pl-bbp-carousel [bbp]="a.bbp" [jump]="slideJump()" />
+                <p class="source">{{ a.bbp.title }}: every page as AHA made it. Show the child the slide; mark the answer beside it.</p>
+              </div>
+
+              <article class="sheet aha-card alp">
+                <section class="part">
+                  <header>
+                    <h3>{{ a.parts.pa.name }}</h3>
+                    <span class="count">{{ sc.paTotal ?? 'N/A' }} of 12 · {{ pctText(sc.paPct) }}</span>
+                  </header>
+                  <p class="hint">{{ a.parts.pa.scoring }}</p>
+                  @for (sk of a.skills; track sk.key; let si = $index) {
+                    <div class="skill">
+                      <div class="skill-head">
+                        <div>
+                          <h4>{{ sk.slide }}</h4>
+                          <span class="small muted">{{ sk.name }} · total {{ sc.skills[si] ?? 'N/A' }}</span>
+                        </div>
+                        @if (slidePage(sk.slide) != null) {
+                          <button type="button" class="to-slide" (click)="showSlides(sk.slide)">Show the slides</button>
+                        }
+                      </div>
+                      @for (it of sk.items; track $index; let ii = $index) {
+                        @let i = si * 2 + ii;
+                        <div class="row-mark">
+                          <span class="item-label">{{ it.label }}</span>
+                          <div class="rw" role="group" [attr.aria-label]="it.label">
+                            <button type="button" class="mk ok" [class.on]="m.pa[i] === 1" [attr.aria-pressed]="m.pa[i] === 1" (click)="markRight('pa', i, 1)" title="Right (1)">
+                              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>1
+                            </button>
+                            <button type="button" class="mk no" [class.on]="m.pa[i] === 0" [attr.aria-pressed]="m.pa[i] === 0" (click)="markRight('pa', i, 0)" title="Wrong or no answer (0)">
+                              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>0
+                            </button>
+                          </div>
+                        </div>
+                      }
+                    </div>
+                  }
+                </section>
+                <section class="part">
+                  <header>
+                    <h3>{{ a.parts.lsk.name }}</h3>
+                    <span class="count">{{ (sc.small?.two ?? 0) + (sc.capital?.two ?? 0) }} of 56 with name and sound · {{ pctText(sc.lskPct) }}</span>
+                  </header>
+                  <p class="hint">2 = name and sound · 1n = name only · 1s = sound only · 0 = no answer</p>
+                  @for (w of letterSets; track w) {
+                    <div class="skill-head">
+                      <h4>{{ a[w].slide }}</h4>
+                      <span class="head-actions">
+                        @if (slidePage(a[w].slide) != null) {
+                          <button type="button" class="to-slide" (click)="showSlides(a[w].slide)">Show the slides</button>
+                        }
+                        <button type="button" class="link small" (click)="restOfLettersNoAnswer(w)">Mark the letters left “0”</button>
+                      </span>
+                    </div>
+                    <div class="letter-grid">
+                      @for (it of a[w].items; track $index; let i = $index) {
+                        <div class="letter" [class.done]="m[w][i] != null">
+                          <span class="glyph">{{ it.show ?? it.label }}</span>
+                          <div class="lm">
+                            @for (lm of letterMarks; track lm.mark) {
+                              <button type="button" [class.on]="m[w][i] === lm.mark" [attr.aria-pressed]="m[w][i] === lm.mark" [attr.aria-label]="(it.show ?? it.label) + ': ' + lm.title" [title]="lm.title" (click)="markLetter(w, i, lm.mark)">{{ lm.mark }}</button>
+                            }
+                          </div>
+                        </div>
+                      }
+                    </div>
+                  }
+                </section>
+                <section class="part">
+                  <header>
+                    <h3>{{ a.parts.dec.name }}</h3>
+                    <span class="count">{{ (sc.decodable ?? 0) + (sc.sight ?? 0) }} of 10 · {{ pctText(sc.decPct) }}</span>
+                  </header>
+                  <div class="word-sets">
+                    @for (w of wordSets; track w) {
+                      <div>
+                        <h4>{{ a[w].name }}</h4>
+                        <div class="word-list">
+                          @for (it of a[w].items; track $index; let i = $index) {
+                            <div class="row-mark">
+                              <span class="glyph">{{ it.label }}</span>
+                              <div class="rw" role="group" [attr.aria-label]="it.label">
+                                <button type="button" class="mk ok" [class.on]="m[w][i] === 1" [attr.aria-pressed]="m[w][i] === 1" (click)="markRight(w, i, 1)" title="Right (1)">
+                                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>1
+                                </button>
+                                <button type="button" class="mk no" [class.on]="m[w][i] === 0" [attr.aria-pressed]="m[w][i] === 0" (click)="markRight(w, i, 0)" title="Wrong or no answer (0)">
+                                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>0
+                                </button>
+                              </div>
+                            </div>
+                          }
+                        </div>
+                      </div>
+                    }
+                  </div>
+                </section>
+                <p class="source in-sheet">From AHA’s Center-based Alpabasa Assessment Tracker, item for item.</p>
+              </article>
+            </div>
+          } @else if (alpProblem()) {
+            <div class="sheet empty">{{ alpProblem() }}</div>
+          } @else {
+            <div class="sheet empty" role="status">Loading AHA’s Alpabasa Assessment…</div>
+          }
+        </section>
+      } @else {
+        <!-- Timed reading -->
+        <section class="stage">
+          <div class="sheet fluency">
+            <label class="field">
+              <span>Passage</span>
+              <select class="select" [ngModel]="sourceId()" (ngModelChange)="pickSource($event)" [disabled]="phase() === 'reading'">
+                <option value="">Type or paste a passage…</option>
+                @for (s of sources(); track s.id) { <option [value]="s.id">{{ s.label }}</option> }
+              </select>
+            </label>
+            @if (!sourceId() && phase() === 'ready') {
+              <textarea class="textarea" [ngModel]="passage()" (ngModelChange)="passage.set($event)" placeholder="Type the text the child will read" rows="3"></textarea>
+            }
+
+            @if (words().length) {
+              <div class="timer-row">
+                @if (phase() === 'ready') {
+                  <button type="button" class="btn btn-primary" (click)="startReading()">Start timer</button>
+                  <span class="small muted">Start when the child begins reading. Tap any word they miss or skip.</span>
+                } @else if (phase() === 'reading') {
+                  <span class="clock" aria-live="off">{{ seconds() }} s</span>
+                  <button type="button" class="btn btn-danger" (click)="stopReading()">Stop</button>
+                  <span class="small muted">Tap missed words. Tap again to undo.</span>
+                } @else {
+                  <span class="clock">{{ seconds() }} s</span>
+                  <span class="small muted">You can still correct missed words below.</span>
+                }
+              </div>
+              <p class="passage" [class.live]="phase() !== 'ready'" lang="fil">
+                @for (w of words(); track $index) {
+                  <button type="button" class="w" [class.miss]="missed().has($index)" (click)="toggleWord($index)" [disabled]="phase() === 'ready'" [attr.aria-pressed]="missed().has($index)">{{ w }}</button>
+                }
+              </p>
+              @if (phase() === 'done') {
+                <div class="stats">
+                  <div><strong>{{ accuracy() }}%</strong><span>accuracy</span></div>
+                  <div><strong>{{ wcpm() }}</strong><span>words correct per minute</span></div>
+                  <div><strong>{{ correct() }}/{{ words().length }}</strong><span>words read correctly</span></div>
+                </div>
+                <p><span class="pill {{ fluencyAdvice().tone }}">{{ fluencyAdvice().text }}</span></p>
+              }
+            }
+          </div>
+        </section>
       }
 
-      @if (canSave() && mode() === 'alpabasa') {
-        @let sc = alpScore();
-        <div class="save">
-          <table class="alp-score">
-            <tbody>
-              <tr><th scope="row">Phonological Awareness</th><td>{{ pctText(sc.paPct) }}</td><td>{{ sc.bands.pa ?? '—' }}</td></tr>
-              <tr><th scope="row">Letter-Sound Knowledge</th><td>{{ pctText(sc.lskPct) }}</td><td>{{ sc.bands.lsk ?? '—' }}</td></tr>
-              <tr><th scope="row">Decoding</th><td>{{ pctText(sc.decPct) }}</td><td>{{ sc.bands.dec ?? '—' }}</td></tr>
-              <tr class="all"><th scope="row">{{ alpRoundName[alpRound()] }} %</th><td>{{ pctText(sc.pct) }}</td><td><span class="pill" [class.pill-teal]="sc.category !== 'No Assessment'" [class.pill-grey]="sc.category === 'No Assessment'">{{ sc.category }}</span></td></tr>
-            </tbody>
-          </table>
-          <p class="summary small">{{ alpMarked() }} of 78 items marked. @if (sc.category === 'No Assessment') { A part with nothing marked is N/A, as in AHA’s file, and the test stays “No Assessment”. }</p>
+      @if (mode() === 'alpabasa' && alp() && (!learner() || alpSaved())) {
+        <section class="sheet alp-center">
+          <div class="alp-center-head">
+            <div>
+              <h2>The center’s Alpabasa results</h2>
+              <p class="small muted">
+                @if (alpSummary(); as s) { {{ s.schoolYear ?? 'All tests' }} · {{ s.children }} {{ s.children === 1 ? 'child' : 'children' }} tested. } As AHA’s summary tabs work them out.
+              </p>
+            </div>
+            <button type="button" class="btn btn-ghost" (click)="exportAlpabasa($event)">Download AHA’s file</button>
+          </div>
+          @if (alpExportNote().length) {
+            <div class="note-box small">
+              <strong>Left out of AHA’s file or worth knowing:</strong>
+              <ul>
+                @for (n of alpExportNote(); track $index) { <li>{{ n }}</li> }
+              </ul>
+            </div>
+          }
+          @if (alpSummary(); as s) {
+            @if (s.children) {
+              <h3>Learning level</h3>
+              <div class="table-wrap">
+                <table class="alp-table">
+                  <thead>
+                    <tr><th scope="col">Round</th><th scope="col">No Assessment</th><th scope="col">Developing Learner</th><th scope="col">Exploring Learner</th><th scope="col">Reading-ready Learner</th><th scope="col">Grand Total</th></tr>
+                  </thead>
+                  <tbody>
+                    @for (r of s.rounds; track r.round) {
+                      <tr>
+                        <th scope="row">{{ alpRoundName[r.round] }}</th>
+                        <td>{{ r.levels['No Assessment'] }}</td>
+                        <td>{{ r.levels['Developing Learner'] }}</td>
+                        <td>{{ r.levels['Exploring Learner'] }}</td>
+                        <td>{{ r.levels['Reading-ready Learner'] }}</td>
+                        <td>{{ r.takers }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              <h3>Progress, Baseline to Endline</h3>
+              <div class="table-wrap">
+                <table class="alp-table">
+                  <thead>
+                    <tr><th scope="col">−2</th><th scope="col">−1</th><th scope="col">0</th><th scope="col">1</th><th scope="col">2</th><th scope="col">↓ Decreased</th><th scope="col">→ Retained</th><th scope="col">↑ Increased</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      @for (k of ['-2', '-1', '0', '1', '2']; track k) { <td>{{ s.progress.steps[k] ?? 0 }}</td> }
+                      @for (k of ['↓ Decreased', '→ Retained', '↑ Increased']; track k) { <td>{{ s.progress.results[k] ?? 0 }}</td> }
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <h3>Skill progress</h3>
+              <div class="table-wrap">
+                <table class="alp-table skills-table">
+                  <thead>
+                    <tr><th scope="col">Skill</th>@for (r of s.rounds; track r.round) { <th scope="col">{{ alpRoundName[r.round] }}</th> }</tr>
+                  </thead>
+                  <tbody>
+                    @for (sk of s.rounds[0].skills; track sk.name; let i = $index) {
+                      <tr><th scope="row">{{ sk.name }}</th>@for (r of s.rounds; track r.round) { <td>{{ pctText(r.skills[i].avg) }}</td> }</tr>
+                    }
+                    <tr class="all"><th scope="row">Phonological Awareness</th>@for (r of s.rounds; track r.round) { <td>{{ pctText(r.parts.pa.avg) }} · {{ r.parts.pa.band ?? '—' }}</td> }</tr>
+                    <tr><th scope="row">Small Letters</th>@for (r of s.rounds; track r.round) { <td>{{ pctText(r.parts.lsk.small) }}</td> }</tr>
+                    <tr><th scope="row">Capital Letters</th>@for (r of s.rounds; track r.round) { <td>{{ pctText(r.parts.lsk.capital) }}</td> }</tr>
+                    <tr class="all"><th scope="row">Letter-Sound Knowledge</th>@for (r of s.rounds; track r.round) { <td>{{ pctText(r.parts.lsk.avg) }} · {{ r.parts.lsk.band ?? '—' }}</td> }</tr>
+                    <tr><th scope="row">Decodable Words</th>@for (r of s.rounds; track r.round) { <td>{{ pctText(r.parts.dec.decodable) }}</td> }</tr>
+                    <tr><th scope="row">Sight Words</th>@for (r of s.rounds; track r.round) { <td>{{ pctText(r.parts.dec.sight) }}</td> }</tr>
+                    <tr class="all"><th scope="row">Decoding</th>@for (r of s.rounds; track r.round) { <td>{{ pctText(r.parts.dec.avg) }} · {{ r.parts.dec.band ?? '—' }}</td> }</tr>
+                  </tbody>
+                </table>
+              </div>
+              <h3>Children by competency</h3>
+              <div class="table-wrap">
+                <table class="alp-table">
+                  <thead>
+                    <tr><th scope="col">Round</th><th scope="col">Part</th>@for (b of bandNames; track b) { <th scope="col">{{ b }}</th> }</tr>
+                  </thead>
+                  <tbody>
+                    @for (r of s.rounds; track r.round) {
+                      @for (p of partNames; track p.k) {
+                        <tr>
+                          <th scope="row">{{ alpRoundName[r.round] }}</th>
+                          <td>{{ p.n }}</td>
+                          @for (b of bandNames; track b) { <td>{{ r.bands[p.k][b] }}</td> }
+                        </tr>
+                      }
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else {
+              <p class="muted">No Alpabasa Assessments yet this school year.</p>
+            }
+          }
+        </section>
+      }
+    </div>
+  </div>
+
+  <!-- The save dock: always in reach at the foot of the page while the assessment is open. -->
+  @if (canSave() && !saved() && !numSaved() && !alpSaved()) {
+    <footer class="dock" aria-label="Save the assessment">
+      <div class="dock-inner">
+        @if (mode() === 'alpabasa') {
+          @let sc = alpScore();
+          <div class="tally">
+            <span class="tally-main">
+              <b>{{ pctText(sc.pct) }}</b>
+              <span class="pill" [class.pill-teal]="sc.category !== 'No Assessment'" [class.pill-grey]="sc.category === 'No Assessment'">{{ sc.category }}</span>
+            </span>
+            <span class="tally-parts">
+              PA {{ pctText(sc.paPct) }} · LSK {{ pctText(sc.lskPct) }} · Decoding {{ pctText(sc.decPct) }} · {{ alpMarked() }} of 78 marked
+            </span>
+          </div>
           <label class="field grow">
             <span>Note (optional)</span>
-            <input class="input" [(ngModel)]="note" placeholder="e.g. Shy at first; answered after the pictures" maxlength="200" />
+            <input class="input" [(ngModel)]="note" placeholder="e.g. Shy at first" maxlength="200" />
           </label>
           <button type="button" class="btn btn-primary" [disabled]="!alpMarked()" (click)="saveAlpabasa($event)">Save assessment</button>
-        </div>
-      } @else if (canSave() && mode() === 'numeracy') {
-        <div class="save">
-          <p class="summary small"><strong>Marked:</strong> {{ numSummary() }}</p>
+        } @else if (mode() === 'numeracy') {
+          <p class="tally-parts summary">{{ numSummary() }}</p>
           <label class="field">
-            <span>Numeracy level the child reached</span>
+            <span>Numeracy level reached</span>
             <select class="select" [ngModel]="numLevel()" (ngModelChange)="numLevel.set($event)" required>
               @if (!numLevel()) { <option value="" disabled>Choose the level…</option> }
               @for (lv of numeracyLevels; track lv) { <option [value]="lv">{{ lv }}</option> }
@@ -501,14 +663,12 @@
           </label>
           <label class="field grow">
             <span>Note (optional)</span>
-            <input class="input" [(ngModel)]="note" placeholder="e.g. Counted on fingers for the sums" maxlength="200" />
+            <input class="input" [(ngModel)]="note" placeholder="e.g. Counted on fingers" maxlength="200" />
           </label>
           <button type="button" class="btn btn-primary" [disabled]="!numLevel()" (click)="saveNumeracy($event)">Save assessment</button>
-        </div>
-      } @else if (canSave()) {
-        <div class="save">
+        } @else {
           @if (mode() === 'placement') {
-            <p class="summary small"><strong>Marked:</strong> {{ marksSummary() }}</p>
+            <p class="tally-parts summary">{{ marksSummary() }}</p>
           }
           <label class="field">
             <span>{{ mode() === 'placement' ? 'Level the child reached' : 'Reading level to record' }}</span>
@@ -522,109 +682,8 @@
             <input class="input" [(ngModel)]="note" placeholder="e.g. Paused on longer words" maxlength="200" />
           </label>
           <button type="button" class="btn btn-primary" [disabled]="!resultLevel()" (click)="save($event)">Save assessment</button>
-        </div>
-      }
-    </section>
-  </div>
-
-  @if (mode() === 'alpabasa' && alp()) {
-    <section class="card alp-center">
-      <div class="alp-center-head">
-        <div>
-          <h2>The center’s Alpabasa results</h2>
-          <p class="small muted">
-            @if (alpSummary(); as s) { {{ s.schoolYear ?? 'All tests' }} · {{ s.children }} {{ s.children === 1 ? 'child' : 'children' }} tested. } As AHA’s summary tabs work them out.
-          </p>
-        </div>
-        <button type="button" class="btn btn-ghost" (click)="exportAlpabasa($event)">Download AHA’s file</button>
-      </div>
-      @if (alpExportNote().length) {
-        <div class="note-box small">
-          <strong>Left out of AHA’s file or worth knowing:</strong>
-          <ul>
-            @for (n of alpExportNote(); track $index) { <li>{{ n }}</li> }
-          </ul>
-        </div>
-      }
-      @if (alpSummary(); as s) {
-        @if (s.children) {
-          <h3>Learning level</h3>
-          <div class="table-wrap">
-            <table class="alp-table">
-              <thead>
-                <tr><th scope="col">Round</th><th scope="col">No Assessment</th><th scope="col">Developing Learner</th><th scope="col">Exploring Learner</th><th scope="col">Reading-ready Learner</th><th scope="col">Grand Total</th></tr>
-              </thead>
-              <tbody>
-                @for (r of s.rounds; track r.round) {
-                  <tr>
-                    <th scope="row">{{ alpRoundName[r.round] }}</th>
-                    <td>{{ r.levels['No Assessment'] }}</td>
-                    <td>{{ r.levels['Developing Learner'] }}</td>
-                    <td>{{ r.levels['Exploring Learner'] }}</td>
-                    <td>{{ r.levels['Reading-ready Learner'] }}</td>
-                    <td>{{ r.takers }}</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-          <h3>Progress, Baseline to Endline</h3>
-          <div class="table-wrap">
-            <table class="alp-table">
-              <thead>
-                <tr><th scope="col">−2</th><th scope="col">−1</th><th scope="col">0</th><th scope="col">1</th><th scope="col">2</th><th scope="col">↓ Decreased</th><th scope="col">→ Retained</th><th scope="col">↑ Increased</th></tr>
-              </thead>
-              <tbody>
-                <tr>
-                  @for (k of ['-2', '-1', '0', '1', '2']; track k) { <td>{{ s.progress.steps[k] ?? 0 }}</td> }
-                  @for (k of ['↓ Decreased', '→ Retained', '↑ Increased']; track k) { <td>{{ s.progress.results[k] ?? 0 }}</td> }
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <h3>Skill progress</h3>
-          <div class="table-wrap">
-            <table class="alp-table skills-table">
-              <thead>
-                <tr><th scope="col">Skill</th>@for (r of s.rounds; track r.round) { <th scope="col">{{ alpRoundName[r.round] }}</th> }</tr>
-              </thead>
-              <tbody>
-                @for (sk of s.rounds[0].skills; track sk.name; let i = $index) {
-                  <tr><th scope="row">{{ sk.name }}</th>@for (r of s.rounds; track r.round) { <td>{{ pctText(r.skills[i].avg) }}</td> }</tr>
-                }
-                <tr class="all"><th scope="row">Phonological Awareness</th>@for (r of s.rounds; track r.round) { <td>{{ pctText(r.parts.pa.avg) }} · {{ r.parts.pa.band ?? '—' }}</td> }</tr>
-                <tr><th scope="row">Small Letters</th>@for (r of s.rounds; track r.round) { <td>{{ pctText(r.parts.lsk.small) }}</td> }</tr>
-                <tr><th scope="row">Capital Letters</th>@for (r of s.rounds; track r.round) { <td>{{ pctText(r.parts.lsk.capital) }}</td> }</tr>
-                <tr class="all"><th scope="row">Letter-Sound Knowledge</th>@for (r of s.rounds; track r.round) { <td>{{ pctText(r.parts.lsk.avg) }} · {{ r.parts.lsk.band ?? '—' }}</td> }</tr>
-                <tr><th scope="row">Decodable Words</th>@for (r of s.rounds; track r.round) { <td>{{ pctText(r.parts.dec.decodable) }}</td> }</tr>
-                <tr><th scope="row">Sight Words</th>@for (r of s.rounds; track r.round) { <td>{{ pctText(r.parts.dec.sight) }}</td> }</tr>
-                <tr class="all"><th scope="row">Decoding</th>@for (r of s.rounds; track r.round) { <td>{{ pctText(r.parts.dec.avg) }} · {{ r.parts.dec.band ?? '—' }}</td> }</tr>
-              </tbody>
-            </table>
-          </div>
-          <h3>Children by competency</h3>
-          <div class="table-wrap">
-            <table class="alp-table">
-              <thead>
-                <tr><th scope="col">Round</th><th scope="col">Part</th>@for (b of bandNames; track b) { <th scope="col">{{ b }}</th> }</tr>
-              </thead>
-              <tbody>
-                @for (r of s.rounds; track r.round) {
-                  @for (p of partNames; track p.k) {
-                    <tr>
-                      <th scope="row">{{ alpRoundName[r.round] }}</th>
-                      <td>{{ p.n }}</td>
-                      @for (b of bandNames; track b) { <td>{{ r.bands[p.k][b] }}</td> }
-                    </tr>
-                  }
-                }
-              </tbody>
-            </table>
-          </div>
-        } @else {
-          <p class="muted">No Alpabasa Assessments yet this school year.</p>
         }
-      }
-    </section>
+      </div>
+    </footer>
   }
-}
+</div>

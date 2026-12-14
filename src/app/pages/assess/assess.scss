@@ -1,63 +1,165 @@
-.grid { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 20px; align-items: start; }
-h2 { font-family: var(--serif); font-size: 20px; margin-bottom: 12px; }
-.mt { margin-top: 24px; }
-.learner { display: flex; gap: 12px; align-items: center; margin-top: 14px; padding: 12px; border-radius: var(--r-md); background: var(--cream-2); }
-.learner div { display: grid; }
-.avatar { width: 44px; height: 44px; border-radius: 50%; background: var(--accent-tint); border: 1px solid var(--accent-tint-2); color: var(--title); display: grid; place-items: center; font-weight: 700; font-size: 18px; flex: none; }
-.modes { display: grid; gap: 10px; }
-.mode {
-  text-align: left; border: 2px solid var(--line); background: var(--white); border-radius: var(--r-md);
-  padding: 14px; cursor: pointer; display: grid; gap: 4px; font: 400 14px var(--font); color: var(--muted);
-  strong { color: var(--ink); font-size: 15px; }
-  &.on { border-color: var(--accent); background: var(--accent-tint); }
+// The Assessments page, on its own (no side menu): a top bar back to the dashboard, one bar for the child and the
+// assessment, the assessment itself in the middle of the page on AHA's "paper", and a save dock always in reach.
+:host { display: flex; flex-direction: column; height: var(--screen-h, 100vh); min-height: 520px; background: var(--ground); }
+::selection { background: var(--accent-tint-2); color: var(--ink); }
+
+// ---------- Top bar (as the Trackers page) ----------
+.topbar {
+  flex: none; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 16px; flex-wrap: wrap;
+  background: var(--surface); border-bottom: 1px solid var(--line); position: relative; z-index: 6;
 }
-.work { min-height: 420px; display: flex; flex-direction: column; gap: 14px; }
-.work.disabled { opacity: .7; }
+.tb-back {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px 6px 8px; border-radius: 10px; border: 1px solid var(--line);
+  color: var(--title); font-weight: 700; font-size: 14px; text-decoration: none; white-space: nowrap; position: relative;
+  transition: border-color 0.15s, background 0.15s;
+}
+.tb-back svg path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.tb-back:hover { border-color: var(--accent); background: var(--accent-tint); }
+.tb-back:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tb-rule { width: 1px; height: 30px; background: var(--line); }
+.tb-name { display: grid; gap: 1px; flex: 1 1 160px; min-width: 120px; position: relative; }
+.tb-title { margin: 0; font: 700 21px/1.15 var(--serif); color: var(--title); letter-spacing: -0.01em; }
+.tb-sub { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+// ---------- The work area: waves stay put, only .scroll moves ----------
+.work { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+.work > :not(pl-wave-bg) { position: relative; z-index: 1; }
+.scroll { flex: 1; min-height: 0; overflow: auto; scroll-padding-top: 16px; }
+.inner { width: min(980px, calc(100% - 48px)); margin: 0 auto; padding: 22px 0 48px; display: grid; gap: 18px; }
+.inner.wide { width: min(1340px, calc(100% - 48px)); }
+
+// ---------- The pick bar: the child and the assessment ----------
+.pickbar {
+  display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; padding: 8px; border-radius: 16px;
+  background: var(--surface); border: 1px solid var(--line); box-shadow: 0 10px 26px -22px rgba(14, 63, 54, 0.5);
+}
+.who {
+  flex: 1 1 260px; max-width: 380px; position: relative; display: flex; align-items: center; gap: 10px; padding: 6px 34px 6px 8px;
+  border-radius: 11px; background: var(--accent-tint); cursor: pointer; min-width: 0; transition: background 0.15s;
+}
+.who:hover { background: var(--accent-tint-2); }
+.who:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.who-text { display: grid; min-width: 0; }
+// The select covers the whole chip, so a click anywhere opens it; its text shows the chosen child.
+.who-select {
+  appearance: none; border: 0; background: none; padding: 0; margin: 0; cursor: pointer; min-width: 0; width: 100%;
+  font: 700 15.5px var(--font); color: var(--title); text-overflow: ellipsis; white-space: nowrap; overflow: hidden;
+}
+.who-select:focus { outline: none; }
+.who-meta { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.caret { position: absolute; right: 10px; top: 50%; translate: 0 -50%; width: 18px; height: 18px; pointer-events: none; }
+.caret path { fill: none; stroke: var(--title); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.avatar {
+  width: 40px; height: 40px; border-radius: 50%; background: var(--surface); border: 1px solid var(--accent-tint-2); color: var(--title);
+  display: grid; place-items: center; font: 700 17px var(--serif); flex: none;
+}
+.avatar svg { width: 22px; height: 22px; }
+.avatar svg path { fill: none; stroke: var(--accent); stroke-width: 1.9; stroke-linecap: round; }
+.tabs { flex: 999 1 520px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.tab {
+  display: flex; align-items: center; gap: 9px; text-align: left; border: 1px solid transparent; background: none; border-radius: 11px;
+  padding: 7px 10px; cursor: pointer; color: var(--muted); min-width: 0; transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.tab svg { width: 24px; height: 24px; flex: none; }
+.tab svg path { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.tab-text { display: grid; min-width: 0; }
+.tab strong { font: 700 14px var(--font); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tab small { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tab:hover { background: var(--ground); }
+.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tab.on { background: var(--title); color: #cfe3da; }
+.tab.on strong { color: #fff; }
+
+// ---------- AHA's "paper": the card, the chooser, the done card ----------
+.sheet {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 18px 40px -30px rgba(14, 63, 54, 0.45);
+}
+.stage { display: grid; gap: 12px; }
+.empty { padding: 48px 24px; text-align: center; color: var(--muted); }
+.hint { margin: 0; font-size: 13.5px; color: var(--muted); }
+.source { margin: 0; font-size: 12.5px; color: var(--muted); }
+.source.in-sheet { padding: 0 20px 16px; }
+h2 { font: 700 22px/1.2 var(--serif); color: var(--title); margin: 0; letter-spacing: -0.01em; }
+
+// The child list, before a child is chosen.
+.chooser { padding: 22px 22px 24px; display: grid; gap: 16px; }
+.chooser-head { display: grid; gap: 4px; }
+.chooser-head p { margin: 0; }
+.find { position: relative; max-width: 360px; }
+.find svg { position: absolute; left: 12px; top: 50%; translate: 0 -50%; width: 18px; height: 18px; pointer-events: none; }
+.find svg path { fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; }
+.find .input { padding-left: 38px; width: 100%; }
+.kids { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.kid {
+  display: flex; align-items: center; gap: 10px; padding: 9px 12px 9px 9px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--surface); cursor: pointer; text-align: left; min-width: 0; transition: border-color 0.15s, background 0.15s, transform 0.15s;
+}
+.kid .avatar { width: 36px; height: 36px; font-size: 15px; background: var(--accent-tint); }
+.kid-text { display: grid; min-width: 0; flex: 1; }
+.kid strong { font-size: 14.5px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kid small { font-size: 12.5px; color: var(--muted); }
+.kid:hover { border-color: var(--accent); background: var(--accent-tint); }
+.kid:active { transform: translateY(1px); }
+.kid:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.due { flex: none; font: 700 11.5px var(--font); color: #7a4b00; background: var(--sun-soft); border-radius: 999px; padding: 2px 8px; }
+
 // The card picks: language, AHA's card, round.
-.picks { display: flex; flex-wrap: wrap; gap: 12px 20px; }
-.pick { display: grid; gap: 6px; }
+.picks { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 18px; }
+.pick { display: flex; align-items: center; gap: 8px; }
+.pick .label { font-size: 13px; font-weight: 600; color: var(--muted); }
 .seg {
-  display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; background: var(--white); gap: 2px;
+  display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; background: var(--surface); gap: 2px;
   button {
-    border: 0; background: none; border-radius: 999px; padding: 7px 14px; font: 600 14px var(--font); color: var(--muted); cursor: pointer;
-    &.on { background: var(--accent); color: var(--white); }
+    border: 0; background: none; border-radius: 999px; padding: 6px 13px; font: 600 13.5px var(--font); color: var(--muted); cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+    &:hover:not(.on) { color: var(--title); background: var(--accent-tint); }
+    &.on { background: var(--accent); color: #fff; }
     &:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   }
 }
+
 // AHA's card, as printed: its headings, then what the child reads.
-.aha-card { border: 2px solid var(--line); border-radius: var(--r-lg); background: var(--white); overflow: hidden; }
-.part { padding: 16px 20px; display: grid; gap: 10px; }
+.aha-card { overflow: hidden; }
+.part { padding: 18px 22px; display: grid; gap: 10px; }
 .part + .part { border-top: 1px dashed var(--line); }
 .part header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.part h3 { font: 700 15px var(--font); letter-spacing: .02em; color: var(--title); }
+.part h3 { font: 700 15px var(--font); letter-spacing: 0.02em; color: var(--title); margin: 0; }
 .dash { border: 0; border-top: 2px dashed var(--line); margin: 2px 0; }
-.story p { font-size: 20px; line-height: 1.6; margin: 0 0 8px; color: var(--ink); }
+.story p { font-size: 21px; line-height: 1.6; margin: 0 0 8px; color: var(--ink); }
 .story p:last-child { margin-bottom: 0; }
 .qs { margin: 0; padding-left: 22px; display: grid; gap: 10px; }
 .qs li { font-size: 18px; line-height: 1.5; color: var(--ink); }
 .qs li span { margin-right: 10px; }
 .para { display: grid; gap: 2px; font-size: 22px; line-height: 1.6; color: var(--ink); }
 .count { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+// A round tick, drawn (no glyph): an empty ring, then a filled ring with a check.
 .tick {
-  border: 1px solid var(--line); background: var(--white); border-radius: 999px; padding: 5px 12px 5px 30px; position: relative;
-  font: 600 13px var(--font); color: var(--muted); cursor: pointer; white-space: nowrap; vertical-align: middle;
+  border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 5px 12px 5px 30px; position: relative;
+  font: 600 13px var(--font); color: var(--muted); cursor: pointer; white-space: nowrap; vertical-align: middle; transition: background 0.15s, border-color 0.15s;
   &::before { content: ''; position: absolute; left: 9px; top: 50%; width: 14px; height: 14px; margin-top: -8px; border: 1px solid var(--line); border-radius: 50%; }
+  &::after { content: ''; position: absolute; left: 14px; top: 50%; width: 4px; height: 7px; margin-top: -6px; border: solid #fff; border-width: 0 2px 2px 0; rotate: 45deg; opacity: 0; }
+  &:hover:not(.on) { border-color: var(--accent); }
   &.on { border-color: var(--accent); background: var(--accent-tint); color: var(--title); }
-  &.on::before { content: '✓'; border-color: var(--accent); background: var(--accent); color: var(--white); font-size: 10px; line-height: 14px; text-align: center; }
+  &.on::before { border-color: var(--accent); background: var(--accent); }
+  &.on::after { opacity: 1; }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 }
 .tiles { display: grid; gap: 8px; }
-.tiles.words { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 460px; }
-.tiles.letters { grid-template-columns: repeat(5, minmax(0, 1fr)); max-width: 460px; }
+.tiles.words { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 480px; }
+.tiles.letters { grid-template-columns: repeat(5, minmax(0, 1fr)); max-width: 480px; }
 .tile {
-  font: 700 24px var(--font); color: var(--ink); background: var(--white); border: 1px solid var(--line); border-radius: 12px;
-  padding: 8px 6px; cursor: pointer; position: relative;
+  font: 700 24px var(--font); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  padding: 8px 6px; cursor: pointer; position: relative; transition: background 0.15s, border-color 0.15s;
+  &:hover:not(.on) { border-color: var(--accent); }
   &.on { background: var(--accent-tint); border-color: var(--accent); color: var(--title); }
-  &.on::after { content: '✓'; position: absolute; top: 3px; right: 7px; font-size: 12px; color: var(--accent); }
+  &.on::after { content: ''; position: absolute; top: 6px; right: 8px; width: 4px; height: 8px; border: solid var(--accent); border-width: 0 2px 2px 0; rotate: 45deg; }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 }
 .letters .tile { font-size: 28px; }
-.summary { flex-basis: 100%; margin: 0; color: var(--muted); }
+
 // AHA's numeracy card: four columns as printed (1-Digit, 2-Digit, Subtraction, Division), then the word problems.
-.set-title { margin: 0; padding: 12px 20px 0; font: 700 12px var(--font); letter-spacing: .12em; color: var(--muted); }
+.set-title { margin: 0; padding: 14px 22px 0; font: 700 12px var(--font); letter-spacing: 0.12em; color: var(--muted); }
 .num-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px dashed var(--line); }
 .num-grid .part + .part { border-top: 0; border-left: 1px dashed var(--line); }
 .tiles.pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -67,58 +169,90 @@ h2 { font-family: var(--serif); font-size: 20px; margin-bottom: 12px; }
 .div { display: flex; align-items: flex-end; font: 700 26px var(--font); color: var(--ink); font-variant-numeric: tabular-nums; }
 .div .dv { padding-right: 6px; }
 .div .dd { border-left: 2px solid var(--ink); border-top: 2px solid var(--ink); border-top-left-radius: 10px; padding: 2px 10px 0 10px; }
-@media (max-width: 1279px) {
-  .num-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .num-grid .part:nth-child(3) { border-left: 0; }
-  .num-grid .part:nth-child(n + 3) { border-top: 1px dashed var(--line); }
+
+// ---------- Alpabasa: the board beside the marks ----------
+.alp-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.board-col { position: sticky; top: 0; display: grid; gap: 8px; }
+.alp .part h4 { font: 700 12.5px var(--font); letter-spacing: 0.05em; color: var(--title); margin: 0; }
+.skill { display: grid; gap: 4px; padding: 10px 0 6px; }
+.skill + .skill { border-top: 1px solid var(--line); }
+.skill-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 10px; flex-wrap: wrap; }
+.head-actions { display: inline-flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.to-slide {
+  display: inline-flex; align-items: center; gap: 6px; border: 1px solid #c9ddd1; background: #eef6f0; color: #1d5f3a; border-radius: 999px;
+  padding: 4px 11px 4px 9px; font: 700 12.5px var(--font); cursor: pointer; transition: background 0.15s, border-color 0.15s;
+  &::before { content: ''; width: 12px; height: 8px; border-radius: 2px; border: 2px solid currentColor; }
+  &:hover { background: #dcebe1; border-color: #1d5f3a; }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 }
-@media (max-width: 599px) {
-  .num-grid { grid-template-columns: 1fr; }
-  .num-grid .part + .part { border-left: 0; border-top: 1px dashed var(--line); }
-}
-// AHA's Alpabasa test: the six sound skills (two items each, AHA's slide picture where a slide has the item), the
-// letters with AHA's four marks, and the words. Marks are 1 / 0 or 2 / 1n / 1s / 0, as AHA's file takes them.
-.alp .part h4 { font: 700 13px var(--font); letter-spacing: .06em; color: var(--title); margin: 0; }
-.skills { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.skill { border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px; display: grid; gap: 10px; align-content: start; }
-.skill-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.items { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.item { display: grid; gap: 6px; justify-items: start; }
-.item img, .say { width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; }
-.item img { object-fit: cover; border: 1px solid var(--line); }
-.say { display: grid; place-items: center; background: var(--cream-2); color: var(--muted); font: 600 13px var(--font); }
+.row-mark { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; }
 .item-label { font: 700 18px var(--font); color: var(--ink); }
-.rw { display: inline-flex; gap: 6px; }
+.rw { display: inline-flex; gap: 6px; flex: none; }
 .mk {
-  border: 1px solid var(--line); background: var(--white); border-radius: 999px; padding: 4px 12px; cursor: pointer;
-  font: 700 13px var(--font); color: var(--muted); font-variant-numeric: tabular-nums;
-  &.ok.on { background: var(--accent); border-color: var(--accent); color: var(--white); }
+  display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px;
+  padding: 4px 12px 4px 9px; cursor: pointer; font: 700 13px var(--font); color: var(--muted); font-variant-numeric: tabular-nums;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+  svg { width: 15px; height: 15px; }
+  svg path { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+  &:hover:not(.on) { border-color: var(--muted); color: var(--ink); }
+  &.ok.on { background: var(--accent); border-color: var(--accent); color: #fff; }
   &.no.on { background: var(--red-bg); border-color: var(--red); color: var(--red); }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 }
-.letter-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; margin-bottom: 8px; }
-.letter { border: 1px solid var(--line); border-radius: 12px; padding: 8px 6px 6px; display: grid; justify-items: center; gap: 6px; background: var(--white); }
-.letter.done { background: var(--cream-2); }
+.letter-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 8px; margin: 4px 0 12px; }
+.letter { border: 1px solid var(--line); border-radius: 12px; padding: 8px 6px 6px; display: grid; justify-items: center; gap: 6px; background: var(--surface); transition: background 0.15s; }
+.letter.done { background: var(--accent-tint); border-color: var(--accent-tint-2); }
 .glyph { font: 700 30px var(--font); color: var(--ink); line-height: 1.1; }
 .lm {
   display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; width: 100%;
   button {
-    border: 1px solid var(--line); background: var(--white); border-radius: 6px; padding: 3px 0; cursor: pointer;
+    border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 3px 0; cursor: pointer;
     font: 700 12px var(--font); color: var(--muted);
-    &.on { background: var(--accent); border-color: var(--accent); color: var(--white); }
+    &:hover:not(.on) { border-color: var(--muted); color: var(--ink); }
+    &.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+    &:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   }
 }
-.word-sets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.word-list { display: grid; gap: 8px; margin-top: 8px; }
-.word { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--line); border-radius: 12px; padding: 6px 10px; }
-.word .glyph { font-size: 24px; }
-.alp-score { border-collapse: collapse; font-size: 14px; flex-basis: 100%; max-width: 560px; }
-.alp-score th, .alp-score td { text-align: left; padding: 5px 10px 5px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
-.alp-score th { font-weight: 600; color: var(--ink); }
-.alp-score .all th, .alp-score .all td { font-weight: 700; border-bottom: 0; padding-top: 8px; }
-.alp-center { margin-top: 20px; display: grid; gap: 12px; }
+.word-sets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.word-list { display: grid; margin-top: 6px; }
+.word-list .row-mark + .row-mark { border-top: 1px solid var(--line); }
+.word-list .glyph { font-size: 22px; }
+
+// ---------- Timed reading ----------
+.fluency { padding: 20px 22px; display: grid; gap: 14px; }
+.timer-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.clock { font: 700 28px var(--serif); color: var(--accent); min-width: 70px; font-variant-numeric: tabular-nums; }
+.passage { display: flex; flex-wrap: wrap; gap: 6px; padding: 18px; border-radius: var(--r-lg); background: var(--ground); border: 2px solid var(--line); margin: 0; }
+.passage.live { border-color: var(--accent); }
+.w {
+  font: 700 22px var(--font); color: var(--ink); background: var(--surface); border: 1px solid var(--line);
+  border-radius: 10px; padding: 4px 10px; cursor: pointer;
+  &:disabled { cursor: default; border-color: transparent; background: transparent; }
+  &.miss { background: var(--red-bg); border-color: var(--red); color: var(--red); text-decoration: line-through; }
+}
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.stats div { background: var(--accent-tint); border-radius: var(--r-md); padding: 12px; display: grid; }
+.stats strong { font: 600 26px var(--font); color: var(--ink); }
+.stats span { font-size: 13px; color: var(--muted); }
+
+// ---------- Saved ----------
+.done { justify-self: center; width: min(640px, 100%); padding: 30px 28px 26px; display: grid; justify-items: center; text-align: center; gap: 6px; }
+.done p { margin: 0 0 4px; }
+.done-mark { width: 64px; height: 64px; border-radius: 50%; background: var(--accent); display: grid; place-items: center; margin-bottom: 8px; animation: done-pop 360ms cubic-bezier(0.16, 1, 0.3, 1); }
+.done-mark svg { width: 32px; height: 32px; }
+.done-mark svg path { fill: none; stroke: #fff; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; stroke-dashoffset: 0; animation: done-draw 420ms 120ms ease-out backwards; }
+@keyframes done-pop { from { transform: scale(0.6); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes done-draw { from { stroke-dashoffset: 24; } }
+@media (prefers-reduced-motion: reduce) { .done-mark, .done-mark svg path { animation: none; } }
+.done-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 12px; }
+.up { color: var(--green); margin-left: 6px; }
+
+// ---------- The center's Alpabasa results ----------
+.alp-center { padding: 20px 22px; display: grid; gap: 12px; }
 .alp-center h3 { font: 700 15px var(--font); color: var(--title); margin: 6px 0 0; }
 .alp-center-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
 .alp-center-head h2 { margin-bottom: 4px; }
+.alp-center-head p { margin: 0; }
 .note-box { background: var(--sun-soft); border-radius: var(--r-md); padding: 10px 14px; }
 .note-box ul { margin: 6px 0 0; padding-left: 18px; }
 .table-wrap { overflow-x: auto; }
@@ -126,32 +260,45 @@ h2 { font-family: var(--serif); font-size: 20px; margin-bottom: 12px; }
 .alp-table th, .alp-table td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: left; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .alp-table thead th { font-weight: 600; color: var(--muted); font-size: 13px; }
 .alp-table tbody th { font-weight: 600; color: var(--ink); }
-.alp-table .all th, .alp-table .all td { font-weight: 700; background: var(--cream-2); }
-@media (max-width: 1279px) { .skills { grid-template-columns: 1fr; } }
-@media (max-width: 599px) { .items, .word-sets { grid-template-columns: 1fr; } }
-.timer-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.clock { font: 700 28px var(--serif); color: var(--teal); min-width: 70px; font-variant-numeric: tabular-nums; }
-.passage { display: flex; flex-wrap: wrap; gap: 6px; padding: 18px; border-radius: var(--r-lg); background: var(--surface); border: 2px solid var(--line); }
-.passage.live { border-color: var(--teal); }
-.w {
-  font: 700 22px var(--font); color: var(--ink); background: var(--white); border: 1px solid var(--line);
-  border-radius: 10px; padding: 4px 10px; cursor: pointer;
-  &:disabled { cursor: default; border-color: transparent; background: transparent; }
-  &.miss { background: var(--red-bg); border-color: var(--red); color: var(--red); text-decoration: line-through; }
+.alp-table .all th, .alp-table .all td { font-weight: 700; background: var(--accent-tint); }
+
+// ---------- The save dock ----------
+.dock { flex: none; background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -12px 28px -24px rgba(14, 63, 54, 0.55); z-index: 5; }
+.dock-inner { width: min(1340px, calc(100% - 32px)); margin: 0 auto; padding: 10px 0 12px; display: flex; align-items: flex-end; gap: 10px 14px; flex-wrap: wrap; }
+.dock .field { min-width: 170px; }
+.dock .grow { flex: 1 1 200px; }
+.tally { display: grid; gap: 2px; margin-right: 6px; align-self: center; }
+.tally-main { display: inline-flex; align-items: center; gap: 8px; }
+.tally-main b { font: 700 22px var(--serif); color: var(--title); font-variant-numeric: tabular-nums; }
+.tally-parts { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.summary { flex: 1 1 100%; margin: 0; }
+
+// ---------- Smaller screens ----------
+@media (max-width: 1279px) {
+  .num-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .num-grid .part:nth-child(3) { border-left: 0; }
+  .num-grid .part:nth-child(n + 3) { border-top: 1px dashed var(--line); }
 }
-.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.stats div { background: var(--cream-2); border-radius: var(--r-md); padding: 12px; display: grid; }
-.stats strong { font: 600 26px var(--font); color: var(--ink); }
-.stats span { font-size: 13px; color: var(--muted); }
-.save { margin-top: auto; padding-top: 16px; border-top: 1px solid var(--line); display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
-.save .field { min-width: 170px; }
-.save .grow { flex: 1; min-width: 220px; }
-.done { display: flex; gap: 18px; align-items: flex-start; max-width: 720px; }
-.done h2 { font-size: 24px; }
-.done p { margin-bottom: 8px; }
-.done-icon { width: 52px; height: 52px; border-radius: 50%; background: var(--mint); color: var(--teal-dark); display: grid; place-items: center; font-size: 26px; font-weight: 700; flex: none; }
-.up { color: var(--green); margin-left: 6px; }
-// One column on tablets and phones; there the check's card fits what it holds (no tall empty card before a child is chosen).
-@media (max-width: 959px) { .grid { grid-template-columns: 1fr; } .stats { grid-template-columns: 1fr; } .work { min-height: 0; } }
-// Touch screens: the words to tap and the small links are 44 px to tap.
-@media (pointer: coarse) { .w, .link, .tick, .tile, .seg button, .mk, .lm button { min-height: 44px; } }
+// The board above the marks (not beside them) once the two would be cramped.
+@media (max-width: 1099px) {
+  .alp-layout { grid-template-columns: 1fr; }
+  .board-col { position: static; }
+  .tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .who { max-width: none; }
+}
+@media (max-width: 640px) {
+  .topbar { gap: 8px; padding: 6px 8px; }
+  .tb-back { width: 44px; height: 44px; padding: 0; justify-content: center; gap: 0; }
+  .tb-back-text, .tb-rule { display: none; }
+  .inner, .inner.wide { width: calc(100% - 20px); padding-top: 12px; gap: 14px; }
+  .tab small { display: none; }
+  .part { padding: 14px 14px; }
+  .num-grid, .word-sets { grid-template-columns: 1fr; }
+  .num-grid .part + .part { border-left: 0; border-top: 1px dashed var(--line); }
+  .stats { grid-template-columns: 1fr; }
+  .tiles.letters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .dock-inner { width: calc(100% - 20px); }
+  .tally-parts { display: none; }
+}
+// Touch screens: everything to tap is 44 px.
+@media (pointer: coarse) { .w, .link, .tick, .tile, .seg button, .mk, .lm button, .to-slide, .tab, .kid { min-height: 44px; } }

@@ -41,11 +41,8 @@ export const routes: Routes = [
         title: T('Learner'),
         loadComponent: () => import('./pages/learner-detail/learner-detail').then((m) => m.LearnerDetail),
       },
-      {
-        path: 'assess',
-        title: T('Assessments'),
-        loadComponent: () => import('./pages/assess/assess').then((m) => m.Assess),
-      },
+      // Assessments have their own page now (/assessment), like the trackers.
+      { path: 'assess', redirectTo: '/assessment' },
       { path: 'center-trackers', title: T('Trackers'), loadComponent: () => import('./pages/trackers/tracker-list').then((m) => m.TrackerList) },
       { path: 'time', title: T('My time log'), loadComponent: () => import('./pages/time/my-time-log').then((m) => m.MyTimeLog) },
       { path: 'time-logs', title: T('Time logs'), loadComponent: () => import('./pages/time/time-review').then((m) => m.TimeReview) },
@@ -66,6 +63,21 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/lesson-editor/lesson-editor').then((m) => m.LessonEditor),
       },
       { path: '', pathMatch: 'full', redirectTo: '/app/lessons' },
+    ],
+  },
+  {
+    // Assessments on their own page: no side menu, the assessment in the middle of the page and a top bar back to the
+    // dashboard. Leaving with marks not saved asks first.
+    path: 'assessment',
+    component: StudioShell,
+    canActivate: [signedInGuard],
+    children: [
+      {
+        path: '',
+        title: T('Assessments'),
+        canDeactivate: [(c: import('./pages/assess/assess').Assess) => c.canLeave()],
+        loadComponent: () => import('./pages/assess/assess').then((m) => m.Assess),
+      },
     ],
   },
   {

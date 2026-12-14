@@ -76,7 +76,7 @@ import { FormDialog } from '../../shared/form-dialog';
                   @else { <span class="small">{{ r.days === 0 ? 'Today' : r.days + ' days ago' }}</span> }
                 </td>
                 <td class="hide-sm small muted">{{ r.l.caregiver || '—' }}</td>
-                <td class="end hide-xs"><a class="btn btn-ghost btn-sm" routerLink="/app/assess" [queryParams]="{ learner: r.l.id }">Assess</a></td>
+                <td class="end hide-xs"><a class="btn btn-ghost btn-sm" routerLink="/assessment" [queryParams]="{ learner: r.l.id }">Assess</a></td>
               </tr>
             }
           </tbody>

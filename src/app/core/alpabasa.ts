@@ -1,15 +1,21 @@
 /**
- * The Alpabasa test (Plan 05, step 5), as AHA's Center-based Alpabasa Assessment Tracker scores it. AHA's items and the
- * pictures of AHA's BBP Assessment Slides come from the Pocket Lessons server (GET /alpabasa-tests/items); the scoring
- * here follows the file's formulas, as the server does (it works out the saved scores itself).
+ * The Alpabasa test (Plan 05, step 5), as AHA's Center-based Alpabasa Assessment Tracker scores it. AHA's items and
+ * where AHA's BBP Assessment Slides stand come from the Pocket Lessons server (GET /alpabasa-tests/items, the pages from
+ * GET /alpabasa-tests/slides/:n); the scoring here follows the file's formulas, as the server does (it works out the
+ * saved scores itself).
  */
 export interface AlpItem {
   /** As AHA's file heads the column. */
   label: string;
   /** What the child sees, when it differs (ň → ñ). */
   show?: string;
-  /** The slide picture, by name. */
-  pic?: string;
+}
+
+/** AHA's BBP Assessment Slides: how many pages, and the pages where AHA's own section titles stand. */
+export interface AlpBbp {
+  title: string;
+  count: number;
+  sections: { title: string; page: number }[];
 }
 
 export interface AlpSkill {
@@ -28,8 +34,7 @@ export interface AlpItems {
   capital: { name: string; slide: string; items: AlpItem[] };
   decodable: { name: string; items: AlpItem[] };
   sight: { name: string; items: AlpItem[] };
-  /** Slide pictures as data addresses, by name. */
-  pictures: Record<string, string>;
+  bbp: AlpBbp;
 }
 
 export type Right = 0 | 1 | null;

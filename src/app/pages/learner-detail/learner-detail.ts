@@ -28,7 +28,7 @@ import { FormDialog } from '../../shared/form-dialog';
         </div>
         <div class="row">
           <button type="button" class="btn btn-ghost" (click)="startEdit(l)">Edit</button>
-          <a class="btn btn-primary" routerLink="/app/assess" [queryParams]="{ learner: l.id }">Assess</a>
+          <a class="btn btn-primary" routerLink="/assessment" [queryParams]="{ learner: l.id }">Assess</a>
         </div>
       </div>
 

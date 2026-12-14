@@ -1,7 +1,8 @@
-import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
+import { Confirm } from '../../core/confirm';
 import { DataService } from '../../core/data.service';
 import { AhaCard, AhaCards, AhaLang, NumCard, NumCards, NumLang, ROUND_NAME, Round, roundNow } from '../../core/aha-cards';
 import {
@@ -24,8 +25,19 @@ import { api, apiMode } from '../../core/api';
 import { Assessment, LEVELS, LEVEL_HINT, Level, NUMERACY_LEVELS, NumeracyLevel, daysSince, levelIndex, uid } from '../../core/models';
 import { Processing, describeError } from '../../core/processing';
 import { downloadBlob } from '../../core/xlsx';
+import { WaveBand } from '../../shared/wave-band';
+import { WaveBg } from '../../shared/wave-bg';
+import { BbpCarousel } from './bbp-carousel';
 
 type Mode = 'placement' | 'fluency' | 'numeracy' | 'alpabasa';
+
+/** The four assessments, in the pick bar: AHA's three, then the timed reading. The icons are drawn (SVG paths). */
+const MODES: { key: Mode; name: string; short: string; icon: string }[] = [
+  { key: 'placement', name: 'TaRL Literacy', short: 'AHA’s reading card', icon: 'M4 5.5C6.5 4.5 9 4.5 12 6c3-1.5 5.5-1.5 8-.5V19c-2.5-1-5-1-8 .5-3-1.5-5.5-1.5-8-.5zM12 6v13.5' },
+  { key: 'numeracy', name: 'TaRL Numeracy', short: 'AHA’s numeracy card', icon: 'M5 4h14v16H5zM8.5 8h3M10 6.5v3M13 8h3M8.5 15.5l3-3M11.5 15.5l-3-3M13 14h3' },
+  { key: 'alpabasa', name: 'Alpabasa', short: 'Sounds, letters, words', icon: 'M4 19l4.5-13h1L14 19M5.8 14h6.4M15.5 11.5c.6-1 1.6-1.5 2.7-1.5 1.7 0 2.8 1 2.8 2.7V19M21 15.2c-.8-.4-1.8-.6-2.8-.6-1.7 0-3 .8-3 2.2s1 2.2 2.4 2.2c1.6 0 2.9-1 3.4-2.2' },
+  { key: 'fluency', name: 'Timed reading', short: 'A lesson, read aloud', icon: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2.5 2M10 2.5h4' },
+];
 
 /**
  * The reading-level check reads from AHA's TaRL Literacy cards (Plan 05, step 8): the teacher picks Filipino, Cebuano
@@ -44,7 +56,8 @@ type Mode = 'placement' | 'fluency' | 'numeracy' | 'alpabasa';
  */
 @Component({
   selector: 'pl-assess',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, WaveBand, WaveBg, BbpCarousel],
+  host: { '(window:beforeunload)': 'unload($event)' },
   templateUrl: './assess.html',
   styleUrl: './assess.scss',
 })
@@ -52,6 +65,27 @@ export class Assess {
   readonly data = inject(DataService);
   private readonly auth = inject(AuthService);
   private readonly processing = inject(Processing);
+  private readonly confirm = inject(Confirm);
+  private readonly carousel = viewChild(BbpCarousel);
+
+  readonly modes = MODES;
+  readonly modeInfo = computed(() => MODES.find((m) => m.key === this.mode())!);
+  /** The top bar's second line: who and which assessment. */
+  readonly subtitle = computed(() => {
+    const l = this.learner();
+    return l ? `${l.name} · ${this.modeInfo().name}${this.mode() === 'fluency' ? '' : ' Assessment'}` : 'Choose the child, then the assessment';
+  });
+  /** The children to choose from, before one is chosen: the ones due an assessment first. */
+  readonly findText = signal('');
+  readonly due = computed(() => new Set(this.data.needsCheck().map((r) => r.learner.id)));
+  readonly found = computed(() => {
+    const q = this.findText().trim().toLowerCase();
+    const due = this.due();
+    return this.data
+      .learners()
+      .filter((l) => !q || l.name.toLowerCase().includes(q))
+      .sort((a, b) => Number(due.has(b.id)) - Number(due.has(a.id)) || a.name.localeCompare(b.name));
+  });
 
   /** Query params: ?learner=<id>&mode=fluency */
   readonly learnerParam = input<string>('', { alias: 'learner' });
@@ -133,6 +167,8 @@ export class Assess {
     return [...m.pa, ...m.small, ...m.capital, ...m.decodable, ...m.sight].filter((v) => v != null).length;
   });
   readonly alpSaved = signal<{ score: AlpScore; round: AlpRound; filled: { tracker: string; cls: string }[] } | null>(null);
+  /** "Show the slides" beside a skill moves AHA's BBP slides to its section. */
+  readonly slideJump = signal<{ page: number } | null>(null);
   readonly alpSummary = signal<AlpSummary | null>(null);
   readonly alpExportNote = signal<string[]>([]);
   readonly letterSets = ['small', 'capital'] as const;
@@ -205,14 +241,74 @@ export class Assess {
 
   daysSince = daysSince;
 
-  choose(id: string): void {
+  /** Marks given and not saved yet: changing the child or the assessment, or leaving, asks first. */
+  readonly dirty = computed(() => {
+    if (!this.learner() || this.saved() || this.numSaved() || this.alpSaved()) return false;
+    switch (this.mode()) {
+      case 'placement':
+        return this.storyRead() || this.paragraphRead() || this.questionsRight().some(Boolean) || this.wordsRead().size > 0 || this.lettersRead().size > 0 || !!this.resultLevel();
+      case 'numeracy':
+        return (
+          this.oneRead().size > 0 ||
+          this.twoRead().size > 0 ||
+          [...this.subRight(), ...this.divRight(), ...this.probRight()].some(Boolean) ||
+          !!this.numLevel()
+        );
+      case 'alpabasa':
+        return this.alpMarked() > 0;
+      default:
+        return this.phase() !== 'ready';
+    }
+  });
+
+  private askDrop(action: string): Promise<boolean> {
+    if (!this.dirty()) return Promise.resolve(true);
+    return this.confirm.ask({
+      title: 'Leave this assessment without saving?',
+      detail: `The marks for ${this.learner()?.name ?? 'this child'} are not saved yet. They will be lost.`,
+      action,
+      tone: 'danger',
+      icon: 'alert',
+    });
+  }
+
+  canLeave(): Promise<boolean> {
+    return this.askDrop('Leave without saving');
+  }
+
+  unload(e: BeforeUnloadEvent): void {
+    if (this.dirty()) e.preventDefault();
+  }
+
+  /** From the child list (or the pick bar's select, which goes back to the child shown when the teacher stays). */
+  async choose(id: string, select?: HTMLSelectElement): Promise<void> {
+    if (id === this.learnerId()) return;
+    if (!(await this.askDrop('Change the child'))) {
+      if (select) select.value = this.learnerId();
+      return;
+    }
     this.learnerId.set(id);
+    this.findText.set('');
     this.resetAll();
   }
 
-  setMode(m: Mode): void {
+  async setMode(m: Mode): Promise<void> {
+    if (m === this.mode()) return;
+    if (!(await this.askDrop('Change the assessment'))) return;
     this.mode.set(m);
     this.resetAll();
+  }
+
+  /** The page of AHA's BBP slides where a section's title stands (the title as AHA wrote it on the slide). */
+  slidePage(title: string): number | null {
+    return this.alp()?.bbp.sections.find((s) => s.title === title)?.page ?? null;
+  }
+
+  showSlides(title: string): void {
+    const page = this.slidePage(title);
+    if (page == null) return;
+    this.slideJump.set({ page });
+    this.carousel()?.reveal();
   }
 
   // ---------- Placement ----------
@@ -278,10 +374,6 @@ export class Assess {
   /** The letters the child has not answered yet get 0 (AHA's "did not answer"). */
   restOfLettersNoAnswer(which: 'small' | 'capital'): void {
     this.alpMarks.update((m) => ({ ...m, [which]: m[which].map((x): LetterMark => x ?? '0') }));
-  }
-
-  picture(name: string | undefined): string | null {
-    return name ? (this.alp()?.pictures[name] ?? null) : null;
   }
 
   private loadAlpSummary(): void {
@@ -503,6 +595,7 @@ export class Assess {
 
   checkAnother(): void {
     this.learnerId.set('');
+    this.findText.set('');
     this.resetAll();
   }
 

@@ -25,7 +25,7 @@ import { CHECK_LABELS, lessonIssues } from '../../core/lesson-checks';
       </div>
       <div class="quick">
         <a class="btn btn-primary" routerLink="/edit/new">+ New lesson</a>
-        <a class="btn btn-sun" routerLink="/app/assess">Assess a child</a>
+        <a class="btn btn-sun" routerLink="/assessment">Assess a child</a>
         <a class="btn btn-ghost" routerLink="/app/learners">Add learner</a>
         <a class="btn btn-ghost" routerLink="/trackers">Attendance tracker</a>
       </div>
@@ -42,12 +42,12 @@ import { CHECK_LABELS, lessonIssues } from '../../core/lesson-checks';
         <strong>{{ published().length }}</strong>
         <span class="k-sub">{{ drafts().length }} draft{{ drafts().length === 1 ? '' : 's' }} in progress</span>
       </a>
-      <a class="kpi" routerLink="/app/assess">
+      <a class="kpi" routerLink="/assessment">
         <span class="k-label">Reading assessments, last 30 days</span>
         <strong>{{ recentChecks() }}</strong>
         <span class="k-sub">{{ movedUp() }} moved up a level</span>
       </a>
-      <a class="kpi" routerLink="/app/assess" [class.warn]="data.needsCheck().length > 0">
+      <a class="kpi" routerLink="/assessment" [class.warn]="data.needsCheck().length > 0">
         <span class="k-label">Need a reading check</span>
         <strong>{{ data.needsCheck().length }}</strong>
         <span class="k-sub">no check in 30 days</span>
@@ -85,7 +85,7 @@ import { CHECK_LABELS, lessonIssues } from '../../core/lesson-checks';
           what="learners checked in the last 30 days"
         >
           <p><strong>{{ data.learners().length - checked() }}</strong> {{ data.learners().length - checked() === 1 ? 'learner still needs' : 'learners still need' }} a check this month.</p>
-          <a class="btn btn-ghost btn-sm" routerLink="/app/assess">Assess a child</a>
+          <a class="btn btn-ghost btn-sm" routerLink="/assessment">Assess a child</a>
         </pl-ring>
       </section>
     </div>
@@ -121,7 +121,7 @@ import { CHECK_LABELS, lessonIssues } from '../../core/lesson-checks';
                   <strong>{{ r.learner.name }}</strong>
                   <span class="small muted">{{ r.learner.level }} · {{ r.last ? daysSince(r.last.date) + ' days since last check' : 'Never checked' }}</span>
                 </div>
-                <a class="btn btn-ghost btn-sm" routerLink="/app/assess" [queryParams]="{ learner: r.learner.id }">Check</a>
+                <a class="btn btn-ghost btn-sm" routerLink="/assessment" [queryParams]="{ learner: r.learner.id }">Check</a>
               </li>
             }
           </ul>
@@ -135,7 +135,7 @@ import { CHECK_LABELS, lessonIssues } from '../../core/lesson-checks';
       <section class="card recent">
         <div class="sec-head">
           <h2>Recent checks</h2>
-          <a class="tap-area" routerLink="/app/assess">New check</a>
+          <a class="tap-area" routerLink="/assessment">New check</a>
         </div>
         @if (latest().length) {
           <!-- On a phone each check becomes a short card: the name, then the check, level, result and date. -->
