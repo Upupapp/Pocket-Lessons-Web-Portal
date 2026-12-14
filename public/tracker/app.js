@@ -70,6 +70,7 @@
   // The portal's icons, stroked on a 24 grid.
   const I = {
     check: '<path d="M19.5 6.5 9.5 16.5 4.5 11.5"/>',
+    clip: '<rect x="5" y="4.5" width="14" height="16.5" rx="2.5"/><path d="M9 3h6v3H9z"/><path d="m9 13.5 2 2 4-4.5"/>',
     calx: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="m10 13 4 4m0-4-4 4"/>',
     cal: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
     mark: '<rect x="4.5" y="4" width="15" height="17" rx="2.5"/><path d="M9 3h6v2.5H9z"/><path d="m8.8 13.2 2.2 2.2 4.4-4.6"/>',
@@ -1301,16 +1302,26 @@
       + LEVELS.map((l, n) => `<button class="mi${r[f] === l ? ' on' : ''}" data-l="${esc(l)}" role="menuitem"><span class="lv"><i style="background:${lvHex(n)}"></i></span><span class="tx">${esc(lvName(l))}</span>`
         + `${f !== 'bl' && r.bl === l ? '<span class="tag">Baseline</span>' : ''}<kbd>${n + 1}</kbd></button>`).join('')
       + `<div class="sep"></div><button class="mi mute${r[f] === 'No Assessment' ? ' on' : ''}" data-l="No Assessment" role="menuitem"><span class="lv none"><i></i></span><span class="tx">No Assessment</span><kbd>0</kbd></button>`
-      + (f !== 'bl' ? OUT_LEVELS.map((o) => `<button class="mi mute${r[f] === o ? ' on' : ''}" data-l="${o}" role="menuitem"><span class="lv drop"><i></i></span><span class="tx">${o}</span><kbd>${o[0]}</kbd></button>`).join('') : '');
+      + (f !== 'bl' ? OUT_LEVELS.map((o) => `<button class="mi mute${r[f] === o ? ' on' : ''}" data-l="${o}" role="menuitem"><span class="lv drop"><i></i></span><span class="tx">${o}</span><kbd>${o[0]}</kbd></button>`).join('') : '')
+      // In the portal (14 Dec): assess the achiever with AHA's own tool on the Assessments page; the level given there
+      // comes back into this cell.
+      + (ASSESS && !r.left && r[f] !== 'Dropped' ? `<div class="sep"></div><button class="mi" data-assess="1" role="menuitem">${ic('clip')}<span class="tx">${ASSESS}…</span></button>` : '');
     document.body.appendChild(m); floating.push(m);
     place(m, cell, 'right');
     m.addEventListener('click', (e) => {
+      if (e.target.closest('[data-assess]')) {
+        hideFloating();
+        parent.postMessage({ type: 'assess', section: S.tab, row: i, round: f }, location.origin);
+        return;
+      }
       const b = e.target.closest('[data-l]');
       if (!b) return;
       hideFloating();
       setLevel(i, f, b.dataset.l);
     });
   }
+  /** The level menu's way to AHA's own assessment for the program, in the portal only (its Assessments page). */
+  const ASSESS = DS !== 'server' ? '' : KIND === 'alpabasa' ? 'Assess with AHA’s Alpabasa test' : KIND !== 'tarl' ? '' : /numeracy/i.test(PROG) ? 'Assess with AHA’s Numeracy cards' : 'Assess with AHA’s Literacy cards';
   function setLevel(i, f, v) {
     const s = sec(), r = s.rows[i], old = r[f];
     if (old === v) return;

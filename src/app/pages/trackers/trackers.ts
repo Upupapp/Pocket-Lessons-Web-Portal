@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { api, ApiError, apiMode, OFFLINE_MESSAGE } from '../../core/api';
 import { AuthService } from '../../core/auth.service';
+import { Confirm } from '../../core/confirm';
 import { describeError, Processing, ProcessError } from '../../core/processing';
 import { TRACKER_TYPES, typeInfo, typeKeyOf } from '../../core/tracker-types';
 import { downloadBlob } from '../../core/xlsx';
@@ -21,6 +22,8 @@ interface TrackerSummary {
   title: string;
   ownerName: string;
   updatedAt: string;
+  /** The teacher who keeps it, the Center Lead or an administrator may move it to the Trash (14 Dec). */
+  canTrash?: boolean;
 }
 interface TrackerFull extends TrackerSummary {
   center?: string;
@@ -103,6 +106,11 @@ type SaveState = 'saved' | 'saving' | 'error';
       }
       @if (state() !== 'none' && state() !== 'preview') {
       <div class="tb-end">
+        @if (canTrash()) {
+          <button type="button" class="tb-icon tb-trash" (click)="moveToTrash($event)" [disabled]="state() !== 'ready'" title="Move to Trash" aria-label="Move this tracker to the Trash">
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5" /></svg>
+          </button>
+        }
         @if (!parentsGroup()) {
         <button type="button" class="btn btn-ghost btn-sm" (click)="openLinks()" [disabled]="state() !== 'ready'" title="Link the class sheets to classes and their rows to children">
           <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></svg>
@@ -288,6 +296,9 @@ type SaveState = 'saved' | 'saving' | 'error';
     .tb-end { display: flex; align-items: center; gap: 8px; position: relative; }
     .tb-end .btn { display: inline-flex; align-items: center; gap: 7px; }
     .tb-end svg path { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+    .tb-trash:hover:not(:disabled) { color: var(--bad); border-color: #ecc8c1; background: var(--bad-bg); }
+    .tb-trash:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    @media (pointer: coarse) { .tb-trash { width: 44px; height: 44px; } }
     /* A pop-up is open in the sheet: the same dim as the sheet's own, over the top bar. */
     .tb-dim {
       position: absolute; inset: 0; z-index: 20; border: 0; padding: 0; cursor: default; background: rgba(20, 27, 24, .45);
@@ -352,6 +363,7 @@ export class Trackers implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly processing = inject(Processing);
+  private readonly confirm = inject(Confirm);
   private readonly frame = viewChild<ElementRef<HTMLIFrameElement>>('frame');
   readonly list = signal<TrackerSummary[]>([]);
   readonly current = signal<TrackerFull | null>(null);
@@ -425,6 +437,11 @@ export class Trackers implements OnInit, OnDestroy {
   readonly groups = computed(() =>
     TRACKER_TYPES.map((x) => ({ label: `${x.folder} › ${x.program}`, rows: this.list().filter((t) => typeKeyOf(t) === x.key) })).filter((g) => g.rows.length),
   );
+  /** The tracker open can go to the Trash by this person (its teacher, the Center Lead, an administrator). */
+  readonly canTrash = computed(() => {
+    const id = this.current()?.id;
+    return !!id && !!this.list().find((t) => t.id === id)?.canTrash;
+  });
   /** Shown only when the tracker is someone else's (an administrator opening a teacher's tracker). */
   readonly owner = computed(() => {
     const t = this.current();
@@ -459,6 +476,8 @@ export class Trackers implements OnInit, OnDestroy {
       this.modalOpen.set(!!e.data.open);
     } else if (e.data.type === 'contacts') {
       void this.sendContacts(e.data.lids);
+    } else if (e.data.type === 'assess') {
+      void this.assess(e.data);
     } else if (e.data.type === 'change') {
       this.pending = e.data.doc;
       this.save.set('saving');
@@ -633,6 +652,50 @@ export class Trackers implements OnInit, OnDestroy {
     } catch (err) {
       win.postMessage({ type: 'contacts', lids: asked, error: err instanceof ApiError ? err.message : OFFLINE_MESSAGE }, location.origin);
     }
+  }
+
+  /**
+   * "Assess with AHA's … cards" on a round's level cell (14 Dec): the latest changes are saved first, then the
+   * Assessments page opens on that achiever and round. The level the teacher gives there goes into this cell.
+   */
+  private async assess(d: { section: unknown; row: unknown; round: unknown }): Promise<void> {
+    const t = this.current();
+    const row = Number(d.row), round = String(d.round);
+    if (!t || !Number.isInteger(row) || !['bl', 'ml', 'el'].includes(round)) return;
+    await this.settle();
+    void this.router.navigate(['/assessment'], { queryParams: { tracker: t.id, sheet: String(d.section), row, round, from: 'tracker' } });
+  }
+
+  /**
+   * Into the Trash (14 Dec): out of the lists until it is restored. The latest changes are saved first; the Trackers
+   * page then says so, with Undo.
+   */
+  async moveToTrash(event: Event): Promise<void> {
+    const t = this.current();
+    if (!t) return;
+    const ok = await this.confirm.ask({
+      title: 'Move this tracker to the Trash?',
+      detail: `“${t.title}” leaves the Trackers page, the Assessments page and phone marking. It stays in the Trash until it is restored or deleted for good.`,
+      action: 'Move to Trash',
+      icon: 'bin',
+    });
+    if (!ok) return;
+    const r = await this.processing.run({
+      title: 'Moving to the Trash',
+      detail: t.title,
+      from: event,
+      quick: true,
+      errorText: describeError,
+      run: async () => {
+        if (!(await this.settle())) throw new ProcessError('The latest changes are not saved yet. Try again in a moment.');
+        await api.put(`/trackers/${t.id}/trash`, { trashed: true });
+      },
+      done: { title: 'Moved to the Trash', detail: t.title },
+    });
+    if (!r.ok) return;
+    this.list.set(this.list().filter((x) => x.id !== t.id));
+    this.current.set(null);
+    void this.router.navigate([this.home().link], { state: { trashed: { id: t.id, title: t.title } } });
   }
 
   /** The center's family records that are not in the sheet yet. */
