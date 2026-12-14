@@ -22,6 +22,9 @@
       @if (s.type === 'fluency') {
         <p class="muted">{{ s.accuracy }}% accuracy · {{ s.wcpm }} words correct per minute · {{ s.seconds }} s</p>
       }
+      @if (s.card && s.round) {
+        <p class="muted">{{ roundName[s.round] }} · AHA {{ cardLabel(s) }} · the level goes into {{ roundName[s.round] }} on {{ learner()?.name?.split(' ')?.[0] }}’s TaRL tracker.</p>
+      }
       <div class="row">
         <a class="btn btn-ghost" [routerLink]="['/app/learners', s.learnerId]">See {{ learner()?.name?.split(' ')?.[0] }}'s history</a>
         <button type="button" class="btn btn-primary" (click)="checkAnother()">Check another child</button>
@@ -58,7 +61,7 @@
       <div class="modes">
         <button type="button" class="mode" [class.on]="mode() === 'placement'" (click)="setMode('placement')">
           <strong>Reading-level check</strong>
-          <span>Place the child on a TaRL level. About 3 minutes.</span>
+          <span>The child reads AHA’s TaRL card; you mark it and record the level for the round.</span>
         </button>
         <button type="button" class="mode" [class.on]="mode() === 'fluency'" (click)="setMode('fluency')">
           <strong>Timed reading</strong>
@@ -71,27 +74,98 @@
       @if (!learner()) {
         <div class="empty">Choose a child first.</div>
       } @else if (mode() === 'placement') {
-        <!-- TaRL placement -->
-        <div class="trail">
-          @for (p of path(); track $index) {
-            <span class="pill" [class.pill-teal]="p.yes" [class.pill-grey]="!p.yes">{{ tool[p.node].title }}: {{ p.yes ? 'yes' : 'no' }}</span>
-          }
+        <!-- TaRL placement on AHA's cards -->
+        <div class="picks">
+          <div class="pick" role="group" aria-label="Language">
+            <span class="label">Language</span>
+            <div class="seg">
+              @for (l of aha()?.languages ?? []; track l.key) {
+                <button type="button" [class.on]="lang() === l.key" [attr.aria-pressed]="lang() === l.key" (click)="pickLang(l.key)">{{ l.name }}</button>
+              }
+            </div>
+          </div>
+          <div class="pick" role="group" aria-label="Card">
+            <span class="label">AHA card</span>
+            <div class="seg">
+              @for (n of [1, 2, 3]; track n) {
+                <button type="button" [class.on]="cardNo() === n" [attr.aria-pressed]="cardNo() === n" (click)="pickCard(n)">Card {{ n }}</button>
+              }
+            </div>
+          </div>
+          <div class="pick" role="group" aria-label="Round">
+            <span class="label">Round</span>
+            <div class="seg">
+              @for (r of rounds; track r) {
+                <button type="button" [class.on]="round() === r" [attr.aria-pressed]="round() === r" (click)="round.set(r)">{{ roundName[r] }}</button>
+              }
+            </div>
+          </div>
         </div>
-        @if (placed(); as lv) {
-          <div class="placed">
-            <h2 class="serif big">{{ lv }}</h2>
-            <p class="muted">Reading level result · {{ levelHint[lv] }}</p>
-            <button type="button" class="link" (click)="restartPlacement()">Start the check again</button>
-          </div>
+
+        @if (card(); as c) {
+          <p class="small muted">The child reads from the card. Tap what the child read; tap again to undo.</p>
+          <article class="aha-card" [attr.lang]="c.lang">
+            <section class="part">
+              <header>
+                <h3>{{ heads()?.story }}</h3>
+                <button type="button" class="tick" [class.on]="storyRead()" [attr.aria-pressed]="storyRead()" (click)="storyRead.set(!storyRead())">Read the story</button>
+              </header>
+              <div class="story">
+                @for (p of c.story; track $index) { <p>{{ p }}</p> }
+              </div>
+            </section>
+            <section class="part">
+              @if (heads()?.questions) {
+                <header><h3>{{ heads()?.questions }}</h3></header>
+              } @else {
+                <hr class="dash" />
+              }
+              <ol class="qs">
+                @for (q of c.questions; track $index; let i = $index) {
+                  <li>
+                    <span>{{ q }}</span>
+                    <button type="button" class="tick" [class.on]="questionsRight()[i]" [attr.aria-pressed]="questionsRight()[i]" (click)="toggleQuestion(i)">Answered right</button>
+                  </li>
+                }
+              </ol>
+            </section>
+            <section class="part">
+              <header>
+                <h3>{{ heads()?.paragraph }}</h3>
+                <button type="button" class="tick" [class.on]="paragraphRead()" [attr.aria-pressed]="paragraphRead()" (click)="paragraphRead.set(!paragraphRead())">Read the paragraph</button>
+              </header>
+              <div class="para">
+                @for (line of c.paragraph; track $index) { <span>{{ line }}</span> }
+              </div>
+            </section>
+            <section class="part">
+              <header>
+                <h3>{{ heads()?.words }}</h3>
+                <span class="count">{{ wordsRead().size }} of 9 read</span>
+              </header>
+              <div class="tiles words">
+                @for (w of c.words; track $index; let i = $index) {
+                  <button type="button" class="tile" [class.on]="wordsRead().has(i)" [attr.aria-pressed]="wordsRead().has(i)" (click)="toggleIn('words', i)">{{ w }}</button>
+                }
+              </div>
+            </section>
+            <section class="part">
+              <header>
+                <h3>{{ heads()?.letters }}</h3>
+                <span class="count">{{ lettersRead().size }} of 10 read</span>
+              </header>
+              <div class="tiles letters">
+                @for (x of c.letters; track $index; let i = $index) {
+                  <button type="button" class="tile" [class.on]="lettersRead().has(i)" [attr.aria-pressed]="lettersRead().has(i)" (click)="toggleIn('letters', i)">{{ x }}</button>
+                }
+              </div>
+            </section>
+          </article>
+          <p class="small muted">From AHA’s TaRL Literacy Assessment Tools (FY 2026), word for word.</p>
+        } @else if (ahaProblem()) {
+          <div class="empty">{{ ahaProblem() }}</div>
         } @else {
-          <p class="label">{{ tool[node()].lead ?? 'Show the child' }}: {{ tool[node()].title }}</p>
-          <div class="reading-card" lang="fil">{{ tool[node()].show }}</div>
-          <p class="ask">{{ tool[node()].ask }}</p>
-          <div class="row">
-            <button type="button" class="btn btn-primary" (click)="answer(true)">Yes</button>
-            <button type="button" class="btn btn-ghost" (click)="answer(false)">No</button>
-          </div>
-          <p class="small muted">Sample reading cards. AHA will replace them with its official TaRL tool.</p>
+          <div class="empty">Loading AHA’s reading cards…</div>
         }
       } @else {
         <!-- Timed reading -->
@@ -138,9 +212,13 @@
 
       @if (canSave()) {
         <div class="save">
+          @if (mode() === 'placement') {
+            <p class="summary small"><strong>Marked:</strong> {{ marksSummary() }}</p>
+          }
           <label class="field">
-            <span>Reading level to record</span>
-            <select class="select" [ngModel]="resultLevel()" (ngModelChange)="resultLevel.set($event)">
+            <span>{{ mode() === 'placement' ? 'Level the child reached' : 'Reading level to record' }}</span>
+            <select class="select" [ngModel]="resultLevel()" (ngModelChange)="resultLevel.set($event)" required>
+              @if (!resultLevel()) { <option value="" disabled>Choose the level…</option> }
               @for (lv of levels; track lv) { <option [value]="lv">{{ lv }}</option> }
             </select>
           </label>
@@ -148,7 +226,7 @@
             <span>Note (optional)</span>
             <input class="input" [(ngModel)]="note" placeholder="e.g. Paused on longer words" maxlength="200" />
           </label>
-          <button type="button" class="btn btn-primary" (click)="save($event)">Save check</button>
+          <button type="button" class="btn btn-primary" [disabled]="!resultLevel()" (click)="save($event)">Save check</button>
         </div>
       }
     </section>

@@ -13,16 +13,49 @@ h2 { font-family: var(--serif); font-size: 20px; margin-bottom: 12px; }
 }
 .work { min-height: 420px; display: flex; flex-direction: column; gap: 14px; }
 .work.disabled { opacity: .7; }
-.trail { display: flex; gap: 6px; flex-wrap: wrap; }
-.reading-card {
-  font-size: 26px; line-height: 1.6; font-weight: 700; padding: 24px; border-radius: var(--r-lg);
-  background: var(--surface); border: 2px solid var(--line); white-space: pre-wrap; word-spacing: 4px;
+// The card picks: language, AHA's card, round.
+.picks { display: flex; flex-wrap: wrap; gap: 12px 20px; }
+.pick { display: grid; gap: 6px; }
+.seg {
+  display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; background: var(--white); gap: 2px;
+  button {
+    border: 0; background: none; border-radius: 999px; padding: 7px 14px; font: 600 14px var(--font); color: var(--muted); cursor: pointer;
+    &.on { background: var(--accent); color: var(--white); }
+    &:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  }
 }
-.ask { font-size: 17px; font-weight: 700; }
-.row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
-.placed { text-align: center; padding: 30px 0; }
-.big { font-size: 48px; color: var(--title); margin: 4px 0; }
-.link { background: none; border: 0; color: var(--teal); font: 700 14px var(--font); cursor: pointer; margin-top: 8px; }
+// AHA's card, as printed: its headings, then what the child reads.
+.aha-card { border: 2px solid var(--line); border-radius: var(--r-lg); background: var(--white); overflow: hidden; }
+.part { padding: 16px 20px; display: grid; gap: 10px; }
+.part + .part { border-top: 1px dashed var(--line); }
+.part header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.part h3 { font: 700 15px var(--font); letter-spacing: .02em; color: var(--title); }
+.dash { border: 0; border-top: 2px dashed var(--line); margin: 2px 0; }
+.story p { font-size: 20px; line-height: 1.6; margin: 0 0 8px; color: var(--ink); }
+.story p:last-child { margin-bottom: 0; }
+.qs { margin: 0; padding-left: 22px; display: grid; gap: 10px; }
+.qs li { font-size: 18px; line-height: 1.5; color: var(--ink); }
+.qs li span { margin-right: 10px; }
+.para { display: grid; gap: 2px; font-size: 22px; line-height: 1.6; color: var(--ink); }
+.count { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tick {
+  border: 1px solid var(--line); background: var(--white); border-radius: 999px; padding: 5px 12px 5px 30px; position: relative;
+  font: 600 13px var(--font); color: var(--muted); cursor: pointer; white-space: nowrap; vertical-align: middle;
+  &::before { content: ''; position: absolute; left: 9px; top: 50%; width: 14px; height: 14px; margin-top: -8px; border: 1px solid var(--line); border-radius: 50%; }
+  &.on { border-color: var(--accent); background: var(--accent-tint); color: var(--title); }
+  &.on::before { content: '✓'; border-color: var(--accent); background: var(--accent); color: var(--white); font-size: 10px; line-height: 14px; text-align: center; }
+}
+.tiles { display: grid; gap: 8px; }
+.tiles.words { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 460px; }
+.tiles.letters { grid-template-columns: repeat(5, minmax(0, 1fr)); max-width: 460px; }
+.tile {
+  font: 700 24px var(--font); color: var(--ink); background: var(--white); border: 1px solid var(--line); border-radius: 12px;
+  padding: 8px 6px; cursor: pointer; position: relative;
+  &.on { background: var(--accent-tint); border-color: var(--accent); color: var(--title); }
+  &.on::after { content: '✓'; position: absolute; top: 3px; right: 7px; font-size: 12px; color: var(--accent); }
+}
+.letters .tile { font-size: 28px; }
+.summary { flex-basis: 100%; margin: 0; color: var(--muted); }
 .timer-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .clock { font: 700 28px var(--serif); color: var(--teal); min-width: 70px; font-variant-numeric: tabular-nums; }
 .passage { display: flex; flex-wrap: wrap; gap: 6px; padding: 18px; border-radius: var(--r-lg); background: var(--surface); border: 2px solid var(--line); }
@@ -48,4 +81,4 @@ h2 { font-family: var(--serif); font-size: 20px; margin-bottom: 12px; }
 // One column on tablets and phones; there the check's card fits what it holds (no tall empty card before a child is chosen).
 @media (max-width: 959px) { .grid { grid-template-columns: 1fr; } .stats { grid-template-columns: 1fr; } .work { min-height: 0; } }
 // Touch screens: the words to tap and the small links are 44 px to tap.
-@media (pointer: coarse) { .w, .link { min-height: 44px; } }
+@media (pointer: coarse) { .w, .link, .tick, .tile, .seg button { min-height: 44px; } }

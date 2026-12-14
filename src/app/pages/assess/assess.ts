@@ -1,60 +1,21 @@
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { apiMode } from '../../core/api';
 import { AuthService } from '../../core/auth.service';
 import { DataService } from '../../core/data.service';
+import { AhaCard, AhaCards, AhaLang, ROUND_NAME, Round, roundNow } from '../../core/aha-cards';
+import { api, apiMode } from '../../core/api';
 import { Assessment, LEVELS, LEVEL_HINT, Level, daysSince, levelIndex } from '../../core/models';
 import { Processing } from '../../core/processing';
 
 type Mode = 'placement' | 'fluency';
-type Node = 'paragraph' | 'story' | 'comprehension' | 'words' | 'letters';
 
 /**
- * Sample TaRL reading tool in Filipino. AHA should swap these for its official assessment cards.
- * Flow follows the usual TaRL order: start at paragraph, go up to the short story or down to words, then letters.
- * A child who reads the short story is asked about it: AHA's top level is "Short Story w/ Comprehension" (Q12).
- * `lead` is what the teacher does with the card ("Show the child" when not given).
+ * The reading-level check reads from AHA's TaRL Literacy cards (Plan 05, step 8): the teacher picks Filipino, Cebuano
+ * or English and card 1, 2 or 3, the child reads, and the teacher marks what the child read: the short story, the two
+ * questions about it, the paragraph, and each word and letter. AHA gave no pass marks, so the teacher picks the level
+ * the child reached. A check for a round fills that round on the child's TaRL tracker (on the server).
  */
-const TOOL: Record<Node, { title: string; lead?: string; ask: string; show: string; yes: Node | Level; no: Node | Level }> = {
-  paragraph: {
-    title: 'Paragraph',
-    ask: 'Did the child read the paragraph with 3 mistakes or fewer?',
-    show: 'Si Ana ay may pusa. Puti ang pusa. Gusto ng pusa ang isda. Masaya si Ana.',
-    yes: 'story',
-    no: 'words',
-  },
-  story: {
-    title: 'Short Story',
-    ask: 'Did the child read the story with 3 mistakes or fewer?',
-    show: 'Maagang gumising si Lito. Nagpunta siya sa palengke kasama ang nanay. Bumili sila ng isda at gulay. Mabigat ang bayong kaya tinulungan ni Lito ang nanay. Pag-uwi, nagluto sila ng masarap na ulam. Masaya ang buong pamilya.',
-    yes: 'comprehension',
-    no: 'Paragraph',
-  },
-  comprehension: {
-    title: 'Comprehension',
-    lead: 'Ask the child about the story',
-    ask: 'Did the child answer both questions correctly?',
-    show: '1. Saan nagpunta si Lito at ang nanay?\n2. Bakit tinulungan ni Lito ang nanay?',
-    yes: 'Short Story w/ Comprehension',
-    no: 'Short Story',
-  },
-  words: {
-    title: 'Words',
-    ask: 'Did the child read at least 4 of the 5 words?',
-    show: 'aso   bola   isda   mata   puno',
-    yes: 'Word',
-    no: 'letters',
-  },
-  letters: {
-    title: 'Letters',
-    ask: 'Did the child name or sound at least 4 of the 5 letters?',
-    show: 'm   s   a   b   t',
-    yes: 'Letter',
-    no: 'Beginner',
-  },
-};
-
 @Component({
   selector: 'pl-assess',
   imports: [FormsModule, RouterLink],
@@ -72,17 +33,38 @@ export class Assess {
 
   readonly levels = LEVELS;
   readonly levelHint = LEVEL_HINT;
-  readonly tool = TOOL;
+  readonly rounds: Round[] = ['bl', 'ml', 'el'];
+  readonly roundName = ROUND_NAME;
 
   readonly learnerId = signal('');
   readonly mode = signal<Mode>('placement');
   readonly learner = computed(() => this.data.learner(this.learnerId()));
   readonly lastCheck = computed(() => (this.learner() ? this.data.lastCheck().get(this.learner()!.id) : undefined));
 
-  // Placement
-  readonly node = signal<Node>('paragraph');
-  readonly path = signal<{ node: Node; yes: boolean }[]>([]);
-  readonly placed = signal<Level | null>(null);
+  // Placement: AHA's cards (from the server), the card picked, and what the teacher marked
+  readonly aha = signal<AhaCards | null>(null);
+  readonly ahaProblem = signal('');
+  readonly lang = signal<AhaLang>('fil');
+  readonly cardNo = signal(1);
+  readonly round = signal<Round>(roundNow());
+  readonly card = computed<AhaCard | undefined>(() => this.aha()?.cards.find((c) => c.lang === this.lang() && c.no === this.cardNo()));
+  readonly heads = computed(() => this.aha()?.languages.find((l) => l.key === this.lang()));
+  readonly storyRead = signal(false);
+  readonly questionsRight = signal<boolean[]>([false, false]);
+  readonly paragraphRead = signal(false);
+  readonly wordsRead = signal<Set<number>>(new Set());
+  readonly lettersRead = signal<Set<number>>(new Set());
+  /** "Story read · 1 of 2 questions right · …", beside the level pick. */
+  readonly marksSummary = computed(() => {
+    const q = this.questionsRight().filter(Boolean).length;
+    return [
+      this.storyRead() ? 'Story read' : 'Story not read',
+      `${q} of 2 questions right`,
+      this.paragraphRead() ? 'Paragraph read' : 'Paragraph not read',
+      `${this.wordsRead().size} of 9 words`,
+      `${this.lettersRead().size} of 10 letters`,
+    ].join(' · ');
+  });
 
   // Fluency
   readonly sources = computed(() =>
@@ -105,7 +87,7 @@ export class Assess {
   });
 
   // Saving
-  readonly resultLevel = signal<Level>('Word');
+  readonly resultLevel = signal<Level | ''>('');
   note = '';
   readonly saved = signal<Assessment | null>(null);
 
@@ -123,6 +105,12 @@ export class Assess {
       });
     });
     inject(DestroyRef).onDestroy(() => clearInterval(this.timer));
+    if (apiMode)
+      api.get<AhaCards>('/assessments/cards').then(
+        (c) => this.aha.set(c),
+        () => this.ahaProblem.set('AHA’s reading cards could not be loaded. Check your connection and open this page again.'),
+      );
+    else this.ahaProblem.set('AHA’s reading cards come from the Pocket Lessons server. Open the portal signed in to the server.');
   }
 
   daysSince = daysSince;
@@ -130,34 +118,43 @@ export class Assess {
   choose(id: string): void {
     this.learnerId.set(id);
     this.resetAll();
-    const l = this.data.learner(id);
-    if (l) this.resultLevel.set(l.level);
   }
 
   setMode(m: Mode): void {
     this.mode.set(m);
     this.resetAll();
-    if (this.learner()) this.resultLevel.set(this.learner()!.level);
   }
 
   // ---------- Placement ----------
 
-  answer(yes: boolean): void {
-    const step = TOOL[this.node()];
-    this.path.update((p) => [...p, { node: this.node(), yes }]);
-    const next = yes ? step.yes : step.no;
-    if ((LEVELS as readonly string[]).includes(next)) {
-      this.placed.set(next as Level);
-      this.resultLevel.set(next as Level);
-    } else {
-      this.node.set(next as Node);
-    }
+  pickLang(l: AhaLang): void {
+    this.lang.set(l);
+    this.clearMarks();
   }
 
-  restartPlacement(): void {
-    this.node.set('paragraph');
-    this.path.set([]);
-    this.placed.set(null);
+  pickCard(n: number): void {
+    this.cardNo.set(n);
+    this.clearMarks();
+  }
+
+  toggleQuestion(i: number): void {
+    this.questionsRight.update((q) => q.map((v, k) => (k === i ? !v : v)));
+  }
+
+  toggleIn(which: 'words' | 'letters', i: number): void {
+    const s = which === 'words' ? this.wordsRead : this.lettersRead;
+    const next = new Set(s());
+    if (next.has(i)) next.delete(i);
+    else next.add(i);
+    s.set(next);
+  }
+
+  clearMarks(): void {
+    this.storyRead.set(false);
+    this.questionsRight.set([false, false]);
+    this.paragraphRead.set(false);
+    this.wordsRead.set(new Set());
+    this.lettersRead.set(new Set());
   }
 
   // ---------- Fluency ----------
@@ -197,14 +194,14 @@ export class Assess {
 
   canSave = computed(() => {
     if (!this.learner()) return false;
-    return this.mode() === 'placement' ? this.placed() !== null : this.phase() === 'done';
+    return this.mode() === 'placement' ? !!this.card() : this.phase() === 'done';
   });
 
   /** Saving the check behind the loader: scored, saved, and the child's reading level updated. */
   async save(event?: Event): Promise<void> {
     const l = this.learner();
-    if (!l || !this.canSave()) return;
     const level = this.resultLevel();
+    if (!l || !this.canSave() || !level) return;
     const base = {
       learnerId: l.id,
       date: new Date().toISOString(),
@@ -224,13 +221,28 @@ export class Assess {
       steps: [
         {
           label: placement ? 'Placing the reading level' : 'Scoring the reading',
-          detail: placement ? `${level} level` : `${this.wcpm()} words correct a minute · ${this.accuracy()}% correct`,
+          detail: placement
+            ? `${level} level · ${ROUND_NAME[this.round()]}`
+            : `${this.wcpm()} words correct a minute · ${this.accuracy()}% correct`,
         },
         {
           label: apiMode ? 'Saving to the Pocket Lessons server' : 'Saving in this browser',
           run: () => {
             saved ??= placement
-              ? this.data.addAssessment({ ...base, type: 'placement' })
+              ? this.data.addAssessment({
+                  ...base,
+                  type: 'placement',
+                  language: this.lang(),
+                  card: this.cardNo(),
+                  round: this.round(),
+                  marks: {
+                    story: this.storyRead(),
+                    questions: this.questionsRight(),
+                    paragraph: this.paragraphRead(),
+                    words: [...this.wordsRead()].sort((a, b) => a - b),
+                    letters: [...this.lettersRead()].sort((a, b) => a - b),
+                  },
+                })
               : this.data.addAssessment({
                   ...base,
                   type: 'fluency',
@@ -245,6 +257,7 @@ export class Assess {
           },
         },
         { label: `Updating ${l.name.split(' ')[0]}'s reading level`, detail: change.charAt(0).toUpperCase() + change.slice(1) },
+        ...(placement && apiMode ? [{ label: `Filling ${ROUND_NAME[this.round()]} on the TaRL tracker`, detail: `${l.name}’s row on the class’s tracker` }] : []),
       ],
       done: { title: 'Reading check saved', detail: `${l.name} ${change}` },
     });
@@ -262,9 +275,17 @@ export class Assess {
     return d > 0 ? 'up' : d < 0 ? 'down' : 'same';
   }
 
+  /** "Filipino card 2", for a check on AHA's cards. */
+  cardLabel(a: Assessment): string {
+    const name = this.aha()?.languages.find((l) => l.key === a.language)?.name ?? a.language;
+    return a.card ? `${name} card ${a.card}` : '';
+  }
+
   private resetAll(): void {
     clearInterval(this.timer);
-    this.restartPlacement();
+    this.clearMarks();
+    // A timed reading starts at the child's level; a check on AHA's card has no level until the teacher picks it.
+    this.resultLevel.set(this.mode() === 'fluency' && this.learner() ? this.learner()!.level : '');
     this.missed.set(new Set());
     this.phase.set('ready');
     this.seconds.set(0);
