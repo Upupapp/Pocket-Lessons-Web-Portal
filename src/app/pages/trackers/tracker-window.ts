@@ -1,4 +1,4 @@
-import { Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { api } from '../../core/api';
 import { describeError, Processing } from '../../core/processing';
@@ -63,6 +63,11 @@ interface Cell {
       <span class="pill saved" [class.pill-teal]="saved().fresh" [class.pill-grey]="!saved().fresh">
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="m8.4 12.2 2.5 2.5 4.8-5" /></svg>{{ saved().text }}
       </span>
+      @if (row().canTrash) {
+        <button type="button" class="wtrash" (click)="trash.emit(row())" title="Move to Trash" [attr.aria-label]="'Move ' + name() + ' to the Trash'">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5" /></svg>
+        </button>
+      }
     </header>
 
     <nav class="tabs" [attr.aria-label]="'Class sheets of ' + name()">
@@ -203,6 +208,14 @@ interface Cell {
     .sub { display: block; margin-top: 2px; font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .saved { flex: none; }
     .saved svg.i { width: 14px; height: 14px; stroke-width: 2.4; }
+    .wtrash {
+      flex: none; width: 34px; height: 34px; margin-right: -4px; border-radius: 9px; border: 1px solid transparent; background: none; padding: 0;
+      display: grid; place-items: center; color: var(--icon); cursor: pointer;
+    }
+    .wtrash svg.i { width: 17px; height: 17px; }
+    .wtrash:hover { color: var(--bad); background: var(--bad-bg); border-color: #ecc8c1; }
+    .wtrash:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    @media (pointer: coarse) { .wtrash { width: 44px; height: 44px; } }
 
     .tabs { height: 38px; flex: none; display: flex; align-items: stretch; padding-left: 4px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: thin; }
     .tab {
@@ -287,6 +300,8 @@ export class TrackerWindow {
   /** For the Center Lead, M&E Officers and administrators: who keeps it (and the center, with every center shown). */
   readonly wide = input(false);
   readonly showCenter = input(false);
+  /** "Move to Trash" (14 Dec): the Trackers page asks first, then moves it. */
+  readonly trash = output<TrackerRow>();
 
   readonly preview = signal<TrackerPreview | null>(null);
   readonly failed = signal('');

@@ -42,7 +42,7 @@ const joinAnd = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0
       @if (open().length) {
         <div class="wins" [class.one]="open().length === 1">
           @for (r of open(); track r.id) {
-            <pl-tracker-window [row]="r" [type]="typeOf(r)" [wide]="wide()" [showCenter]="showCenter()" />
+            <pl-tracker-window [row]="r" [type]="typeOf(r)" [wide]="wide()" [showCenter]="showCenter()" (trash)="trash.emit($event)" />
           }
         </div>
       } @else {
@@ -77,13 +77,20 @@ const joinAnd = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0
               @for (it of f.items; track it.key) {
                 <li>
                   @if (it.kind === 'tracker') {
-                    <a class="ditem" [routerLink]="['/trackers', it.row.id]" [title]="it.main + ' · ' + it.sub">
-                      <span class="fi sm sheet" aria-hidden="true">
-                        <svg class="i" viewBox="0 0 24 24"><path d="M7 3.5h7l4.5 4.5v11.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z" /><path d="M13.5 3.5V8.5h5" /><path d="M8.8 12h6.4v5.2H8.8zM8.8 14.6h6.4M12 12v5.2" /></svg>
-                      </span>
-                      <span class="t"><b>{{ it.main }}</b><span>{{ it.sub }}</span></span>
-                      <svg class="i go" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6" /></svg>
-                    </a>
+                    <div class="drow">
+                      <a class="ditem" [routerLink]="['/trackers', it.row.id]" [title]="it.main + ' · ' + it.sub">
+                        <span class="fi sm sheet" aria-hidden="true">
+                          <svg class="i" viewBox="0 0 24 24"><path d="M7 3.5h7l4.5 4.5v11.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z" /><path d="M13.5 3.5V8.5h5" /><path d="M8.8 12h6.4v5.2H8.8zM8.8 14.6h6.4M12 12v5.2" /></svg>
+                        </span>
+                        <span class="t"><b>{{ it.main }}</b><span>{{ it.sub }}</span></span>
+                        <svg class="i go" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6" /></svg>
+                      </a>
+                      @if (it.row.canTrash) {
+                        <button type="button" class="dtrash" (click)="trash.emit(it.row)" title="Move to Trash" [attr.aria-label]="'Move ' + it.main + ' to the Trash'">
+                          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5" /></svg>
+                        </button>
+                      }
+                    </div>
                   } @else if (it.kind === 'more') {
                     <button type="button" class="more" (click)="toggle(it.type.key)" [attr.aria-expanded]="it.all">
                       {{ it.all ? 'Show fewer' : 'Show all ' + it.n + ' ' + it.type.program + ' trackers' }}
@@ -186,6 +193,18 @@ const joinAnd = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0
     .ditem .t b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 700; color: var(--ink); }
     .ditem .t span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
     .ditem .go { width: 17px; height: 17px; color: var(--icon); }
+    /* A tracker in a folder, with Move to Trash beside it: shown on hover or focus (always on touch screens). */
+    .drow { position: relative; display: flex; align-items: stretch; border-top: 1px solid var(--line-soft); }
+    .drow .ditem { flex: 1; min-width: 0; border-top: 0; }
+    .dtrash {
+      flex: none; width: 34px; margin: 6px 0 6px 2px; border: 1px solid transparent; border-radius: 8px; background: none; padding: 0;
+      display: grid; place-items: center; color: var(--icon); cursor: pointer; opacity: 0;
+    }
+    .dtrash svg.i { width: 16px; height: 16px; }
+    .drow:hover .dtrash, .dtrash:focus-visible { opacity: 1; }
+    .dtrash:hover { color: var(--bad); background: var(--bad-bg); border-color: #ecc8c1; }
+    .dtrash:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+    @media (hover: none), (pointer: coarse) { .dtrash { opacity: 1; width: 44px; margin: 2px 0; } }
     .ditem.prep .t b { font-weight: 400; color: var(--ink-2); }
     .start svg.i { width: 15px; height: 15px; stroke-width: 2.3; }
     .more {
@@ -216,6 +235,8 @@ export class TrackerFolders {
   readonly volunteers = input<VolunteeringSummary | null>(null);
   readonly superParentsLink = input('/app/super-parents');
   readonly start = output<string>();
+  /** "Move to Trash" on a tracker (14 Dec). */
+  readonly trash = output<TrackerRow>();
   readonly hm = hm;
   /** The programs whose folder lists every tracker ("Show all"). */
   readonly expanded = signal<ReadonlySet<string>>(new Set());
