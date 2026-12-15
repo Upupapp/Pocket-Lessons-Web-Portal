@@ -10,9 +10,11 @@ describe('one kind of lesson, started from a template', () => {
     expect(t.partNotes).toBeUndefined();
   });
 
-  it("offers AHA's routine first for Math, and the usual order for other subjects", () => {
-    expect(templatesFor('math').map((t) => t.key)).toEqual(['aha', 'story', 'blank']);
-    expect(templatesFor('english').map((t) => t.key)).toEqual(['aha', 'story', 'blank']);
+  // Plan 07, step 2 (AHA's Q31): English and Math lessons start with AHA's English part names, the Filipino ones next.
+  it("offers AHA's routine first, with AHA's English part names first for English and Math", () => {
+    expect(templatesFor('math').map((t) => t.key)).toEqual(['aha-en', 'aha', 'story', 'blank']);
+    expect(templatesFor('english').map((t) => t.key)).toEqual(['aha-en', 'aha', 'story', 'blank']);
+    expect(templatesFor('pagbasa').map((t) => t.key)).toEqual(['aha', 'story', 'blank']);
   });
 
   it("starts AHA's routine with its 7 parts named, and AHA's line for each", () => {
