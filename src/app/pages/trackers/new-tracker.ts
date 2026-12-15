@@ -1,8 +1,10 @@
 import { Component, computed, HostListener, inject, input, OnInit, output, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { api, ApiError, OFFLINE_MESSAGE } from '../../core/api';
 import { AuthService } from '../../core/auth.service';
+import { readRoster, ROSTER_ACCEPT } from '../../core/roster-read';
 import { FOLDERS, Folder, TrackerMeta, typeInfo, typesWith } from '../../core/tracker-types';
 import { WaveBand } from '../../shared/wave-band';
 
@@ -71,7 +73,7 @@ export function classDays(first: string, last: string, days: ReadonlySet<number>
  */
 @Component({
   selector: 'pl-new-tracker',
-  imports: [FormsModule, RouterLink, WaveBand],
+  imports: [FormsModule, NgTemplateOutlet, RouterLink, WaveBand],
   template: `
     <div class="scrim" (click)="close()"></div>
     <section class="dlg" role="dialog" aria-modal="true" aria-labelledby="nt-h" aria-describedby="nt-steps">
@@ -247,17 +249,19 @@ export function classDays(first: string, last: string, days: ReadonlySet<number>
               } @else {
                 <p class="hint" role="status">Finding the family records…</p>
               }
+              <ng-container *ngTemplateOutlet="upload" />
               <label class="f">
-                <span class="lab">Not in the family records? One per line: Surname, First Name, M.I.</span>
+                <span class="lab">Not in the family records? Upload a list above, or type one per line: Surname, First Name, M.I.</span>
                 <textarea id="nt-names" rows="3" [ngModel]="namesText()" (ngModelChange)="namesText.set($event)" placeholder="Dela Cruz, Liza, S."></textarea>
               </label>
               @if (overRows()) { <p class="warn-t" role="status">AHA's sheet has 50 rows: the first 50 Super Parents are added.</p> }
             } @else {
+            <ng-container *ngTemplateOutlet="upload" />
             <label class="f">
-              <span class="lab">Achievers · one per line: Surname, First Name, M.I.</span>
+              <span class="lab">The achievers · one per line: Surname, First Name, M.I. (check or change them here)</span>
               <textarea id="nt-names" rows="6" [ngModel]="namesText()" (ngModelChange)="namesText.set($event)" placeholder="Dela Cruz, Juan, S.&#10;Santos, Maria, A."></textarea>
             </label>
-            <p class="hint">Type the names, or paste three columns from Excel (Surname, First Name, M.I.). {{ typeInfo(type()).key.startsWith('tarl') || type() === 'alpabasa' ? 'Baseline levels' : type() === 'digital-lipad' ? 'Anecdotes' : 'Scores' }} go in the sheet.</p>
+            <p class="hint">The uploaded names land here; they can also be typed, or pasted as three columns from Excel. {{ typeInfo(type()).key.startsWith('tarl') || type() === 'alpabasa' ? 'Baseline levels' : type() === 'digital-lipad' ? 'Anecdotes' : 'Scores' }} go in the sheet.</p>
             @if (achievers().length) {
               <div class="tbl">
                 <table>
@@ -277,6 +281,23 @@ export function classDays(first: string, last: string, days: ReadonlySet<number>
           <p class="err" role="alert">{{ error() }}</p>
         }
       </div>
+
+      <!-- The list of names as a file: Excel, Word or text, read in the browser into the names box. -->
+      <ng-template #upload>
+        <div class="up" [class.drag]="dragging()" (dragover)="$event.preventDefault(); dragging.set(true)" (dragleave)="dragging.set(false)" (drop)="dropFile($event)">
+          <span class="fi sheet" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M12 15V4" /><path d="m7.5 8.5 4.5-4.5 4.5 4.5" /><path d="M5 14v4.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V14" /></svg></span>
+          <div class="ut">
+            <b>Upload the list of {{ parents() ? 'Super Parents' : 'achievers' }}</b>
+            <small>Excel (.xlsx, .csv), Word (.docx) or a text file (.txt) · a Surname, First Name, M.I. row each, or drop the file here</small>
+          </div>
+          <label class="btn up-btn">
+            {{ reading() ? 'Reading…' : namesText().trim() ? 'Choose another file' : 'Choose a file' }}
+            <input type="file" class="sr-only" [accept]="rosterAccept" (change)="pickFile($event)" [disabled]="reading()" />
+          </label>
+        </div>
+        @if (upMsg()) { <p class="up-ok" role="status">{{ upMsg() }}</p> }
+        @if (upError()) { <p class="err" role="alert">{{ upError() }}</p> }
+      </ng-template>
 
       <footer class="ft">
         <button type="button" class="btn quiet" (click)="step() === 1 ? close() : step.set(step() - 1)">{{ step() === 1 ? 'Cancel' : 'Back' }}</button>
@@ -410,6 +431,19 @@ export function classDays(first: string, last: string, days: ReadonlySet<number>
     .tbl.fam input[type='checkbox'] { width: 17px; height: 17px; padding: 0; accent-color: var(--accent); cursor: pointer; }
     .tbl.fam td.none { color: var(--muted); font-weight: 400; }
     .warn-t { margin: 0; font-size: 13px; color: #8a5a00; font-weight: 600; }
+    /* The list of names as a file: a dashed drop area with its file button. */
+    .up {
+      display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 14px 16px; border-radius: 14px;
+      border: 1.5px dashed var(--accent-tint-2); background: var(--panel); transition: border-color .15s, background-color .15s;
+    }
+    .up.drag { border-color: var(--accent); background: var(--accent-tint); }
+    .ut { flex: 1 1 260px; display: grid; gap: 3px; min-width: 0; }
+    .ut b { font: 700 17px/1.25 var(--serif); color: var(--title); }
+    .ut small { font-size: 13px; line-height: 1.45; color: var(--muted); }
+    .up-btn { position: relative; min-height: 42px; padding: 0 16px; cursor: pointer; background: var(--surface); border: 1px solid var(--accent); color: var(--accent-strong); font-weight: 700; }
+    .up-btn:hover { background: var(--accent-tint); }
+    .up-btn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .up-ok { margin: -6px 0 0; font-size: 13px; font-weight: 700; color: var(--accent-strong); }
 
     /* Cancel or Back on the left, where the person is in the middle, the next step on the right. */
     .ft { flex: none; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; padding: 16px 28px; border-top: 1px solid var(--line); }
@@ -486,6 +520,12 @@ export class NewTracker implements OnInit {
   readonly first = signal(iso(new Date()));
   readonly last = signal('2027-03-26');
   readonly namesText = signal('');
+  /** The uploaded list of names: being read, dragged over, what came of it. */
+  readonly rosterAccept = ROSTER_ACCEPT;
+  readonly reading = signal(false);
+  readonly dragging = signal(false);
+  readonly upMsg = signal('');
+  readonly upError = signal('');
   readonly busy = signal(false);
   readonly error = signal('');
 
@@ -523,6 +563,41 @@ export class NewTracker implements OnInit {
     const n = this.achievers().length, who = this.parents() ? 'Super Parent' : 'achiever';
     return `Step 3 of 3 · ${n ? `${n} ${who}${n > 1 ? 's' : ''}` : `add at least one ${who}`}`;
   });
+
+  pickFile(e: Event): void {
+    const box = e.target as HTMLInputElement;
+    const file = box.files?.[0];
+    box.value = ''; // the same file can be chosen again
+    if (file) void this.loadRoster(file);
+  }
+
+  dropFile(e: DragEvent): void {
+    e.preventDefault();
+    this.dragging.set(false);
+    const file = e.dataTransfer?.files?.[0];
+    if (file) void this.loadRoster(file);
+  }
+
+  /** Reads the file's names into the names box, where the teacher checks them (the table below shows how they're read). */
+  async loadRoster(file: File): Promise<void> {
+    this.upMsg.set('');
+    this.upError.set('');
+    this.reading.set(true);
+    try {
+      const { lines, from } = await readRoster(file);
+      if (!lines.length) {
+        this.upError.set(`No names were found in ${file.name}. Put one name on each row: Surname, First Name, M.I.`);
+        return;
+      }
+      this.namesText.set(lines.join('\n'));
+      const n = lines.length;
+      this.upMsg.set(`${n} name${n > 1 ? 's' : ''} read from ${from}.${n > 50 ? " AHA's sheet has 50 rows: the first 50 are added." : ' Check them below.'}`);
+    } catch (err) {
+      this.upError.set(err instanceof Error && err.message ? err.message : `${file.name} could not be read.`);
+    } finally {
+      this.reading.set(false);
+    }
+  }
 
   ngOnInit(): void {
     const p = this.preset();
