@@ -21,8 +21,9 @@
     parent.postMessage({ type: 'ready' }, location.origin);
   } else start(null, null, null, null);
 
-  // OPEN (from the portal's Trackers page): the class sheet to open first ("sum" is the Summary), and whether to start
-  // marking today straight away ("Continue marking"). MONTHS_IN: the months under the round headings (Plan 13, step 16).
+  // OPEN (from the portal's Trackers page or the dashboard): the class sheet to open first ("sum" is the Summary, "home"
+  // the For Home Visitation list), and whether to start marking today straight away ("Continue marking").
+  // MONTHS_IN: the months under the round headings (Plan 13, step 16).
   function start(DOC, MEINFO, OPEN, MONTHS_IN) {
   const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -1916,7 +1917,8 @@
     ? `<b style="color:var(--bad)">Real learner records</b> from AHA's ${esc(RAW.center)} ${esc(RAW.program)} tracker (file of ${long(RAW.asOf)}). For AHA's QA on this computer only.<br><a href="?data=example">Show the made-up example instead</a>`
     : `Prototype with made-up data. Changes stay in this browser.${window.MOCK_REAL ? '<br><a href="./">Show the real AHA data</a>' : ''}`;
 
-  if (OPEN && (S.secs[OPEN.section] || OPEN.section === 'sum')) S.tab = OPEN.section;
+  // "home" is the For Home Visitation list (from the dashboard, 15 Dec); the parents' groups have none.
+  if (OPEN && (S.secs[OPEN.section] || OPEN.section === 'sum' || (OPEN.section === 'home' && !MEAL))) S.tab = OPEN.section;
   if (isSection()) openSection(S.tab); else render(false);
   if (OPEN && OPEN.mark && isSection()) { if ($('#body').clientWidth) markToday(); else pendingMark = true; }
   }
