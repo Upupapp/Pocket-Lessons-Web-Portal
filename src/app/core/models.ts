@@ -58,12 +58,20 @@ export type DisplayStyle = 'pad' | 'storybook' | 'focus';
 export const LANGUAGES = ['English', 'Tag-lish', 'Tagalog', 'Mother tongue'] as const;
 export type Language = (typeof LANGUAGES)[number];
 
-/** The Philippines' main mother tongues, for "Which mother tongue?" ("Other" lets the teacher type one). */
-export const MOTHER_TONGUES: { value: string; label: string }[] = [
-  { value: 'Cebuano', label: 'Cebuano (Bisaya)' },
-  { value: 'Ilocano', label: 'Ilocano (Iloko)' },
-  { value: 'Hiligaynon', label: 'Hiligaynon (Ilonggo)' },
+/**
+ * "Which mother tongue?" ("Other" lets the teacher type one). AHA's home languages come first, as AHA wrote them
+ * (Q35: Cebuano, Hiligaynon and Waray, and Bisaya added by AHA), then the Philippines' other main mother tongues.
+ */
+export const AHA_MOTHER_TONGUES: { value: string; label: string }[] = [
+  { value: 'Cebuano', label: 'Cebuano' },
+  { value: 'Hiligaynon', label: 'Hiligaynon' },
   { value: 'Waray', label: 'Waray' },
+  { value: 'Bisaya', label: 'Bisaya' },
+];
+
+export const MOTHER_TONGUES: { value: string; label: string }[] = [
+  ...AHA_MOTHER_TONGUES,
+  { value: 'Ilocano', label: 'Ilocano (Iloko)' },
   { value: 'Kapampangan', label: 'Kapampangan' },
   { value: 'Bikol', label: 'Bikol' },
   { value: 'Pangasinan', label: 'Pangasinan' },

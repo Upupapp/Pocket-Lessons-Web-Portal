@@ -1,5 +1,5 @@
 import { Component, computed, input, output, signal } from '@angular/core';
-import { LANGUAGES, Language, MOTHER_TONGUES, lessonLanguage, motherTongueOf } from '../core/models';
+import { AHA_MOTHER_TONGUES, LANGUAGES, Language, MOTHER_TONGUES, lessonLanguage, motherTongueOf } from '../core/models';
 
 /**
  * A lesson's language: English, Tag-lish, Tagalog or Mother tongue. Choosing Mother tongue shows "Which mother
@@ -21,7 +21,12 @@ import { LANGUAGES, Language, MOTHER_TONGUES, lessonLanguage, motherTongueOf } f
         <span>Which mother tongue?</span>
         <select class="select" [class.need]="!tongue() && !otherOpen()" (change)="pickTongue(val($event))" aria-label="Which mother tongue?">
           <option value="" disabled [selected]="!listed() && !otherOpen()">Choose a language</option>
-          @for (t of tongues; track t.value) { <option [value]="t.value" [selected]="t.value === listed()">{{ t.label }}</option> }
+          <optgroup label="AHA’s home languages">
+            @for (t of ahaTongues; track t.value) { <option [value]="t.value" [selected]="t.value === listed()">{{ t.label }}</option> }
+          </optgroup>
+          <optgroup label="Other mother tongues">
+            @for (t of otherTongues; track t.value) { <option [value]="t.value" [selected]="t.value === listed()">{{ t.label }}</option> }
+          </optgroup>
           <option value="__other" [selected]="otherOpen()">Other (type it)</option>
         </select>
         @if (!tongue() && !otherOpen()) { <span class="hint">Choose the language the lesson is written in.</span> }
@@ -46,7 +51,8 @@ export class LanguageField {
   readonly changed = output<string>();
 
   readonly languages = LANGUAGES;
-  readonly tongues = MOTHER_TONGUES;
+  readonly ahaTongues = AHA_MOTHER_TONGUES;
+  readonly otherTongues = MOTHER_TONGUES.slice(AHA_MOTHER_TONGUES.length);
   readonly main = computed(() => lessonLanguage(this.value()));
   readonly tongue = computed(() => motherTongueOf(this.value()));
   /** The typed name exactly as saved (spaces included), so the box never rewrites what the teacher is typing. */
