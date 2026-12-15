@@ -20,7 +20,7 @@ import { Processing } from '../../core/processing';
     <div class="page-head">
       <div>
         <h1>Students</h1>
-        <p>Every child in the program. Children are added with their family, by their parent on the phone, or from AHA's Centralized Database.</p>
+        <p>Every child in the program. Children come from AHA's Centralized Database, or are added with their family.</p>
       </div>
       <div class="head-actions">
         <a class="btn btn-ghost" routerLink="/admin/import">Import learners</a>
