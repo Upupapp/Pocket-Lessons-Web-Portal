@@ -39,6 +39,38 @@ export interface Row {
 export const SECTIONS = ['Gawain Checklist', 'Magic Word', 'Bata Break', 'Kwentalakayan', '#OOTD', 'Pabaong Ensayo', 'Hugot of the Day'] as const;
 export type SectionName = (typeof SECTIONS)[number];
 
+/** AHA's English names for the same parts, for English and Math lessons, in AHA's order (Q31). */
+export const ENGLISH_SECTIONS: Record<SectionName, string> = {
+  'Gawain Checklist': 'Check List',
+  'Magic Word': 'Magic Word',
+  'Bata Break': 'Bata Break',
+  Kwentalakayan: 'Story Discussion',
+  '#OOTD': 'Challenge',
+  'Pabaong Ensayo': 'Exit Ticket',
+  'Hugot of the Day': 'Affirmation',
+};
+
+/** The part of AHA's routine a part's name stands for, by its Filipino or its English name; null for other parts. */
+export function routineSection(section: string | null | undefined): SectionName | null {
+  const s = (section ?? '').trim().toLowerCase();
+  if (!s) return null;
+  if (s.startsWith('#ootd')) return '#OOTD';
+  return SECTIONS.find((k) => k.toLowerCase() === s || ENGLISH_SECTIONS[k].toLowerCase() === s) ?? null;
+}
+
+/** Whether a lesson's routine parts carry AHA's English names (Check List, Story Discussion, …). */
+export function usesEnglishNames(sections: (string | null | undefined)[]): boolean {
+  return sections.some((x) => {
+    const r = routineSection(x);
+    return !!r && ENGLISH_SECTIONS[r] !== r && ENGLISH_SECTIONS[r].toLowerCase() === (x ?? '').trim().toLowerCase();
+  });
+}
+
+/** A routine part's name in the lesson's set of names. */
+export function sectionLabel(section: SectionName, english: boolean): string {
+  return english ? ENGLISH_SECTIONS[section] : section;
+}
+
 /** The phone lessons one file becomes: short parts that follow AHA's routine. */
 const PARTS: { name: string; sections: SectionName[] }[] = [
   { name: 'Magic Word at Bata Break', sections: ['Gawain Checklist', 'Magic Word', 'Bata Break'] },

@@ -1,4 +1,4 @@
-import { SECTIONS, SectionName } from './math-import';
+import { SECTIONS, SectionName, routineSection, sectionLabel, usesEnglishNames } from './math-import';
 import { partName } from './lesson-parts';
 import { Block, BlockType, LessonPage, uid } from './models';
 import { emptySong } from './song';
@@ -153,33 +153,41 @@ const FIRST_PAGE: Record<SectionName, PageTemplate> = {
 const SET_TITLE: Partial<Record<SectionName, string>> = { '#OOTD': 'Output of the Day', 'Pabaong Ensayo': 'Practice' };
 
 /**
- * The first page of a part. The Gawain Checklist page lists the lesson's other parts as its to-do list, as on
- * AHA's worksheets.
+ * The first page of a part. The Gawain Checklist (Check List) page lists the lesson's other parts as its to-do list,
+ * as on AHA's worksheets. With [english], the parts carry AHA's English names (Q31).
  */
-export function starterPage(section: SectionName, parts: readonly string[]): LessonPage {
+export function starterPage(section: SectionName, parts: readonly string[], english = false): LessonPage {
+  const name = sectionLabel(section, english);
   if (section === 'Gawain Checklist') {
-    const items = parts.filter((p) => p !== 'Gawain Checklist').map((p) => partName(p).title);
-    return { id: uid('pg'), text: items.join('. '), section, blocks: [{ type: 'route', items: items.length ? items : [''] }] };
+    const items = parts
+      .map((p) => routineSection(p) ?? p)
+      .filter((p) => p !== 'Gawain Checklist')
+      .map((p) => (english && routineSection(p) ? sectionLabel(routineSection(p)!, true) : partName(p).title));
+    return { id: uid('pg'), text: items.join('. '), section: name, blocks: [{ type: 'route', items: items.length ? items : [''] }] };
   }
-  return newPage(FIRST_PAGE[section], section, SET_TITLE[section]);
+  return newPage(FIRST_PAGE[section], name, SET_TITLE[section]);
 }
 
-/** The pages of a new Math lesson: the chosen parts in the routine's order, one page each to start. */
-export function mathStarter(parts: readonly SectionName[]): LessonPage[] {
+/** The pages of a new lesson from AHA's routine: the chosen parts in the routine's order, one page each to start. */
+export function mathStarter(parts: readonly SectionName[], english = false): LessonPage[] {
   const chosen = SECTIONS.filter((s) => parts.includes(s));
-  return chosen.map((s) => starterPage(s, chosen));
+  return chosen.map((s) => starterPage(s, chosen, english));
 }
 
-/** Where a part comes in AHA's routine (other parts go last). */
+/** Where a part comes in AHA's routine, by its Filipino or English name (other parts go last). */
 export function routineIndex(section: string | null | undefined): number {
-  const i = SECTIONS.indexOf((section ?? '').trim() as SectionName);
-  return i < 0 ? SECTIONS.length : i;
+  const r = routineSection(section);
+  return r ? SECTIONS.indexOf(r) : SECTIONS.length;
 }
 
-/** The lesson's pages with a part added in its place in the routine (after the parts that come before it). */
+/**
+ * The lesson's pages with a part added in its place in the routine (after the parts that come before it), named in
+ * the lesson's own set of names (English when its routine parts already use AHA's English names).
+ */
 export function insertPart(pages: LessonPage[], section: SectionName): LessonPage[] {
-  const present = [...new Set(pages.map((p) => p.section?.trim()).filter((s): s is string => !!s)), section];
-  const page = starterPage(section, SECTIONS.filter((s) => present.includes(s)));
+  const english = usesEnglishNames(pages.map((p) => p.section));
+  const present = [...new Set(pages.map((p) => routineSection(p.section)).filter((s): s is SectionName => !!s)), section];
+  const page = starterPage(section, SECTIONS.filter((s) => present.includes(s)), english);
   const at = pages.findIndex((p) => routineIndex(p.section) > routineIndex(section));
   const next = [...pages];
   next.splice(at < 0 ? next.length : at, 0, page);
@@ -194,6 +202,6 @@ export function pageMediaIds(page: LessonPage): string[] {
 
 /** The parts of the routine a lesson does not have yet, in order. */
 export function missingParts(pages: LessonPage[]): SectionName[] {
-  const present = new Set(pages.map((p) => p.section?.trim()));
+  const present = new Set(pages.map((p) => routineSection(p.section)));
   return SECTIONS.filter((s) => !present.has(s));
 }

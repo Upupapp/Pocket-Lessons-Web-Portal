@@ -1,4 +1,4 @@
-import { SECTIONS } from './math-import';
+import { ENGLISH_SECTIONS, SECTIONS } from './math-import';
 import { mathStarter, newPage } from './math-builder';
 import { partName } from './lesson-parts';
 import { LessonPage } from './models';
@@ -9,7 +9,7 @@ import type { SubjectKey } from './subjects';
  * lesson starts from a template, and everything in it can be renamed, moved or removed.
  */
 
-export type TemplateKey = 'blank' | 'aha' | 'story';
+export type TemplateKey = 'blank' | 'aha' | 'aha-en' | 'story';
 
 /** AHA's routine comes first and is the one chosen (AHA's answer to Q36). */
 export const TEMPLATES: { key: TemplateKey; title: string; detail: string }[] = [
@@ -18,13 +18,26 @@ export const TEMPLATES: { key: TemplateKey; title: string; detail: string }[] = 
     title: 'AHA Lesson Routine',
     detail: 'The 7 parts of AHA’s routine, already named: Gawain Checklist, Magic Word, Bata Break, Kwentalakayan, #OOTD, Pabaong Ensayo and Hugot of the Day. Remove the parts you don’t need.',
   },
+  {
+    key: 'aha-en',
+    title: 'AHA Lesson Routine, English names',
+    detail: 'The same 7 parts with AHA’s English names for English and Math: Check List, Magic Word, Bata Break, Story Discussion, Challenge, Exit Ticket and Affirmation.',
+  },
   { key: 'story', title: 'Story lesson', detail: 'A part called Kuwento with three reading pages for a short story, each with its picture and your voice.' },
   { key: 'blank', title: 'Empty lesson', detail: 'Nothing in it yet. Add parts, pages and activities from the ribbon, in any order.' },
 ];
 
-/** The templates, AHA Lesson Routine first for every subject (AHA's answer to Q36). */
-export function templatesFor(_subject?: SubjectKey | null): typeof TEMPLATES {
-  return TEMPLATES;
+/** AHA's routine template, with the Filipino or the English part names. */
+export const isRoutineTemplate = (key: TemplateKey) => key === 'aha' || key === 'aha-en';
+
+/**
+ * The templates, AHA Lesson Routine first for every subject (AHA's answer to Q36). English and Math lessons start with
+ * AHA's English part names (Q31), and the Filipino names stay next to them; other subjects keep the Filipino names.
+ */
+export function templatesFor(subject?: SubjectKey | null): typeof TEMPLATES {
+  const by = (k: TemplateKey) => TEMPLATES.find((t) => t.key === k)!;
+  if (subject === 'english' || subject === 'math') return [by('aha-en'), by('aha'), by('story'), by('blank')];
+  return TEMPLATES.filter((t) => t.key !== 'aha-en');
 }
 
 /** The pages and part notes a template starts with (an empty lesson has none). */
@@ -33,6 +46,12 @@ export function templateLesson(key: TemplateKey): { pages: LessonPage[]; partNot
     const partNotes: Record<string, string> = {};
     for (const s of SECTIONS) partNotes[s] = partName(s).fil;
     return { pages: mathStarter(SECTIONS), partNotes };
+  }
+  if (key === 'aha-en') {
+    // English lessons show English on the phone (Q30), so the line under each part's name is in English too.
+    const partNotes: Record<string, string> = {};
+    for (const s of SECTIONS) partNotes[ENGLISH_SECTIONS[s]] = partName(s).description;
+    return { pages: mathStarter(SECTIONS, true), partNotes };
   }
   if (key === 'story') {
     return { pages: [1, 2, 3].map(() => newPage('reading', 'Kuwento')), partNotes: { Kuwento: 'Basahin natin ang kuwento.' } };

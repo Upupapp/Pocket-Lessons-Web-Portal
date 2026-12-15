@@ -38,6 +38,12 @@ const PART_NAMES: Record<string, PartName> = {
   '#OOTD': { title: '#OOTD: Output of the Day', description: 'Main Activity', fil: 'Pangunahing Gawain', icon: ICONS.output },
   'Pabaong Ensayo': { title: 'Pabaong Ensayo', description: 'Practice Activity', fil: 'Pagsasanay', icon: ICONS.practice },
   'Hugot of the Day': { title: 'Hugot of the Day', description: 'Reflection', fil: 'Pagninilay', icon: ICONS.reflect },
+  // AHA's English names for the same parts, for English and Math lessons (Q31).
+  'Check List': { title: 'Check List', description: 'Lesson Goals and To-Do List', fil: 'Mga Layunin at Gagawin', icon: ICONS.checklist },
+  'Story Discussion': { title: 'Story Discussion', description: 'Lesson Discussion', fil: 'Talakayan ng Aralin', icon: ICONS.discuss },
+  Challenge: { title: 'Challenge', description: 'Main Activity', fil: 'Pangunahing Gawain', icon: ICONS.output },
+  'Exit Ticket': { title: 'Exit Ticket', description: 'Practice Activity', fil: 'Pagsasanay', icon: ICONS.practice },
+  Affirmation: { title: 'Affirmation', description: 'Reflection', fil: 'Pagninilay', icon: ICONS.reflect },
 };
 
 export function partName(section: string | null | undefined): PartName {

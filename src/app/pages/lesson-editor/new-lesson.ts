@@ -50,13 +50,14 @@ import { SUBJECTS, SubjectKey, subjectIcon, subjectOf } from '../../core/subject
           anything in it.
         </p>
         <div class="tpl-grid">
-          @for (t of templates(); track t.key) {
-            <button type="button" class="tpl" [class.rec]="t.key === 'aha'" [attr.autofocus]="t.key === 'aha' ? '' : null" (click)="pick(t.key)">
-              @if (t.key === 'aha') { <span class="tpl-rec">AHA’s standard · recommended</span> }
+          @for (t of templates(); track t.key; let first = $first) {
+            <button type="button" class="tpl" [class.rec]="first" [attr.autofocus]="first ? '' : null" (click)="pick(t.key)">
+              @if (first) { <span class="tpl-rec">AHA’s standard · recommended</span> }
               <span class="tpl-art" aria-hidden="true">
                 @switch (t.key) {
                   @case ('blank') { <i class="pg empty-pg"></i> }
                   @case ('aha') { @for (n of [1, 2, 3, 4, 5, 6, 7]; track n) { <i class="bar"></i> } }
+                  @case ('aha-en') { @for (n of [1, 2, 3, 4, 5, 6, 7]; track n) { <i class="bar"></i> } }
                   @case ('story') { <i class="pg pic"></i><i class="pg pic"></i><i class="pg pic"></i> }
                 }
               </span>
