@@ -42,10 +42,26 @@ import {
   trueFalseWords,
   uid,
 } from '../../core/models';
-import { TIMER_CHOICES, TIMER_MAX, TIMER_MIN, clock, kindOf, partTimer, tidyTimers, timedIndexes, timerLabel, timerSummary, voiceSeconds } from '../../core/part-timers';
-import { SECTIONS } from '../../core/math-import';
+import {
+  RoutineTime,
+  TIMER_CHOICES,
+  TIMER_MAX,
+  TIMER_MIN,
+  asTimer,
+  clock,
+  kindOf,
+  partTimer,
+  suggestedTime,
+  tidyTimers,
+  timedIndexes,
+  timerLabel,
+  timerSummary,
+  voiceSeconds,
+} from '../../core/part-timers';
+import { AdminService } from '../../core/admin.service';
+import { ENGLISH_SECTIONS, SECTIONS, routineSection, usesEnglishNames } from '../../core/math-import';
 import { MAX_BLOCKS, emptyBlock, newPage, pageMediaIds } from '../../core/math-builder';
-import { TemplateKey, movePartPages, partNote, renamePart, templateLesson } from '../../core/lesson-templates';
+import { TemplateKey, isRoutineTemplate, movePartPages, partNote, renamePart, templateLesson } from '../../core/lesson-templates';
 import { Ribbon, RibbonAction, RibbonState, RibbonTab } from './ribbon';
 import { kindInfo, newKindSet } from '../../core/number-activities';
 import { isActivityPage, styleLabel } from '../../core/play-order';
@@ -130,6 +146,7 @@ function snip(text: string): string {
 })
 export class LessonEditor {
   private readonly data = inject(DataService);
+  private readonly admin = inject(AdminService);
   private readonly router = inject(Router);
   private readonly processing = inject(Processing);
   private readonly confirm = inject(Confirm);
@@ -187,7 +204,7 @@ export class LessonEditor {
     const subject = extra.subject;
     // The language most lessons in that subject use; the teacher can change it in Lesson Details.
     const language = subject === 'english' ? 'English' : subject === 'math' ? 'Tag-lish' : base.language;
-    this.lesson.set({ ...base, language, ...extra, subject, pages: t.pages, partNotes: t.partNotes, ...(key === 'aha' ? { minutes: 10 } : {}) });
+    this.lesson.set({ ...base, language, ...extra, subject, pages: t.pages, partNotes: t.partNotes, ...(isRoutineTemplate(key) ? { minutes: 10 } : {}) });
     this.choosing.set(false);
     this.selectedId.set(t.pages[0]?.id ?? null);
     this.patch({});
@@ -532,7 +549,21 @@ export class LessonEditor {
 
   // ---------- Parts: the teacher names them ----------
   /** AHA's routine, offered as ready names (with AHA's line for the child). */
-  readonly quickParts = SECTIONS.map((s) => ({ key: s as string, title: partName(s).title, note: partName(s).fil }));
+  /**
+   * AHA's part names in two sets: the English names for English and Math (Q31) and the Filipino ones. The lesson's own
+   * set comes first (English when its parts already use the English names, or a new English or Math lesson).
+   */
+  readonly quickParts = computed(() => {
+    const l = this.lesson();
+    const sections = (l?.pages ?? []).map((p) => p.section);
+    const english = usesEnglishNames(sections) || (!sections.some((s) => routineSection(s)) && (l?.subject === 'english' || l?.subject === 'math'));
+    const en = {
+      label: 'English names (English and Math)',
+      parts: SECTIONS.map((s) => ({ key: ENGLISH_SECTIONS[s], title: ENGLISH_SECTIONS[s], note: partName(s).description })),
+    };
+    const fil = { label: 'Filipino names', parts: SECTIONS.map((s) => ({ key: s as string, title: partName(s).title, note: partName(s).fil })) };
+    return english ? [en, fil] : [fil, en];
+  });
   readonly partDialog = signal<null | { mode: 'new' | 'rename'; from: string | null; range: [number, number] | null }>(null);
   readonly partForm = signal({ name: '', note: '', first: 'content' as 'reading' | 'content' });
   readonly partError = computed(() => {
@@ -621,8 +652,9 @@ export class LessonEditor {
   readonly timerChoices = TIMER_CHOICES;
   readonly clock = clock;
   readonly timerSummary = timerSummary;
+  readonly timerLabel = timerLabel;
   /** The timer pop-up: the part it is for (by name), and its title. */
-  readonly timerDialog = signal<null | { section: string; title: string; had: boolean }>(null);
+  readonly timerDialog = signal<null | { section: string; title: string; had: boolean; suggested: RoutineTime | null }>(null);
   readonly timerForm = signal<{ seconds: number; custom: boolean; min: number; sec: number; kind: TimerKind; timeUp: TimeUp }>({
     seconds: 120,
     custom: false,
@@ -635,6 +667,51 @@ export class LessonEditor {
   /** The timer on a part, if it has one. */
   timerOf(pt: LessonPart | null): PartTimer | null {
     return partTimer(this.lesson()?.partTimers, pt?.section);
+  }
+
+  // AHA's suggested times for the routine's parts (Plan 07, step 3; Q34), kept by the administrator on the server.
+  readonly routineTimes = signal<RoutineTime[]>([]);
+
+  /** AHA's suggested time for a part of the routine (by its Filipino or English name), if there is one. */
+  suggestedOf(pt: LessonPart | null): RoutineTime | null {
+    return suggestedTime(this.routineTimes(), pt?.section);
+  }
+
+  /** The lesson's parts whose timer is not AHA's suggested time yet (none, or another time). */
+  readonly toSuggest = computed(() =>
+    this.parts().filter((pt) => {
+      const s = this.suggestedOf(pt);
+      if (!pt.section || !s) return false;
+      const t = this.timerOf(pt);
+      const want = asTimer(s);
+      return !t || t.seconds !== want.seconds || kindOf(t) !== kindOf(want) || (want.kind === 'answer' && (t.timeUp ?? 'finish') !== want.timeUp);
+    }),
+  );
+
+  /** One click: the part's timer becomes AHA's suggested time (Undo takes it back; the teacher can still change it). */
+  useSuggested(pt: LessonPart): void {
+    const s = this.suggestedOf(pt);
+    const l = this.lesson();
+    if (!s || !l || !pt.section) return;
+    this.patch({ partTimers: { ...(l.partTimers ?? {}), [pt.section]: asTimer(s) } });
+    this.say(`AHA’s suggested time on “${pt.title}”: ${timerLabel(s.seconds)}.`, true);
+  }
+
+  /** "Use AHA's suggested times": every part of the routine that has one gets it, in one step. */
+  useAllSuggested(): void {
+    const l = this.lesson();
+    const parts = this.toSuggest();
+    if (!l || !parts.length) return;
+    const timers = { ...(l.partTimers ?? {}) };
+    for (const pt of parts) timers[pt.section!] = asTimer(this.suggestedOf(pt)!);
+    this.patch({ partTimers: timers });
+    this.say(`AHA’s suggested times on ${plural(parts.length, 'part')}.`, true);
+  }
+
+  /** In the timer pop-up: the form takes AHA's suggested time (saved with the pop-up's button). */
+  useSuggestedInForm(s: RoutineTime): void {
+    const custom = !(TIMER_CHOICES as readonly number[]).includes(s.seconds);
+    this.timerForm.set({ seconds: s.seconds, custom, min: Math.floor(s.seconds / 60), sec: s.seconds % 60, kind: s.kind, timeUp: s.timeUp });
   }
 
   /** The time the pop-up is set to, in seconds. */
@@ -670,7 +747,7 @@ export class LessonEditor {
     const seconds = t?.seconds ?? 120;
     const custom = !(TIMER_CHOICES as readonly number[]).includes(seconds);
     this.timerForm.set({ seconds, custom, min: Math.floor(seconds / 60), sec: seconds % 60, kind: t ? kindOf(t) : 'answer', timeUp: t?.timeUp ?? 'finish' });
-    this.timerDialog.set({ section: pt.section, title: pt.title, had: !!t });
+    this.timerDialog.set({ section: pt.section, title: pt.title, had: !!t, suggested: this.suggestedOf(pt) });
   }
 
   setTimerChoice(seconds: number | 'custom'): void {
@@ -1029,7 +1106,7 @@ export class LessonEditor {
         this.selectedId.set(null);
         // First the subject, then the template ("?type=math" says both: Math, from AHA's routine).
         const type = this.startType();
-        if (type === 'math') untracked(() => this.startFrom('aha', { subject: 'math', language: 'Tag-lish' }));
+        if (type === 'math') untracked(() => this.startFrom('aha-en', { subject: 'math', language: 'Tag-lish' }));
         else this.choosing.set(true);
       } else {
         this.choosing.set(false);
@@ -1040,6 +1117,11 @@ export class LessonEditor {
         this.notFound.set(!found);
       }
     });
+    // AHA's suggested part times (Plan 07, step 3). Without them the editor works as before.
+    this.admin
+      .routineTimes()
+      .then((t) => this.routineTimes.set(t))
+      .catch(() => undefined);
     inject(DestroyRef).onDestroy(() => {
       this.leaveLesson();
       release();

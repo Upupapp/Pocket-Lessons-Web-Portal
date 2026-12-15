@@ -165,6 +165,7 @@
 // ---------- Pop-ups ----------
 .part-form { display: grid; gap: 16px; padding-bottom: 6px; }
 .quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.quick-set { display: block; margin: 4px 0 -2px; font-size: 12px; }
 .chip {
   padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--white); cursor: pointer; font: 600 13px var(--font); color: var(--ink-2);
   &:hover { border-color: var(--accent); color: var(--title); }

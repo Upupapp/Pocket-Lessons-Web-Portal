@@ -5,6 +5,8 @@
   font: 700 10.5px/1 var(--font); font-variant-numeric: tabular-nums; cursor: pointer;
   svg path { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
   &.brk { border-style: dashed; }
+  // No timer yet: AHA's suggested time, set with one click.
+  &.sug { border-style: dashed; color: var(--accent); background: transparent; }
   &:hover { border-color: var(--accent); }
   &:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 }
@@ -18,6 +20,14 @@
   display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px;
   label { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--ink-2); }
   .input { width: 84px; }
+}
+// AHA's suggested time for the part, at the top of the timer pop-up.
+.t-suggest {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 10px;
+  border: 1px solid var(--accent-tint-2); background: var(--ground);
+  span { display: grid; gap: 2px; }
+  b { color: var(--title); font-size: 14px; }
+  small { color: var(--muted); font-size: 12.5px; }
 }
 .t-warn {
   margin: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid #ecd28b; background: #fff8e3; color: #6b4f00; font-size: 13.5px; line-height: 1.45;

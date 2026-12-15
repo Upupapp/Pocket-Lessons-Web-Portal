@@ -92,6 +92,13 @@
       <div class="ol-head">
         <strong>Parts and pages</strong>
         <span class="small muted">{{ partCount() ? plural(partCount(), 'part') + ' · ' : '' }}{{ plural(l.pages.length, 'page') }}</span>
+        @if (toSuggest().length) {
+          <!-- AHA's suggested times (Plan 07, step 3): one click sets them on every part of the routine that has one. -->
+          <button type="button" class="ol-suggest" (click)="useAllSuggested()" title="Sets AHA’s suggested time on each part of the routine that has one. You can still change any timer.">
+            <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11M6.5 20.5h11M8 3.5v3.3a4 4 0 0 0 1.6 3.2L12 12l2.4 2a4 4 0 0 1 1.6 3.2v3.3M16 3.5v3.3a4 4 0 0 1-1.6 3.2L12 12l-2.4 2A4 4 0 0 0 8 17.2v3.3" /></svg>
+            Use AHA’s suggested times
+          </button>
+        }
       </div>
       @for (pt of parts(); track pt.from; let firstPt = $first, lastPt = $last) {
         @let no = partNos().get(pt);
@@ -109,6 +116,11 @@
                 <!-- The part's timer, as a small chip; a click changes it. -->
                 <button type="button" class="olp-timer" [class.brk]="tm.kind === 'break'" (click)="openTimer(pt)" [title]="'Timer: ' + timerSummary(tm)" [attr.aria-label]="'Timer on ' + pt.title + ', ' + timerSummary(tm) + '. Change it'">
                   <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11M6.5 20.5h11M8 3.5v3.3a4 4 0 0 0 1.6 3.2L12 12l2.4 2a4 4 0 0 1 1.6 3.2v3.3M16 3.5v3.3a4 4 0 0 1-1.6 3.2L12 12l-2.4 2A4 4 0 0 0 8 17.2v3.3" /></svg>{{ clock(tm.seconds) }}
+                </button>
+              } @else if (suggestedOf(pt); as sg) {
+                <!-- No timer yet: AHA's suggested time, set with one click. -->
+                <button type="button" class="olp-timer sug" (click)="useSuggested(pt)" [title]="'Use AHA’s suggested time: ' + timerLabel(sg.seconds)" [attr.aria-label]="'Use AHA’s suggested time on ' + pt.title + ': ' + timerLabel(sg.seconds)">
+                  + {{ clock(sg.seconds) }}
                 </button>
               }
               {{ partNote(pt.section, l.partNotes) || (pt.section ? plural(pt.pages, 'page') : 'Name it to show a part card') }}
@@ -460,11 +472,14 @@
         </label>
         <div class="field">
           <span>Or use one of AHA's lesson parts</span>
-          <div class="quick">
-            @for (q of quickParts; track q.key) {
-              <button type="button" class="chip" [class.on]="partForm().name === q.key" (click)="pickQuickPart(q)">{{ q.title }}</button>
-            }
-          </div>
+          @for (g of quickParts(); track g.label) {
+            <small class="muted quick-set">{{ g.label }}</small>
+            <div class="quick">
+              @for (q of g.parts; track q.key) {
+                <button type="button" class="chip" [class.on]="partForm().name === q.key" (click)="pickQuickPart(q)">{{ q.title }}</button>
+              }
+            </div>
+          }
         </div>
         <label class="field">
           <span>Line under the name for the child <small class="muted">(optional)</small></span>
@@ -500,6 +515,16 @@
     <!-- A timer on one part (core/part-timers.ts): how long, what kind, and what happens when the time is up. -->
     <pl-form-dialog #timerDlg [title]="'Timer for “' + td.title + '”'" lead="A countdown on this part, on the child's phone. It never marks a child wrong: a calm timer shows the time left, and the child always gets to go on." [wide]="true" (closed)="timerDialog.set(null)">
       <div class="part-form timer-form">
+        @if (td.suggested; as sg) {
+          <!-- AHA's suggested time for this part of the routine (Plan 07, step 3), from the administrator's list. -->
+          <div class="t-suggest">
+            <span>
+              <b>AHA’s suggested time: {{ timerLabel(sg.seconds) }}</b>
+              <small>{{ sg.kind === 'break' ? 'A break' : sg.timeUp === 'move-on' ? 'Then the lesson moves on to the next part' : 'Then the child may finish' }}</small>
+            </span>
+            <button type="button" class="btn btn-ghost" (click)="useSuggestedInForm(sg)">Use it</button>
+          </div>
+        }
         <fieldset class="first">
           <legend class="label">What kind of timer</legend>
           <label class="first-opt" [class.on]="timerForm().kind === 'answer'">
