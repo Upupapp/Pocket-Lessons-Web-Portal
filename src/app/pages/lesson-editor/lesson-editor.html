@@ -1,6 +1,6 @@
 @if (notFound()) {
   <header class="topbar">
-    <a routerLink="/app" class="tb-back"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>Dashboard</a>
+    <a routerLink="/app/lessons" class="tb-back"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>Lessons</a>
   </header>
   <div class="empty nf">
     @if (inTrash(); as t) {
@@ -19,17 +19,15 @@
 } @else if (choosing()) {
   <!-- A new lesson: first its subject world (as in the import), then a template. Nothing is saved until both are chosen. -->
   <header class="topbar">
-    <a routerLink="/app" class="tb-back"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>Dashboard</a>
-    <a routerLink="/app/lessons" class="tb-link">Lessons</a>
+    <a routerLink="/app/lessons" class="tb-back"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>Lessons</a>
   </header>
   <pl-new-lesson (start)="startFrom($event.template, { subject: $event.subject })" />
 } @else if (lesson(); as l) {
-  <!-- ================= TOP BAR: back to the dashboard, the lesson's name, play and publish ================= -->
+  <!-- ================= TOP BAR: back to Lessons (to open another lesson), the lesson's name, play and publish ================= -->
   <header class="topbar">
     <!-- The portal's green wave essence, light: a sweep in from the top-right corner, behind the buttons. -->
     <pl-wave-band variant="bar" />
-    <a routerLink="/app" class="tb-back" title="Back to the dashboard"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg><span class="tb-back-text">Dashboard</span></a>
-    <a routerLink="/app/lessons" class="tb-link">Lessons</a>
+    <a routerLink="/app/lessons" class="tb-back" title="Back to Lessons, to open another lesson"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg><span class="tb-back-text">Lessons</span></a>
     <span class="tb-rule" aria-hidden="true"></span>
     <span class="tb-undo">
       <button type="button" class="tb-icon" (click)="undoLast()" [disabled]="!history.canUndo()" title="Undo (Ctrl+Z)" aria-label="Undo">

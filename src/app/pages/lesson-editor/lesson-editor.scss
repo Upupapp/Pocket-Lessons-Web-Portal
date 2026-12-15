@@ -18,7 +18,6 @@
   svg path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
   &:hover { border-color: var(--accent); background: var(--accent-tint); }
 }
-.tb-link { color: var(--ink-2); font-weight: 700; font-size: 14px; text-decoration: none; &:hover { color: var(--accent); } }
 .tb-rule { width: 1px; height: 24px; background: var(--line); }
 .tb-title {
   flex: 1 1 240px; min-width: 160px; border: 1px solid transparent; border-radius: 8px; background: transparent; padding: 6px 8px;
@@ -308,7 +307,7 @@ kbd {
     transform: translateX(-105%); transition: transform .2s ease; visibility: hidden;
   }
   .show-outline .outline-pane { transform: none; visibility: visible; }
-  .tb-rule, .tb-link, .tb-unit, .saved { display: none; }
+  .tb-rule, .tb-unit, .saved { display: none; }
   // Tablets: two rows. Back, Undo and Redo, the lesson's name and its state; then the buttons on their own row.
   .tb-end { order: 5; flex-basis: 100%; margin-left: 0; flex-wrap: wrap; }
   .tb-title { flex: 1 1 160px; font-size: 18px; }
@@ -319,7 +318,7 @@ kbd {
 // Phones: one row (Back, the lesson's name, Publish, More); the page tools wrap under the page's name.
 @container (max-width: 599px) {
   .topbar { flex-wrap: nowrap; gap: 6px; padding: 6px 8px; }
-  // Back shows its arrow only ("Dashboard" stays for screen readers).
+  // Back shows its arrow only ("Lessons" stays for screen readers).
   .tb-back { width: 44px; height: 44px; padding: 0; justify-content: center; flex: none; gap: 0; font-size: 0; }
   .tb-undo, .tb-state, .tb-end .btn-ghost { display: none; }
   .tb-title { flex: 1 1 auto; min-width: 0; min-height: 44px; font-size: 16px; padding: 6px; text-overflow: ellipsis; }
