@@ -27,6 +27,7 @@ import {
   StudentPatch,
 } from './admin-models';
 import { ApiError, OFFLINE_MESSAGE, api, apiMode } from './api';
+import { DEMO_ROUTINE_TIMES, RoutineTime } from './part-timers';
 import { local } from './storage';
 
 /** The browser-only administrator store, shared with sign-in (setup links, invitation codes) in the preview. */
@@ -170,6 +171,16 @@ export class AdminService {
 
   updateProgram(id: string, patch: { name?: string; active?: boolean; sortOrder?: number }): Promise<Program> {
     return this.run(() => api.patch<Program>(`/admin/programs/${id}`, patch), needsServer);
+  }
+
+  /** AHA's suggested times for the parts of the AHA Lesson Routine (Plan 07, step 3): every teacher reads them. */
+  routineTimes(): Promise<RoutineTime[]> {
+    return this.run(() => api.get<RoutineTime[]>('/routine-times'), () => DEMO_ROUTINE_TIMES);
+  }
+
+  /** The administrator saves the whole list: parts left out have no suggested time. */
+  saveRoutineTimes(times: Pick<RoutineTime, 'part' | 'seconds' | 'kind' | 'timeUp'>[]): Promise<RoutineTime[]> {
+    return this.run(() => api.put<RoutineTime[]>('/admin/routine-times', { times }), needsServer);
   }
 
   schoolYears(): Promise<SchoolYear[]> {

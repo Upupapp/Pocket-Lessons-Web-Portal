@@ -1,4 +1,5 @@
 import { partName, setOf } from './lesson-parts';
+import { SectionName, routineSection } from './math-import';
 import { AnswerType, LessonPage, PaperKind, PartTime, PartTimer, SetBlock, TimerKind } from './models';
 import { kindInfo } from './number-activities';
 import { paperKind } from './paper';
@@ -45,6 +46,32 @@ export function timerFil(seconds: number): string {
 
 export function kindOf(t: PartTimer): TimerKind {
   return t.kind ?? 'answer';
+}
+
+/**
+ * AHA's suggested time for a part of the AHA Lesson Routine (Plan 07, step 3; AHA's answer to Q34), kept by the
+ * administrator on the server. A part is kept by its Filipino name; AHA's English name is the same part (Q31).
+ */
+export interface RoutineTime {
+  part: SectionName;
+  en: string;
+  seconds: number;
+  kind: TimerKind;
+  timeUp: 'finish' | 'move-on';
+}
+
+/** Before the server answers, and in the browser-only preview: the one time AHA saw in Q34 and said yes to. */
+export const DEMO_ROUTINE_TIMES: RoutineTime[] = [{ part: '#OOTD', en: 'Challenge', seconds: 600, kind: 'answer', timeUp: 'move-on' }];
+
+/** AHA's suggested time for a part, by its Filipino or English name; null for a part with none. */
+export function suggestedTime(times: readonly RoutineTime[], section: string | null | undefined): RoutineTime | null {
+  const r = routineSection(section);
+  return (r && times.find((t) => t.part === r)) || null;
+}
+
+/** The timer a suggested time sets on a part. */
+export function asTimer(t: RoutineTime): PartTimer {
+  return t.kind === 'break' ? { seconds: t.seconds, kind: 'break' } : { seconds: t.seconds, kind: 'answer', timeUp: t.timeUp };
 }
 
 /** The timer on a part (by its name), if it has one. */

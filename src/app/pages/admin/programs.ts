@@ -5,6 +5,8 @@ import { Program, Round, SchoolYear, SchoolYearInput, fmtDate } from '../../core
 import { AdminService, adminError } from '../../core/admin.service';
 import { Confirm } from '../../core/confirm';
 import { Processing } from '../../core/processing';
+import { ENGLISH_SECTIONS, SECTIONS, SectionName } from '../../core/math-import';
+import { TimerKind, TimeUp } from '../../core/models';
 import { MONTH_CHOICES, ROUND_MONTHS, ROUND_NAMES, TRACKER_TYPES } from '../../core/tracker-types';
 import { FormDialog } from '../../shared/form-dialog';
 
@@ -13,7 +15,8 @@ import { FormDialog } from '../../shared/form-dialog';
  * class belongs to one) and AHA's school year: enrollment from June, re-enrollment in January, to March, with a
  * shorter summer in April and May. New classes and trackers take the current year; earlier years stay readable.
  * Each year keeps the months of its programs' rounds (Plan 13, step 16; AHA's answer to Q13), which the trackers show
- * under their Baseline, Midline and Endline headings.
+ * under their Baseline, Midline and Endline headings. Below them, AHA's suggested times for the parts of the AHA Lesson
+ * Routine (Plan 07, step 3; AHA's answer to Q34), which teachers apply to a part's timer with one click.
  */
 @Component({
   selector: 'pl-admin-programs',
@@ -165,6 +168,48 @@ import { FormDialog } from '../../shared/form-dialog';
         <div class="empty">{{ loaded() ? 'No programs yet.' : 'Loading…' }}</div>
       }
     </section>
+
+    <section class="card adm-table">
+      <div class="sec-head">
+        <div>
+          <h2>Suggested part times · AHA Lesson Routine</h2>
+          <p class="small muted lead">AHA's answer to Q34. In the lesson editor a teacher sets a part's timer to this time with one click, then can change it. Leave the minutes empty for no suggestion.</p>
+        </div>
+      </div>
+      <form (ngSubmit)="saveTimes($event)" novalidate>
+        <table class="table stack-md times">
+          <thead><tr><th>Part (English name)</th><th>Minutes</th><th>Kind</th><th>When the time is up</th></tr></thead>
+          <tbody>
+            @for (t of times(); track t.part) {
+              <tr>
+                <td><strong>{{ t.part }}</strong>@if (t.en !== t.part) { <span class="muted"> ({{ t.en }})</span> }</td>
+                <td data-label="Minutes"><input class="input min" type="number" min="1" max="60" step="1" [name]="'tm-' + $index" [(ngModel)]="t.minutes" [attr.aria-label]="t.part + ', minutes'" placeholder="—" /></td>
+                <td data-label="Kind">
+                  <select class="select" [name]="'tk-' + $index" [(ngModel)]="t.kind" [disabled]="!t.minutes" [attr.aria-label]="t.part + ', kind'">
+                    <option value="answer">Time to answer</option>
+                    <option value="break">Break</option>
+                  </select>
+                </td>
+                <td data-label="When the time is up">
+                  @if (t.kind === 'answer') {
+                    <select class="select" [name]="'tu-' + $index" [(ngModel)]="t.timeUp" [disabled]="!t.minutes" [attr.aria-label]="t.part + ', when the time is up'">
+                      <option value="finish">Let the child finish</option>
+                      <option value="move-on">Move on to the next part</option>
+                    </select>
+                  } @else {
+                    <span class="muted small">The child waits until it ends</span>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        @if (timesError()) { <p class="dlg-error times-msg" role="alert">{{ timesError() }}</p> }
+        <div class="times-foot">
+          <button class="btn btn-primary btn-sm" type="submit" [disabled]="busy()">Save suggested times</button>
+        </div>
+      </form>
+    </section>
   `,
   styles: `
     section + section { margin-top: 18px; }
@@ -180,6 +225,12 @@ import { FormDialog } from '../../shared/form-dialog';
     .rounds td { padding: 8px 10px; }
     .rounds select { min-width: 176px; min-height: 40px; padding: 8px 10px; }
     .usual { margin-top: 10px; }
+    .lead { margin: 4px 0 0; max-width: 70ch; }
+    .times td { padding: 8px 10px; vertical-align: middle; }
+    .times .min { width: 90px; min-height: 40px; }
+    .times select { min-width: 190px; min-height: 40px; }
+    .times-msg { margin: 8px 14px 0; }
+    .times-foot { display: flex; justify-content: flex-end; padding: 10px 14px 14px; }
     @media (max-width: 560px) { .add { width: 100%; } .add .input { min-width: 0; flex: 1; } }
   `,
 })
@@ -204,6 +255,11 @@ export class AdminProgramsPage {
   readonly fmt = fmtDate;
   newName = '';
   renameTo = '';
+  /** AHA's suggested part times (Plan 07, step 3), one row per part of the routine; no minutes means no suggestion. */
+  readonly times = signal<{ part: SectionName; en: string; minutes: number | null; kind: TimerKind; timeUp: TimeUp }[]>(
+    SECTIONS.map((s) => ({ part: s, en: ENGLISH_SECTIONS[s], minutes: null, kind: 'answer', timeUp: 'finish' })),
+  );
+  readonly timesError = signal('');
 
   constructor() {
     void this.load();
@@ -211,9 +267,10 @@ export class AdminProgramsPage {
 
   async load(): Promise<void> {
     try {
-      const [programs, years] = await Promise.all([this.admin.programs(true), this.admin.schoolYears()]);
+      const [programs, years, times] = await Promise.all([this.admin.programs(true), this.admin.schoolYears(), this.admin.routineTimes()]);
       this.programs.set(programs);
       this.years.set(years);
+      this.setTimes(times);
     } catch (e) {
       this.error.set(adminError(e));
     } finally {
@@ -335,6 +392,26 @@ export class AdminProgramsPage {
       this.years.set(await this.admin.schoolYears());
       this.roundsFor.set(null);
     }, 'Round months saved', event, (m) => this.formError.set(m));
+  }
+
+  private setTimes(saved: { part: SectionName; seconds: number; kind: TimerKind; timeUp: TimeUp }[]): void {
+    this.times.set(
+      SECTIONS.map((s) => {
+        const t = saved.find((x) => x.part === s);
+        return { part: s, en: ENGLISH_SECTIONS[s], minutes: t ? Math.round(t.seconds / 60) : null, kind: t?.kind ?? 'answer', timeUp: t?.timeUp ?? 'finish' };
+      }),
+    );
+  }
+
+  async saveTimes(event?: Event): Promise<void> {
+    this.timesError.set('');
+    const rows = this.times().filter((t) => t.minutes !== null && `${t.minutes}` !== '');
+    const bad = rows.find((t) => !Number.isInteger(Number(t.minutes)) || Number(t.minutes) < 1 || Number(t.minutes) > 60);
+    if (bad) return this.timesError.set(`${bad.part}: a whole number of minutes, 1 to 60.`);
+    const body = rows.map((t) => ({ part: t.part, seconds: Number(t.minutes) * 60, kind: t.kind, timeUp: t.timeUp }));
+    await this.act('Saving the suggested part times', `${body.length} of ${SECTIONS.length} parts`, async () => {
+      this.setTimes(await this.admin.saveRoutineTimes(body));
+    }, 'Suggested part times saved', event, (m) => this.timesError.set(m));
   }
 
   async makeCurrent(y: SchoolYear, event?: Event): Promise<void> {
