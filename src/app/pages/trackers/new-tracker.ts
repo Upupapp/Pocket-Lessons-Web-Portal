@@ -319,10 +319,11 @@ export function classDays(first: string, last: string, days: ReadonlySet<number>
     :host { --panel: #f3f8f5; --hatch: repeating-linear-gradient(135deg, #f2f4f2 0 5px, #e6ebe8 5px 10px); }
     svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
     .scrim { position: fixed; inset: 0; background: rgba(20, 27, 24, .45); backdrop-filter: blur(2px); z-index: 60; }
-    /* Placed from the top (not centred), so the tabs stay put when another folder's programs are longer or shorter. */
+    /* One fixed size for all three steps (1040 x 740, smaller only when the screen is): the pop-up never grows or
+       shrinks between steps, folders or uploads; the body between the header and the footer scrolls instead. */
     .dlg {
       position: fixed; z-index: 61; left: 50%; top: max(16px, calc(var(--screen-h, 100vh) / 2 - 370px)); transform: translateX(-50%);
-      width: min(1040px, calc(100vw - 32px)); max-height: calc(var(--screen-h, 100vh) - 32px); display: flex; flex-direction: column;
+      width: min(1040px, calc(100vw - 32px)); height: min(740px, calc(var(--screen-h, 100vh) - 32px)); display: flex; flex-direction: column;
       background: var(--surface, #fff); border-radius: 20px; box-shadow: 0 30px 80px -20px rgba(0, 0, 0, .45); overflow: hidden;
     }
 
@@ -344,7 +345,7 @@ export function classDays(first: string, last: string, days: ReadonlySet<number>
 
     /* Rows keep their full height (max-content), so a long step scrolls the body. With plain auto rows, a body
        squeezed by the dialog's max-height shrank its own scroll boxes (the names table) to a sliver instead. */
-    .bd { padding: 6px 28px 22px; overflow: auto; display: grid; grid-auto-rows: max-content; gap: 16px; align-content: start; }
+    .bd { flex: 1 1 auto; min-height: 0; padding: 6px 28px 22px; overflow: auto; display: grid; grid-auto-rows: max-content; gap: 16px; align-content: start; }
     .f { display: grid; gap: 6px; min-width: 0; }
     .lab { font-size: 13px; font-weight: 700; color: var(--ink-2, #34403b); }
     input, select, textarea { font: inherit; font-size: 15px; border: 1px solid var(--line-strong); border-radius: 10px; padding: 10px 12px; background: var(--surface, #fff); color: var(--ink); min-width: 0; }
