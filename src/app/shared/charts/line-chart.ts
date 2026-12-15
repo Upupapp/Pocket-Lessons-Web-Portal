@@ -103,6 +103,8 @@ export class LineChart {
   readonly period = input('Week');
   readonly height = input(210);
   readonly empty = input('Nothing recorded yet.');
+  /** A fixed top for the scale (100 for a percentage); left out, the scale fits the highest value. */
+  readonly max = input<number | null>(null);
 
   readonly c = CHART;
   readonly pad = PAD;
@@ -111,7 +113,7 @@ export class LineChart {
   readonly w = signal(560);
 
   readonly hasData = computed(() => this.points().filter((p) => p.value !== null).length > 0);
-  readonly ticks = computed(() => niceTicks(Math.max(0, ...this.points().map((p) => p.value ?? 0)) * 1.08));
+  readonly ticks = computed(() => niceTicks(this.max() ?? Math.max(0, ...this.points().map((p) => p.value ?? 0)) * 1.08));
   readonly top = computed(() => this.ticks()[this.ticks().length - 1] || 1);
   readonly labels = computed(() => labelEvery(this.points().length, Math.max(2, Math.floor(this.w() / 86))));
   readonly lastIndex = computed(() => {
