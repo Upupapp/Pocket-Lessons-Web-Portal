@@ -146,7 +146,9 @@ const FIRST_PAGE: Record<SectionName, PageTemplate> = {
   Kwentalakayan: 'steps',
   '#OOTD': 'set',
   'Pabaong Ensayo': 'set',
-  'Hugot of the Day': 'reading',
+  // AHA's last part, "Affirmation" in AHA's English names (Q31): it starts with an Affirmation page (the speech bubble
+  // from the guide, on a page of its own).
+  'Hugot of the Day': 'affirm',
 };
 
 /** The activity names a new part starts with (the teacher can rename them). */
