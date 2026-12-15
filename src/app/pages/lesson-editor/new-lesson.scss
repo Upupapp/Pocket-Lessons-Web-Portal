@@ -1,29 +1,15 @@
-// The new-lesson screens: step 1 the subject, step 2 a template (moved out of the editor's stylesheet).
-:host { display: block; flex: 1; min-height: 0; overflow-y: auto; }
+// The new-lesson screens: step 1 the subject, step 2 how the lesson starts (moved out of the editor's stylesheet).
+// The waves stay put behind both steps; only the steps scroll over them.
+:host { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.start-scroll { position: relative; z-index: 1; flex: 1; min-height: 0; overflow-y: auto; }
 
-// ---------- A new lesson: the templates ----------
-.start-wrap { width: min(1040px, 100%); margin: 0 auto; padding: 36px clamp(16px, 4vw, 40px) 48px; overflow-y: auto; }
+.start-wrap { width: min(1040px, 100%); margin: 0 auto; padding: 36px clamp(16px, 4vw, 40px) 48px; }
+// Step 2 is wider: each start lays its parts out in a row.
+.start-wrap.wide { width: min(1280px, 100%); padding-top: 28px; padding-bottom: 32px; }
 .start-title { font: 700 32px/1.2 var(--serif); color: var(--title); margin: 0 0 6px; }
-.start-lead { margin: 0 0 22px; color: var(--ink-2); font-size: 16px; max-width: 70ch; }
-.tpl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
-.tpl {
-  display: grid; align-content: start; gap: 8px; text-align: left; padding: 18px; border-radius: var(--r-lg); border: 1px solid var(--line);
-  background: var(--surface); cursor: pointer; font: inherit; color: var(--ink);
-  strong { font: 700 19px/1.25 var(--serif); color: var(--title); }
-  span:not(.tpl-art) { font-size: 14px; line-height: 1.45; color: var(--ink-2); }
-  &:hover { border-color: var(--accent); background: var(--accent-tint); }
-  // AHA Lesson Routine: first and chosen (AHA's answer to Q36).
-  &.rec { border: 2px solid var(--accent); background: var(--accent-tint); padding: 17px; }
-  span.tpl-rec { justify-self: start; font-size: 12px; font-weight: 700; letter-spacing: .02em; color: var(--white); background: var(--accent); border-radius: 999px; padding: 3px 10px; }
-  &:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-}
-.tpl-art { display: flex; gap: 5px; align-items: flex-end; height: 64px; padding: 10px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); margin-bottom: 4px; }
-.tpl-art .pg { width: 34px; height: 44px; border-radius: 5px; background: var(--white); border: 1px solid var(--line-strong); }
-.tpl-art .pg.pic { background: linear-gradient(180deg, var(--accent-tint-2) 0 45%, var(--white) 45%); }
-.tpl-art .bar { width: 16px; height: 44px; border-radius: 4px; background: var(--accent-tint-2); }
-.tpl-art .bar:nth-child(odd) { height: 34px; background: var(--accent-tint); border: 1px solid var(--accent-tint-2); }
+.start-lead { margin: 0 0 22px; color: var(--ink-2); font-size: 16px; max-width: 70ch; text-wrap: pretty; }
+.wide .start-lead { max-width: 80ch; margin-bottom: 0; }
 .start-import { margin-top: 18px; }
-.tpl-art .pg.empty-pg { background: none; border-style: dashed; }
 
 // Step 1: the subjects, each in its own world's colours (as on the Lessons page cards).
 .subj-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 20px 16px; padding-bottom: 6px; }
@@ -69,6 +55,134 @@
   &:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 }
 
+// ---------- Step 2: one row per start, what it makes lined up (Option 2 of the 15 Dec 2026 mock-ups) ----------
+// Three columns: the start's name and words, its parts and pages, then how many and its Start button. Every row has
+// one column per page of the longest start (--cols), so the starts' lengths compare at a glance.
+svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.np-list { display: grid; gap: 14px; margin-top: 22px; padding-top: 13px; }
+.np-row {
+  position: relative; display: grid; grid-template-columns: 200px minmax(0, 1fr) 174px; grid-template-areas: 'info strip side';
+  column-gap: 28px; align-items: center; padding: 20px 22px; border-radius: 18px; background: var(--surface); border: 1px solid var(--line);
+  box-shadow: var(--shadow-raise);
+  // AHA's routine: the recommended start (AHA's answer to Q36).
+  &.rec { border: 2px solid var(--accent); padding: 22px 21px 19px; box-shadow: 0 1px 2px rgba(20, 27, 24, .05), 0 22px 40px -24px rgba(20, 107, 96, .55); }
+}
+.np-flag {
+  position: absolute; top: -13px; left: 18px; z-index: 2; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 12px 0 9px;
+  border-radius: 999px; background: var(--accent); color: var(--white); font-size: 12.5px; font-weight: 700; white-space: nowrap;
+  box-shadow: 0 4px 10px -4px rgba(20, 107, 96, .6);
+  svg.i { width: 14px; height: 14px; stroke-width: 2.6; }
+}
+.np-info {
+  grid-area: info; min-width: 0;
+  h2 { margin: 0; font: 700 22px/1.2 var(--serif); color: var(--title); letter-spacing: -0.012em; }
+  p { margin: 6px 0 0; font-size: 14px; line-height: 1.45; color: var(--ink-2); }
+}
+.np-names {
+  margin-top: 14px; display: grid; justify-items: start; gap: 6px;
+  small { font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+}
+.np-names-label { font-size: 12.5px; font-weight: 700; color: var(--ink-2); }
+.np-seg {
+  display: inline-flex; padding: 3px; gap: 2px; border-radius: 999px; background: #e9eeea;
+  button {
+    padding: 8px 15px; border: 0; border-radius: 999px; background: none; cursor: pointer; font: 700 13.5px/1 var(--font); color: var(--ink-2);
+    &.on { background: var(--surface); color: var(--title); box-shadow: 0 1px 2px rgba(20, 27, 24, .14), 0 0 0 1px rgba(20, 27, 24, .04); }
+    &:hover:not(.on) { color: var(--title); }
+    &:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  }
+}
+
+// The parts and pages: numbered stops on a line, each with the page it starts with.
+.np-strip {
+  --gap: 8px;
+  grid-area: strip; min-width: 0; position: relative; display: grid; grid-template-columns: repeat(var(--cols, 7), minmax(0, 1fr));
+  column-gap: var(--gap); align-items: start; margin: 0; padding: 0; list-style: none;
+  &.track::before {
+    content: ''; position: absolute; top: 12px; height: 2px; background: var(--accent-tint-2);
+    left: calc((100% - (var(--cols, 7) - 1) * var(--gap)) / (2 * var(--cols, 7)));
+    right: calc((100% - (var(--cols, 7) - 1) * var(--gap)) / (2 * var(--cols, 7)));
+  }
+}
+.np-stop {
+  position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; text-align: center;
+  > b { margin-top: 8px; height: 34px; display: flex; align-items: center; justify-content: center; font-size: 13.5px; line-height: 1.2; color: var(--title); overflow-wrap: anywhere; }
+  > small { height: 47px; overflow: hidden; font-size: 12px; line-height: 1.3; color: var(--muted); }
+  em { margin-top: 8px; font-style: normal; font-size: 12px; font-weight: 700; color: var(--ink-2); }
+}
+.np-dot {
+  position: relative; z-index: 1; width: 26px; height: 26px; flex: none; border-radius: 50%; display: grid; place-items: center;
+  background: var(--accent); color: var(--white); font: 700 12.5px/1 var(--font); font-variant-numeric: tabular-nums; box-shadow: 0 0 0 4px var(--surface);
+}
+.np-pg { position: relative; margin-top: 4px; }
+// AHA's suggested time for the part (the administrator's list): a suggestion; the editor sets it in one click.
+.np-time {
+  position: absolute; z-index: 1; top: -11px; left: 50%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 4px;
+  height: 22px; padding: 0 8px 0 6px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line-strong);
+  color: var(--ink-2); font-size: 11.5px; font-weight: 700; white-space: nowrap;
+  svg.i { width: 13px; height: 13px; stroke-width: 2.2; color: var(--icon); }
+}
+// A part of several pages (the Story lesson's Kuwento): its name over its pages.
+.np-group { min-width: 0; }
+.np-group-head {
+  display: flex; align-items: center; gap: 9px; min-width: 0; padding-bottom: 9px; margin-bottom: 12px; border-bottom: 2px solid var(--accent-tint-2);
+  b { font-size: 14.5px; color: var(--title); white-space: nowrap; }
+  small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--muted); }
+}
+.np-pages { display: grid; grid-template-columns: repeat(var(--n, 1), minmax(0, 1fr)); column-gap: var(--gap); margin: 0; padding: 0; list-style: none; }
+// The Empty lesson: one empty page, and nothing else yet.
+.np-row.void .np-strip { align-items: center; }
+.np-none {
+  grid-column: 2 / -1; align-self: center; display: grid; gap: 4px; padding-left: 16px;
+  b { font: 700 19px/1.2 var(--serif); color: var(--title); }
+  small { font-size: 13.5px; line-height: 1.45; color: var(--muted); }
+}
+
+// How many parts and pages, and the Start button.
+.np-side { grid-area: side; align-self: stretch; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding-left: 24px; border-left: 1px solid var(--line); }
+.np-count {
+  display: flex; margin: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); overflow: hidden;
+  span { flex: auto; display: flex; align-items: baseline; justify-content: center; gap: 5px; padding: 6px 9px; font-size: 12.5px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+  span + span { border-left: 1px solid var(--line); }
+  b { font: 600 21px/1 var(--serif); color: var(--title); font-variant-numeric: lining-nums tabular-nums; }
+  &.zero { background: transparent; border: 1.5px dashed var(--line-strong); span + span { border-left: 1.5px dashed var(--line-strong); } b { color: #8b9791; } }
+}
+.np-go { width: 100%; padding: 0 12px; svg.i { width: 17px; height: 17px; stroke-width: 2.3; } }
+.np-go.btn-ghost { background: var(--white); color: var(--accent-strong); border-color: var(--line-strong); }
+
+// Narrower laptops and tablets: the name and the Start button on top, the parts across underneath.
+@media (max-width: 1139px) {
+  .np-row { grid-template-columns: minmax(0, 1fr) 200px; grid-template-areas: 'info side' 'strip strip'; row-gap: 18px; align-items: start; }
+  .np-strip { padding-top: 18px; border-top: 1px solid var(--line); }
+  .np-strip.track::before { top: 30px; }
+  .np-side { align-self: start; }
+}
+// Phones: one column; the parts go down the screen, each with its first page beside it.
+@media (max-width: 699px) {
+  .start-title { font-size: 27px; }
+  .np-row { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'info' 'strip' 'side'; row-gap: 16px; padding: 18px 16px; }
+  .np-row.rec { padding: 22px 15px 17px; }
+  .np-side { flex-direction: row; align-items: center; padding: 14px 0 0; border-left: 0; border-top: 1px solid var(--line); }
+  .np-side .np-count { flex: none; }
+  .np-side .np-go { flex: 1; width: auto; }
+  .np-strip { grid-template-columns: minmax(0, 1fr); row-gap: 14px; padding-top: 16px; }
+  .np-strip.track::before { top: 29px; bottom: 13px; left: 12px; right: auto; width: 2px; height: auto; }
+  .np-stop.part {
+    display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; grid-template-areas: 'dot name pg' 'dot note pg' 'dot label pg';
+    column-gap: 12px; align-items: start; justify-items: start; text-align: left;
+    .np-dot { grid-area: dot; }
+    > b { grid-area: name; height: auto; margin-top: 3px; }
+    > small { grid-area: note; height: auto; }
+    em { grid-area: label; margin-top: 4px; }
+    .np-pg { grid-area: pg; margin-top: 0; }
+  }
+  .np-stop pl-page-thumb { width: 46px; height: 69px; }
+  .np-time { top: auto; bottom: -8px; left: auto; right: -6px; transform: none; }
+  .np-group { grid-column: 1 / -1 !important; }
+  .np-row.void .np-strip { grid-template-columns: auto minmax(0, 1fr); }
+  .np-none { grid-column: 2; padding-left: 4px; }
+}
+
 @media (prefers-reduced-motion: reduce) { .subj-tile { transition: none; &:hover { transform: none; } } }
 // Phones: nothing a teacher needs to read under 12 px; "Change subject" gets a 44 px touch area.
 @media (max-width: 599px) {
@@ -76,4 +190,9 @@
 }
 @media (pointer: coarse) {
   .ss-change { min-height: 44px; }
+  .np-seg button { min-height: 44px; }
+}
+@media (forced-colors: active) {
+  .np-dot { border: 1px solid CanvasText; }
+  .np-seg button.on { outline: 2px solid Highlight; }
 }

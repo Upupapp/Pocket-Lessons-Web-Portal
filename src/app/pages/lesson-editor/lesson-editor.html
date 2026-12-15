@@ -21,7 +21,7 @@
   <header class="topbar">
     <a routerLink="/app/lessons" class="tb-back"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>Lessons</a>
   </header>
-  <pl-new-lesson (start)="startFrom($event.template, { subject: $event.subject })" />
+  <pl-new-lesson [routineTimes]="routineTimes()" (start)="startFrom($event.template, { subject: $event.subject })" />
 } @else if (lesson(); as l) {
   <!-- ================= TOP BAR: back to Lessons (to open another lesson), the lesson's name, play and publish ================= -->
   <header class="topbar">
