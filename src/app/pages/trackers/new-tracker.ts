@@ -342,7 +342,9 @@ export function classDays(first: string, last: string, days: ReadonlySet<number>
     .steps li.done { border-color: var(--accent-tint-2); }
     .steps li.done .sn { background: var(--accent); color: #fff; }
 
-    .bd { padding: 6px 28px 22px; overflow: auto; display: grid; gap: 16px; align-content: start; }
+    /* Rows keep their full height (max-content), so a long step scrolls the body. With plain auto rows, a body
+       squeezed by the dialog's max-height shrank its own scroll boxes (the names table) to a sliver instead. */
+    .bd { padding: 6px 28px 22px; overflow: auto; display: grid; grid-auto-rows: max-content; gap: 16px; align-content: start; }
     .f { display: grid; gap: 6px; min-width: 0; }
     .lab { font-size: 13px; font-weight: 700; color: var(--ink-2, #34403b); }
     input, select, textarea { font: inherit; font-size: 15px; border: 1px solid var(--line-strong); border-radius: 10px; padding: 10px 12px; background: var(--surface, #fff); color: var(--ink); min-width: 0; }
