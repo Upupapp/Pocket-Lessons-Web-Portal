@@ -1,6 +1,6 @@
 <!-- BALIK on the child's screen, as on the phone: beside TULOY (or SURIIN), when there is a screen before this one. -->
 <ng-template #balik>
-  <button type="button" class="back" (click)="back()" aria-label="Balik">
+  <button type="button" class="back" (click)="back()" [attr.aria-label]="t('Balik', 'Back')">
     <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
   </button>
 </ng-template>
@@ -51,7 +51,7 @@
               <ol class="trail" aria-label="Learning path">
                 @for (n of pathNodes(); track $index; let i = $index) {
                   <li [class]="n.state" [class.cp]="n.cp" [style.--x.px]="[0, 38, 0, -38][i % 4]">
-                    @if (n.state === 'here') { <span class="tip">SIMULAN</span> }
+                    @if (n.state === 'here') { <span class="tip">{{ t('SIMULAN', 'START') }}</span> }
                     <span class="node">
                       @if (n.state === 'done') {
                         <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
@@ -78,7 +78,7 @@
                   @if (questionCount()) { <span>{{ questionCount() }} tanong</span> }
                 </div>
               </div>
-              <button type="button" class="cta" (click)="begin()">SIMULAN</button>
+              <button type="button" class="cta" (click)="begin()">{{ t('SIMULAN', 'START') }}</button>
             </div>
           }
 
@@ -101,7 +101,7 @@
               <!-- A part of the lesson routine opens with its own card. When the lesson's To-Do List names its parts,
                    the list shows here too, the part just finished ready to tick (as on the phone). -->
               <div class="body part-open" [class.with-todo]="!!cardTodo()">
-                <span class="po-count">Bahagi {{ pc.n }} ng {{ pc.total }}</span>
+                <span class="po-count">{{ t('Bahagi', 'Part') }} {{ pc.n }} {{ t('ng', 'of') }} {{ pc.total }}</span>
                 <span class="po-icon" aria-hidden="true"><svg width="40" height="40" viewBox="0 0 24 24"><path [attr.d]="pc.icon" /></svg></span>
                 <h3>{{ pc.title }}</h3>
                 @if (pc.fil) { <p>{{ pc.fil }}</p> }
@@ -119,7 +119,7 @@
                 }
                 <pl-guide [pose]="guidePose()" [size]="cardTodo() ? 84 : 118" [height]="cardTodo() ? 'calc(var(--u) * 84)' : 'calc(var(--u) * 118)'" />
               </div>
-              <div class="foot">@if (canBack()) { <ng-container [ngTemplateOutlet]="balik" /> }<button type="button" class="cta" (click)="next()">TULOY</button></div>
+              <div class="foot">@if (canBack()) { <ng-container [ngTemplateOutlet]="balik" /> }<button type="button" class="cta" (click)="next()">{{ t('TULOY', 'CONTINUE') }}</button></div>
             } @else if (askReady(); as rd) {
               <!-- "Handa ka na ba?" (as on the phone): before a part's time to answer starts, how long, how many questions
                    and what to get ready. It takes the place of the page: the clock and the first question wait for
@@ -137,7 +137,7 @@
                     <h3 id="rdy-title">Sige!</h3>
                     <p class="rdy-time">Pindutin ang HANDA NA kapag handa ka na.</p>
                   } @else {
-                    <h3 id="rdy-title">Magsisimula na ang orasan!</h3>
+                    <h3 id="rdy-title">{{ t('Magsisimula na ang orasan!', 'The timer is about to start!') }}</h3>
                     <p class="rdy-time">{{ readyTime(rd) }}</p>
                     @for (ln of readyLines(rd); track ln.icon) {
                       <p class="rdy-prep"><pl-prep-icon [icon]="ln.icon" /><span>{{ ln.text }}</span></p>
@@ -150,7 +150,7 @@
                 @if (!readyWait()) {
                   <button type="button" class="cta ghost" (click)="readyWait.set(true)">HINDI PA</button>
                 } @else if (canBack()) {
-                  <button type="button" class="cta ghost" (click)="back()">BALIK SA ARALIN</button>
+                  <button type="button" class="cta ghost" (click)="back()">{{ t('BALIK SA ARALIN', 'BACK TO THE LESSON') }}</button>
                 }
                 <button type="button" class="cta" (click)="markReady()">HANDA NA!</button>
               </div>
@@ -187,7 +187,7 @@
                     </div>
                   }
                 } @else {
-                  <p class="sg-empty">Wala pang awit sa pahinang ito.</p>
+                  <p class="sg-empty">{{ t('Wala pang awit sa pahinang ito.', 'No song on this page yet.') }}</p>
                 }
                 <!-- The teacher's singing, as on the phone: Ulitin, Kantahin / Ihinto, Mabagal. -->
                 <div class="rd-ctrl">
@@ -213,7 +213,7 @@
               </div>
               <div class="foot">
                 @if (canBack()) { <ng-container [ngTemplateOutlet]="balik" /> }
-                <button type="button" class="cta" (click)="next()">TULOY</button>
+                <button type="button" class="cta" (click)="next()">{{ t('TULOY', 'CONTINUE') }}</button>
               </div>
              } @else if (p.blocks?.length) {
               <!-- A page built from blocks (AHA Math lessons), as on the phone. Re-created for every page, and for
@@ -252,7 +252,7 @@
                   </div>
                   <div class="foot bk-foot">
                     @if (canBack()) { <ng-container [ngTemplateOutlet]="balik" /> }
-                    <button type="button" class="cta" (click)="next()">TULOY</button>
+                    <button type="button" class="cta" (click)="next()">{{ t('TULOY', 'CONTINUE') }}</button>
                   </div>
                 } @else {
                   <div class="body bk">
@@ -261,7 +261,7 @@
                       <div class="rd-name">
                         @if (p.section) { <span class="rd-part">{{ p.section }}</span> }
                         @if (pageNo() === 1) { <strong class="rd-title">{{ lesson().title || 'Aralin' }}</strong> }
-                        @if (lesson().pages.length > 1) { <span class="bk-count">Pahina {{ pageNo() }} sa {{ lesson().pages.length }}</span> }
+                        @if (lesson().pages.length > 1) { <span class="bk-count">{{ t('Pahina', 'Page') }} {{ pageNo() }} {{ t('sa', 'of') }} {{ lesson().pages.length }}</span> }
                       </div>
                       <pl-guide [pose]="guidePose()" [size]="50" height="calc(var(--u) * 50)" />
                     </div>
@@ -277,7 +277,7 @@
                         <span>Makinig</span>
                       </button>
                     }
-                    <button type="button" class="cta" (click)="next()">TULOY</button>
+                    <button type="button" class="cta" (click)="next()">{{ t('TULOY', 'CONTINUE') }}</button>
                   </div>
                 }
               }
@@ -303,7 +303,7 @@
                       @for (x of screenWords(); track x.i) { <span [class.lit]="x.i === litWord()">{{ x.w }}</span>{{ ' ' }} }
                     </p>
                     @if (screens().length > 1 && screenAt() < screens().length - 1) {
-                      <span class="tap-hint"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V11m0-.5a1.5 1.5 0 0 1 3 0v3.5a6 6 0 0 1-6 6h-.6a6 6 0 0 1-4.6-2.2L4.6 15a1.5 1.5 0 0 1 2.3-1.9L9 15.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>Pindutin ang card para sa susunod</span>
+                      <span class="tap-hint"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V11m0-.5a1.5 1.5 0 0 1 3 0v3.5a6 6 0 0 1-6 6h-.6a6 6 0 0 1-4.6-2.2L4.6 15a1.5 1.5 0 0 1 2.3-1.9L9 15.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>{{ t('Pindutin ang card para sa susunod', 'Tap the card for the next one') }}</span>
                     }
                   </button>
                   @if (screens().length > 1) {
@@ -324,7 +324,7 @@
                     <p class="words" lang="fil" plFit="words" [style.--fs]="readSize()">
                       @for (x of screenWords(); track x.i) { <span [class.lit]="x.i === litWord()">{{ x.w }}</span>{{ ' ' }} }
                     </p>
-                    @if (screens().length > 1) { <span class="pg-num">Pahina {{ screenAt() + 1 }} ng {{ screens().length }}</span> }
+                    @if (screens().length > 1) { <span class="pg-num">{{ t('Pahina', 'Page') }} {{ screenAt() + 1 }} {{ t('ng', 'of') }} {{ screens().length }}</span> }
                   </div>
                 } @else {
                   <ng-container [ngTemplateOutlet]="pictureTpl" [ngTemplateOutletContext]="{ $implicit: p, kind: 'small' }" />
@@ -332,7 +332,7 @@
                     <p class="words" lang="fil" plFit="words" [style.--fs]="readSize()">
                       @for (x of screenWords(); track x.i) { <span [class.lit]="x.i === litWord()">{{ x.w }}</span>{{ ' ' }} }
                     </p>
-                    @if (screens().length > 1) { <span class="pg-num">Pahina {{ screenAt() + 1 }} ng {{ screens().length }}</span> }
+                    @if (screens().length > 1) { <span class="pg-num">{{ t('Pahina', 'Page') }} {{ screenAt() + 1 }} {{ t('ng', 'of') }} {{ screens().length }}</span> }
                   </div>
                 }
                 <!-- The teacher's voice, as on the phone: Ulitin (from the start), Makinig / Ihinto, Mabagal (slower).
@@ -360,7 +360,7 @@
               </div>
               <div class="foot">
                 @if (canBack()) { <ng-container [ngTemplateOutlet]="balik" /> }
-                <button type="button" class="cta" (click)="next()">TULOY</button>
+                <button type="button" class="cta" (click)="next()">{{ t('TULOY', 'CONTINUE') }}</button>
               </div>
              }
             } @else if (onActivity(); as a) {
@@ -406,7 +406,7 @@
               </div>
               <div class="foot" [class.wait]="!!moment()" [attr.inert]="moment() ? '' : null">
 @if (canBack()) { <ng-container [ngTemplateOutlet]="balik" /> }
-                <button type="button" class="cta" (click)="check()" [disabled]="picked() === null || (feedback() !== null && !moment())">SURIIN</button>
+                <button type="button" class="cta" (click)="check()" [disabled]="picked() === null || (feedback() !== null && !moment())">{{ t('SURIIN', 'CHECK') }}</button>
               </div>
               @if (flying()) { <pl-guide-moment [plan]="moment()!" /> }
 
@@ -415,13 +415,13 @@
                   @if (fb === 'good') {
                     <div class="sheet-head">
                       <span class="badge"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
-                      <div><strong>Magaling!</strong><span>Tama ang sagot mo.</span></div>
+                      <div><strong>{{ t('Magaling!', 'Great job!') }}</strong><span>{{ t('Tama ang sagot mo.', 'That is right.') }}</span></div>
                     </div>
-                    <div class="acts">@if (canBack()) { <ng-container [ngTemplateOutlet]="balik" /> }<button type="button" class="cta" (click)="next()">TULOY</button></div>
+                    <div class="acts">@if (canBack()) { <ng-container [ngTemplateOutlet]="balik" /> }<button type="button" class="cta" (click)="next()">{{ t('TULOY', 'CONTINUE') }}</button></div>
                   } @else if (fb === 'retry') {
                     <div class="sheet-head">
                       <span class="badge">?</span>
-                      <div><strong>Halos na! Subukan ulit.</strong><span>Pakinggan muli ang tanong, saka pumili.</span></div>
+                      <div><strong>{{ t('Halos na! Subukan ulit.', 'Almost! Try again.') }}</strong><span>Pakinggan muli ang tanong, saka pumili.</span></div>
                     </div>
                     <button type="button" class="cta" (click)="tryAgain()">SUBUKAN ULIT</button>
                   } @else {
@@ -435,7 +435,7 @@
                         <div><strong>Ang tamang sagot:</strong><span>{{ letters[a.answer] }}) {{ a.choices[a.answer] }} · babalikan natin ito</span></div>
                       }
                     </div>
-                    <div class="acts">@if (canBack()) { <ng-container [ngTemplateOutlet]="balik" /> }<button type="button" class="cta" (click)="next()">TULOY</button></div>
+                    <div class="acts">@if (canBack()) { <ng-container [ngTemplateOutlet]="balik" /> }<button type="button" class="cta" (click)="next()">{{ t('TULOY', 'CONTINUE') }}</button></div>
                   }
                 </div>
               }
@@ -446,8 +446,8 @@
                 <div class="tu" [class.wait]="tc.kind === 'wait'">
                   @if (tc.kind === 'wait') {
                     <pl-guide pose="celebrate" [size]="96" height="calc(var(--u) * 96)" />
-                    <h3>Sandali lang!</h3>
-                    <p>Pahinga pa tayo. Tuloy tayo pagkatapos ng oras.</p>
+                    <h3>{{ t('Sandali lang!', 'Just a moment!') }}</h3>
+                    <p>{{ t('Pahinga pa tayo. Tuloy tayo pagkatapos ng oras.', 'Still on our break. We go on when the time is up.') }}</p>
                     <span class="tu-clock" role="timer">
                       <svg viewBox="0 0 36 36" aria-hidden="true"><circle class="trk" cx="18" cy="18" r="14" /><circle class="arc" cx="18" cy="18" r="14" [style.stroke-dashoffset]="87.96 * (1 - (liveTimer()?.left ?? 0) / (liveTimer()?.timer?.seconds || 1))" /></svg>
                       <b>{{ clock(liveTimer()?.left ?? 0) }}</b>
@@ -458,7 +458,7 @@
                     <pl-guide [pose]="brk ? 'celebrate' : moveOn ? 'cheer' : 'encourage'" [size]="104" height="calc(var(--u) * 104)" />
                     <h3>Time’s Up!</h3>
                     <p>{{ brk ? 'Tapos na ang pahinga. Tuloy na tayo!' : moveOn ? 'Magaling! Tara na sa susunod na bahagi.' : 'Tapusin mo na ang iyong sagot.' }}</p>
-                    <button type="button" class="cta" (click)="timerGo()">TULOY</button>
+                    <button type="button" class="cta" (click)="timerGo()">{{ t('TULOY', 'CONTINUE') }}</button>
                   }
                 </div>
               </div>
@@ -501,10 +501,10 @@
                   {{ passed() ? 'Sasabihan si Teacher na handa ka na para sa reading check.' : 'Balikan natin ang kuwento, saka subukan ulit. Kaya mo ’yan!' }}
                 </p>
               } @else {
-                <h3>Natapos mo ang aralin!</h3>
+                <h3>{{ t('Natapos mo ang aralin!', 'You finished the lesson!') }}</h3>
                 <div class="tiles">
                   <div class="tile teal">
-                    <span>Tama sa Unang Subok</span>
+                    <span>{{ t('Tama sa Unang Subok', 'Right on the First Try') }}</span>
                     <div class="tv">
                       @if (questionCount()) {
                         <strong>{{ firstTryRight() }} sa {{ questionCount() }}</strong>
@@ -516,7 +516,7 @@
                     </div>
                   </div>
                   <div class="tile day">
-                    <span>Araw ng Pag-aaral</span>
+                    <span>{{ t('Araw ng Pag-aaral', 'Learning Day') }}</span>
                     <div class="tv">
                       <strong><i class="sun-ic"></i> +1</strong>
                       <small>Naitala ang pag-aaral mo ngayong araw. Nakikita ito ng magulang mo at ni Teacher.</small>
@@ -541,8 +541,8 @@
                 }
               }
               <div class="finish-actions">
-                <button type="button" class="cta" (click)="closed.emit()">TULOY</button>
-                <button type="button" class="again" (click)="restart()">Ulitin</button>
+                <button type="button" class="cta" (click)="closed.emit()">{{ t('TULOY', 'CONTINUE') }}</button>
+                <button type="button" class="again" (click)="restart()">{{ t('Ulitin', 'Replay') }}</button>
               </div>
             </div>
            }

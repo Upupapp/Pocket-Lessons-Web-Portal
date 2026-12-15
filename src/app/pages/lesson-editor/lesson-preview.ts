@@ -2,7 +2,7 @@ import { Component, DestroyRef, ElementRef, afterNextRender, computed, effect, i
 import { NgTemplateOutlet } from '@angular/common';
 import { partNote } from '../../core/lesson-templates';
 import { ANSWER_TYPES } from '../../core/math-import';
-import { Activity, AnswerType, DisplayStyle, Lesson, LessonPage, PASS_MARK, SetBlock, plural } from '../../core/models';
+import { Activity, AnswerType, DisplayStyle, Lesson, LessonPage, PASS_MARK, SetBlock, lessonLanguage, plural } from '../../core/models';
 import { PAGE_KIND_LABEL, affirmOf, answerTypeLabel, isSongPage, lessonParts, pageKind, partName, setOf as findSet, takesDisplayStyle } from '../../core/lesson-parts';
 import { songLines, songOrder, songScreens } from '../../core/song';
 import { DISPLAY_STYLES, MeasureWord, TEXT_SIZES, pageScreens, playPages, seeded, styleLabel, wordAt } from '../../core/play-order';
@@ -69,6 +69,14 @@ interface Result {
 })
 export class LessonPreview {
   readonly lesson = input.required<Lesson>();
+  /**
+   * The child's buttons and labels in the lesson's language, as on the phone (Plan 07, step 1; AHA's Q30): English for
+   * an English lesson; otherwise Filipino, as the phone starts (Tag-lish and mother tongues follow the phone's switch).
+   */
+  readonly english = computed(() => lessonLanguage(this.lesson().language) === 'English');
+  t(fil: string, en: string): string {
+    return this.english() ? en : fil;
+  }
   /** The unit's lessons in order, when the lesson is part of a unit. */
   readonly path = input<Lesson[]>([]);
   readonly unitTitle = input('');
