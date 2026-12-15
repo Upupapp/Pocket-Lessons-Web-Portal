@@ -78,8 +78,9 @@ const keepHyphens = (s: string) => s.replace(/-/g, '‑');
           <!-- How many parts and pages a start makes: the first thing read on each row. -->
           <ng-template #count let-s>
             <p class="np-count" [class.zero]="!s.parts.length">
-              <span><b>{{ s.parts.length }}</b>{{ s.parts.length === 1 ? 'part' : 'parts' }}</span>
-              <span><b>{{ s.pages }}</b>{{ s.pages === 1 ? 'page' : 'pages' }}</span>
+              <!-- The space keeps "7 parts" two words for screen readers and copying (the gap is drawn by the flex layout). -->
+              <span><b>{{ s.parts.length }}</b> {{ s.parts.length === 1 ? 'part' : 'parts' }}</span>
+              <span><b>{{ s.pages }}</b> {{ s.pages === 1 ? 'page' : 'pages' }}</span>
             </p>
           </ng-template>
 

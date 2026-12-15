@@ -25,7 +25,8 @@ const DRAWING: Record<PageKind, Drawing> = {
 @Component({
   selector: 'pl-page-thumb',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { 'aria-hidden': 'true', '[class.empty]': "drawing() === 'empty'" },
+  // Not "empty": the portal's global .empty (the dashed empty-state box, with its padding) would squeeze the drawing.
+  host: { 'aria-hidden': 'true', '[class.blank-page]': "drawing() === 'empty'" },
   template: `
     <svg viewBox="0 0 60 90" focusable="false">
       <rect x="0.5" y="0.5" width="59" height="89" rx="8" class="page" vector-effect="non-scaling-stroke" />
@@ -99,10 +100,10 @@ const DRAWING: Record<PageKind, Drawing> = {
   `,
   styles: `
     :host { display: block; flex: none; width: 58px; height: 87px; filter: drop-shadow(0 5px 7px rgba(20, 27, 24, .1)); }
-    :host(.empty) { filter: none; }
+    :host(.blank-page) { filter: none; }
     svg { display: block; width: 100%; height: 100%; overflow: visible; }
     .page { fill: #fff; stroke: #c3ccc6; stroke-width: 1; }
-    :host(.empty) .page { fill: rgba(255, 255, 255, .55); stroke: #a9b5ae; stroke-dasharray: 4 3; }
+    :host(.blank-page) .page { fill: rgba(255, 255, 255, .55); stroke: #a9b5ae; stroke-dasharray: 4 3; }
     .h { fill: #a6cab6; }
     .l { fill: #e0e5e1; }
     .pic { fill: #dcebe2; }
