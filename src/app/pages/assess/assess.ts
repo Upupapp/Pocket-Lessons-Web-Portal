@@ -5,6 +5,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { Confirm } from '../../core/confirm';
 import { DataService } from '../../core/data.service';
+import { AssessRegister, localRegister } from '../../core/dashboard';
 import { AhaCard, AhaCards, AhaLang, NumCard, NumCards, NumLang, ROUND_NAME, Round, roundNow } from '../../core/aha-cards';
 import {
   ALP_ROUND_NAME,
@@ -33,14 +34,6 @@ import { BbpCarousel } from './bbp-carousel';
 type Mode = 'placement' | 'fluency' | 'numeracy' | 'alpabasa';
 
 /** GET /assessments/register: the school year, each child's classes and each round's latest result, by child. */
-interface AssessRegister {
-  schoolYear: string | null;
-  classes: Record<string, { id: string; name: string }[]>;
-  literacy: Record<string, Partial<Record<Round, { level: string; date: string }>>>;
-  numeracy: Record<string, Partial<Record<Round, { level: string; date: string }>>>;
-  alpabasa: Record<string, Partial<Record<AlpRound, { level: string; pct: number | null; date: string }>>>;
-}
-
 /** The four assessments: AHA's three (the register's columns), then the timed reading. The icons are drawn (SVG paths). */
 const MODES: { key: Mode; name: string; short: string; icon: string }[] = [
   { key: 'placement', name: 'TaRL Literacy', short: 'AHA’s reading card', icon: 'M4 5.5C6.5 4.5 9 4.5 12 6c3-1.5 5.5-1.5 8-.5V19c-2.5-1-5-1-8 .5-3-1.5-5.5-1.5-8-.5zM12 6v13.5' },
@@ -572,10 +565,7 @@ export class Assess {
   /** The register's results for the school year (from the server; in the browser-only demo, the reading checks kept here). */
   loadRegister(): void {
     if (!apiMode) {
-      const literacy: AssessRegister['literacy'] = {};
-      for (const a of [...this.data.assessments()].sort((x, y) => x.date.localeCompare(y.date)))
-        if (a.type === 'placement' && a.round) (literacy[a.learnerId] ??= {})[a.round] = { level: a.level, date: a.date };
-      this.register.set({ schoolYear: null, classes: {}, literacy, numeracy: {}, alpabasa: {} });
+      this.register.set(localRegister(this.data.assessments()));
       return;
     }
     api.get<AssessRegister>('/assessments/register').then(
