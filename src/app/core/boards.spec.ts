@@ -1,22 +1,27 @@
 import {
   BOARD_KINDS,
   answered,
+  blankCount,
   boardProblem,
   boardRight,
+  filledSentence,
   isBoard,
   keepRight,
   mixed,
   rightAnswer,
   rightText,
   startBoard,
+  withSentence,
 } from './boards';
 import { lessonIssues } from './lesson-checks';
 import { Activity, Lesson } from './models';
 
 const q = (over: Partial<Activity>): Activity => ({ id: 'a1', prompt: 'Sagutin ito.', choices: [], answer: 0, ...over });
 const order = q({ kind: 'order', choices: ['Nagising', 'Kumain', 'Pumasok'] });
+const blank = q({ kind: 'blank', sentence: 'Si Ana ay ___ sa ___.', choices: ['pumunta', 'paaralan', 'kumain'] });
 const all = [
   order,
+  blank,
 ];
 
 describe('answer boards', () => {
@@ -67,5 +72,27 @@ describe('put in order', () => {
   it('keeps the right places after a miss', () => {
     expect(boardRight(order, { put: { 0: 0, 1: 2, 2: 1 } })).toBe(false);
     expect(keepRight(order, { put: { 0: 0, 1: 2, 2: 1 } })).toEqual({ put: { 0: 0 } });
+  });
+});
+
+describe('fill in the blanks', () => {
+  it('needs a blank, a word for each, and extra words that are wrong', () => {
+    expect(blankCount(blank.sentence)).toBe(2);
+    expect(boardProblem({ ...blank, sentence: 'Walang patlang.' })).toContain('Put a blank');
+    expect(boardProblem({ ...blank, choices: ['pumunta', '', 'kumain'] })).toContain('no word');
+    expect(boardProblem({ ...blank, choices: ['pumunta', 'paaralan', 'Paaralan'] })).toContain('also a right answer');
+    expect(boardProblem({ ...blank, sentence: 'Si Ana ay ___.', choices: ['pumunta'] })).toContain('extra word');
+  });
+
+  it('takes the same word in either of two blanks that share it', () => {
+    const twice = { ...blank, sentence: '___ at ___', choices: ['isa', 'isa', 'dalawa'] };
+    expect(boardRight(twice, { put: { 0: 1, 1: 0 } })).toBe(true);
+    expect(filledSentence(twice.sentence, twice.choices)).toBe('isa at isa');
+  });
+
+  it('keeps the words of the blanks when one is put in or taken out', () => {
+    expect(withSentence(blank, 'Si ___ ay ___ sa ___.', 0).choices).toEqual(['', 'pumunta', 'paaralan', 'kumain']);
+    expect(withSentence(blank, 'Si Ana ay ___.').choices).toEqual(['pumunta', 'kumain']);
+    expect(withSentence(blank, 'Si Ana ay ___ sa bayan ng ___.').choices).toEqual(blank.choices);
   });
 });

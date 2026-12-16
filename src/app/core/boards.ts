@@ -16,23 +16,40 @@ export const BOARD_KINDS = [
     en: 'Put in order',
     prompt: 'e.g. Ano ang unang nangyari sa kuwento?',
   },
+  {
+    key: 'blank',
+    label: 'Fill in the blanks',
+    fil: 'Punan ang patlang',
+    en: 'Fill in the blanks',
+    prompt: 'e.g. Piliin ang tamang salita para sa patlang.',
+  },
 ] as const;
 
 export type BoardKind = (typeof BOARD_KINDS)[number]['key'];
 
 /** What a board question holds besides its prompt, `choices` and `answer`. */
 export interface BoardParts {
+  /** Fill in the blanks and Dropdown: the sentence, with "___" for each blank. */
+  sentence?: string;
 }
 
 /** Put in order: the choices, in the right order. Fill in the blanks: each blank's word, then the extra words. */
 export const MIN_ITEMS = 3;
 export const MAX_ITEMS = 6;
+export const MAX_BLANKS = 4;
 
 export function boardKind(kind: string | undefined): (typeof BOARD_KINDS)[number] | undefined {
   return BOARD_KINDS.find((b) => b.key === kind);
 }
 
 export const isBoard = (a: Pick<Activity, 'kind'>): boolean => !!boardKind(a.kind);
+
+/** The sentence cut at its blanks: one piece more than there are blanks. */
+export function sentencePieces(sentence: string | undefined): string[] {
+  return (sentence ?? '').split(/_{2,}/);
+}
+
+export const blankCount = (sentence: string | undefined): number => sentencePieces(sentence).length - 1;
 
 /** Items in a mixed order that is the same on the website and the phone, with none in its own place. */
 export function mixed(n: number): number[] {
@@ -53,6 +70,17 @@ export function boardProblem(a: Activity): string {
       if (items.length < MIN_ITEMS || items.length > MAX_ITEMS) return `Needs ${MIN_ITEMS} to ${MAX_ITEMS} items`;
       if (items.some((x) => !x.trim())) return 'An item is empty';
       return repeated(items) ? 'Two items are the same' : '';
+    case 'blank': {
+      const n = blankCount(a.sentence);
+      if (!n) return 'Put a blank in the sentence';
+      if (n > MAX_BLANKS) return `At most ${MAX_BLANKS} blanks`;
+      if (items.slice(0, n).some((x) => !x.trim())) return 'A blank has no word';
+      const extra = items.slice(n);
+      if (extra.some((x) => !x.trim())) return 'An extra word is empty';
+      if (items.length < 2) return 'Add an extra word, so the child has something to choose from';
+      if (items.length > MAX_ITEMS) return `At most ${MAX_ITEMS} words`;
+      return extra.some((x) => items.slice(0, n).some((y) => same(x, y))) ? 'An extra word is also a right answer' : '';
+    }
     default:
       return '';
   }
@@ -71,6 +99,8 @@ export const NO_ANSWER: BoardAnswer = { put: {} };
 /** How many pieces the child puts down. */
 export function pieceCount(a: Activity): number {
   switch (a.kind) {
+    case 'blank':
+      return blankCount(a.sentence);
     default:
       return a.choices.length;
   }
@@ -85,6 +115,8 @@ export function answered(a: Activity, x: BoardAnswer): boolean {
 export function pieceRight(a: Activity, k: number, v: number | undefined): boolean {
   if (v === undefined) return false;
   switch (a.kind) {
+    case 'blank':
+      return same(a.choices[v] ?? '', a.choices[k] ?? '');
     default:
       return v === k;
   }
@@ -113,15 +145,25 @@ export function rightText(a: Activity, english = false): string {
   switch (a.kind) {
     case 'order':
       return a.choices.map((c, i) => `${i + 1}) ${c}`).join('  ');
+    case 'blank':
+      return filledSentence(a.sentence, a.choices);
     default:
       return '';
   }
+}
+
+export function filledSentence(sentence: string | undefined, words: string[]): string {
+  return sentencePieces(sentence)
+    .map((p, i, all) => p + (i < all.length - 1 ? (words[i] ?? '') : ''))
+    .join('')
+    .trim();
 }
 
 // ---------- Making the question ----------
 
 /** Every board field cleared: what a question of another type starts from. */
 export const NO_PARTS: BoardParts = {
+  sentence: undefined,
 };
 
 /** A question changed to this type: the words it had are kept where the new type can use them. */
@@ -132,6 +174,23 @@ export function startBoard(kind: BoardKind, a: Activity): Partial<Activity> {
   switch (kind) {
     case 'order':
       return { ...base, choices: list(MIN_ITEMS) };
+    // The words wait as extra words until the sentence has its blanks.
+    case 'blank':
+      return { ...base, sentence: blankCount(a.sentence) ? a.sentence : '', choices: blankCount(a.sentence) ? list(blankCount(a.sentence) + 1) : list(1).slice(0, 2) };
   }
 }
 
+/**
+ * The sentence changed: its blanks keep their words. [at] is the place of a blank just put in with the button; a blank
+ * typed by hand counts as the last one.
+ */
+export function withSentence(a: Activity, sentence: string, at?: number): Partial<Activity> {
+  const was = blankCount(a.sentence), now = blankCount(sentence);
+  const fit = <T>(list: T[], fresh: () => T): T[] => {
+    const out = [...list];
+    if (now > was) out.splice(at ?? was, 0, ...Array.from({ length: now - was }, fresh));
+    if (now < was) out.splice(now, was - now);
+    return out.slice(0, 12); // More than a question may have: the checks say so, and it still saves.
+  };
+  return { sentence, choices: fit(a.choices, () => '') };
+}

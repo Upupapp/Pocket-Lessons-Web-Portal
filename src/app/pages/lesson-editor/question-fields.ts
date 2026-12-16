@@ -1,11 +1,15 @@
 import {
   Component,
+  computed,
   input,
   output,
 } from '@angular/core';
 import {
+  MAX_BLANKS,
   MAX_ITEMS,
   MIN_ITEMS,
+  blankCount,
+  withSentence,
 } from '../../core/boards';
 import { Activity } from '../../core/models';
 
@@ -33,6 +37,31 @@ import { Activity } from '../../core/models';
           @if (q.choices.length < maxItems) { <button type="button" class="link" (click)="addItem()">+ Add item {{ q.choices.length + 1 }}</button> }
         </fieldset>
       }
+      @case ('blank') {
+        <label class="field">
+          <span>Sentence with the blanks</span>
+          <textarea #s1 class="textarea" rows="2" maxlength="300" [value]="q.sentence ?? ''" (input)="setSentence(val($event))" placeholder="e.g. Si Ana ay ___ sa paaralan."></textarea>
+        </label>
+        <button type="button" class="btn btn-ghost btn-sm" (click)="putBlank(s1)" [disabled]="blanks() >= maxBlanks">+ Put a blank where the cursor is</button>
+        @if (blanks()) {
+          <fieldset>
+            <legend>The right word of each blank</legend>
+            @for (c of q.choices.slice(0, blanks()); track $index; let j = $index) {
+              <div class="row"><span class="no">{{ j + 1 }}</span><input class="input right" [value]="c" (input)="setItem(j, val($event))" [placeholder]="'Word of blank ' + (j + 1)" maxlength="80" [attr.aria-label]="'Word of blank ' + (j + 1)" /></div>
+            }
+          </fieldset>
+        }
+        <fieldset>
+          <legend>Extra words · wrong ones the child also sees</legend>
+          @for (c of q.choices.slice(blanks()); track $index; let j = $index) {
+            <div class="row">
+              <input class="input" [value]="c" (input)="setItem(blanks() + j, val($event))" placeholder="An extra word" maxlength="80" [attr.aria-label]="'Extra word ' + (j + 1)" />
+              <button type="button" class="icon" (click)="removeItem(blanks() + j)" [attr.aria-label]="'Remove extra word ' + (j + 1)">✕</button>
+            </div>
+          }
+          @if (q.choices.length < maxItems) { <button type="button" class="link" (click)="addItem()">+ Add an extra word</button> }
+        </fieldset>
+      }
     }
   `,
   styles: `
@@ -47,6 +76,10 @@ import { Activity } from '../../core/models';
     /* As in the editor: 44 px to tap on a touch screen, and on a phone the buttons go under their row. */
     @media (pointer: coarse) { .icon { width: 44px; height: 44px; } }
     @container (max-width: 599px) { .row.many { flex-wrap: wrap; } .row.many .input { flex-basis: calc(100% - 42px); } }
+    .input.right { border-color: var(--accent); background: var(--accent-tint); }
+    .btn { justify-self: start; }
+    .textarea { min-height: 68px; }
+    .field { display: grid; gap: 6px; span { font-weight: 700; font-size: 13.5px; } }
   `,
 })
 export class QuestionFields {
@@ -81,5 +114,26 @@ export class QuestionFields {
     const choices = [...this.a().choices];
     [choices[i], choices[i + by]] = [choices[i + by], choices[i]];
     this.changed.emit({ choices });
+  }
+
+  // ---------- The sentence and its blanks ----------
+  readonly maxBlanks = MAX_BLANKS;
+  readonly blanks = computed(() => blankCount(this.a().sentence));
+
+  setSentence(value: string, at?: number): void {
+    this.changed.emit(withSentence(this.a(), value, at));
+  }
+
+  /** A blank where the cursor is, with a space on each side where a word would touch it. */
+  putBlank(box: HTMLTextAreaElement): void {
+    const from = box.selectionStart ?? box.value.length, to = box.selectionEnd ?? from;
+    const before = box.value.slice(0, from), after = box.value.slice(to);
+    const gap = (text: string, edge: RegExp) => (text && !edge.test(text) ? ' ' : '');
+    const left = `${before}${gap(before, /[\s(]$/)}___`;
+    this.setSentence(left + gap(after, /^[\s.,!?;:)]/) + after, blankCount(before));
+    setTimeout(() => {
+      box.focus();
+      box.setSelectionRange(left.length, left.length);
+    });
   }
 }

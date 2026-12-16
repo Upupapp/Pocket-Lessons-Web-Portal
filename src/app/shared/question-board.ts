@@ -6,8 +6,10 @@ import {
 } from '@angular/core';
 import {
   BoardAnswer,
+  blankCount,
   mixed,
   pieceRight,
+  sentencePieces,
 } from '../core/boards';
 import { Activity } from '../core/models';
 
@@ -32,6 +34,21 @@ import { Activity } from '../core/models';
           }
         </div>
       }
+      @case ('blank') {
+        <p class="sentence">
+          @for (p of pieces(); track $index; let k = $index, last = $last) {
+            <span>{{ p }}</span>
+            @if (!last) {
+              <button type="button" class="slot" [class]="stateOf(answer().put[k] === undefined ? null : k)" (click)="clear(k)" [attr.aria-label]="t('Patlang ', 'Blank ') + (k + 1) + (answer().put[k] === undefined ? '' : ': ' + q.choices[answer().put[k]])">{{ answer().put[k] === undefined ? '' : q.choices[answer().put[k]] }}</button>
+            }
+          }
+        </p>
+        <div class="bank">
+          @for (i of order(); track i) {
+            <button type="button" class="word" [disabled]="placeOf(i) !== null" (click)="fillBlank(i)">{{ q.choices[i] || '…' }}</button>
+          }
+        </div>
+      }
     }
   `,
   styles: `
@@ -44,6 +61,12 @@ import { Activity } from '../core/models';
     .tile.put { border-color: #8cc7e8; background: #eef7fc; }
     .good { border-color: var(--c-teal) !important; background: var(--mint) !important; }
     .bad { border-color: #e9a99d !important; background: #fdf0ec !important; }
+    .sentence { margin: 0 0 calc(var(--u) * 14); padding: calc(var(--u) * 12); border-radius: calc(var(--u) * 16); background: #fff; font: 700 calc(var(--u) * 18)/2.1 var(--c-title, var(--font)); color: var(--ink); white-space: pre-wrap; }
+    .slot { min-width: calc(var(--u) * 72); min-height: calc(var(--u) * 34); padding: 0 calc(var(--u) * 10); border: 2px dashed #8cc7e8; border-radius: calc(var(--u) * 10); background: #eef7fc; font-weight: 700; font-size: calc(var(--u) * 17); vertical-align: middle; }
+    .slot.put, .slot.good, .slot.bad { border-style: solid; }
+    .bank { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * 8); }
+    .word { min-height: calc(var(--u) * 44); padding: calc(var(--u) * 6) calc(var(--u) * 14); border: 2px solid var(--line); border-radius: calc(var(--u) * 14); background: #fff; font-weight: 700; font-size: calc(var(--u) * 16); box-shadow: 0 calc(var(--u) * 3) 0 var(--line); }
+    .word:disabled { opacity: .3; box-shadow: none; cursor: default; }
   `,
 })
 export class QuestionBoard {
@@ -97,6 +120,14 @@ export class QuestionBoard {
     const at = this.placeOf(i);
     if (at !== null) return this.clear(at);
     const next = this.firstEmpty(this.a().choices.length);
+    if (next !== undefined) this.put({ ...this.answer().put, [next]: i });
+  }
+
+  // ---------- Fill in the blanks ----------
+  readonly pieces = computed(() => sentencePieces(this.a().sentence));
+
+  fillBlank(i: number): void {
+    const next = this.firstEmpty(blankCount(this.a().sentence));
     if (next !== undefined) this.put({ ...this.answer().put, [next]: i });
   }
 }
