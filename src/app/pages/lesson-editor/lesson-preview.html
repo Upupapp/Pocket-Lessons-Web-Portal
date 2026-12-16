@@ -220,7 +220,20 @@
                    every way of answering tried in an activity preview. -->
               @for (key of [p.id + ':' + (shownSet()?.answer ?? '') + ':' + run()]; track key) {
                 @if (shownSet(); as s) {
-                 @if (isPaper(s)) {
+                 @if (writesOnPhone(s)) {
+                  <!-- In the child's own words: read and checked by the teacher, never marked by the phone. -->
+                  <pl-child-own
+                    [block]="s"
+                    [english]="english()"
+                    [timed]="!!p.section && !!lesson().partTimers?.[p.section.trim()]"
+                    [pictureId]="p.pictureId"
+                    [saved]="ownDone()[p.id] ?? null"
+                    [canBack]="canBack()"
+                    (back)="back()"
+                    (doneIn)="onOwnDone(p, $event)"
+                    (finished)="next()"
+                  />
+                 } @else if (isPaper(s)) {
                   <!-- Done on paper: the questions to write, then TAPOS NA! (nothing is marked on the phone). -->
                   <pl-child-paper
                     [block]="s"
@@ -479,7 +492,7 @@
                 <p class="msg">{{ firstTryRight() }} sa {{ questionCount() }} na tanong ang tama sa unang subok.</p>
               }
               @if (paperSets()) {
-                <p class="msg paper-msg">Isinulat sa papel: {{ paperDoneCount() }} sa {{ paperSets() }} na gawain ✓</p>
+                <p class="msg paper-msg">Titingnan ni Teacher: {{ paperDoneCount() }} sa {{ paperSets() }} na gawain ✓</p>
               }
               <div class="finish-actions">
                 <button type="button" class="cta" (click)="restart()">ULITIN</button>
@@ -527,9 +540,9 @@
                   </div>
                 </div>
                 @if (paperSets()) {
-                  <!-- Activities done on paper: not counted above; Teacher checks the notebook or sheet. -->
+                  <!-- Activities done on paper or in the child's own words: not counted above; Teacher checks them. -->
                   <div class="paper-row">
-                    <span>Isinulat sa papel</span>
+                    <span>Titingnan ni Teacher</span>
                     <strong>{{ paperDoneCount() }} sa {{ paperSets() }} na gawain ✓</strong>
                     <small>Ipakita kay Teacher o sa magulang mo.</small>
                   </div>

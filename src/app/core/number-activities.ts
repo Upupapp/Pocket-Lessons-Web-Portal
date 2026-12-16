@@ -1,5 +1,6 @@
 import { AnswerType, Block, SetBlock, SetItem, SetKind } from './models';
 import { englishWords, filipinoWords } from './number-words';
+import { isOwn } from './own-words';
 import { TARL_KINDS, TarlKind, buildTarl, finishItems, isTarl, nextTarl, tarlStarters } from './tarl-activities';
 
 export { englishWords, filipinoWords };
@@ -60,22 +61,24 @@ const byKey = (...keys: SetKind[]) => keys.map((key) => KINDS.find((k) => k.key 
 /**
  * The activities sorted as on the last page of AHA's two TaRL Activity Guides: the guide, then its learning level, in
  * AHA's order. Sticks and Bundles is AHA's "Number with Bundles & Sticks", Fair Sharing its "Division Using Sticks".
- * A level with no activity of its own here is left out (Whole Class and Story lessons use Reading Pages).
+ * Paragraph reading, copying, the syllable chart for the whole class and the Story level use Reading Pages and the
+ * activities already here; AHA's list also names a "Word and Sentence Building", whose steps are in none of AHA's files.
  */
 export const AHA_GUIDES: { name: string; levels: AhaLevel[] }[] = [
   {
     name: 'TaRL Numeracy',
     levels: [
-      { level: 'Number Knowledge', kinds: byKey('chart', 'bundles', 'clap', 'expand', 'money') },
-      { level: 'Addition + Subtraction', kinds: byKey('nine', 'addsticks', 'addmoney', 'oral', 'mindmap') },
-      { level: 'Multiplication + Division', kinds: byKey('times', 'share') },
+      { level: 'Number Knowledge', kinds: byKey('chart', 'diary', 'jump', 'bundles', 'clap', 'wheel', 'expchart', 'expand', 'money') },
+      { level: 'Addition + Subtraction', kinds: byKey('nine', 'addsticks', 'addmoney', 'oral', 'mindmap', 'toss') },
+      { level: 'Multiplication + Division', kinds: byKey('times', 'ladder', 'table', 'zeros', 'frame', 'box', 'share', 'divchart', 'divmoney') },
     ],
   },
   {
     name: 'TaRL Literacy',
     levels: [
-      { level: 'Beginner + Letter', kinds: byKey('flip', 'syllables', 'rhyme', 'build') },
-      { level: 'Word + Paragraph', kinds: byKey('correct') },
+      { level: 'Whole Class', kinds: byKey('talk', 'picture', 'wordmap') },
+      { level: 'Beginner + Letter', kinds: byKey('basket', 'flip', 'letterjump', 'tictac', 'lettermap', 'syllables', 'rhyme', 'build') },
+      { level: 'Word + Paragraph', kinds: byKey('correct', 'whatsnext', 'paragraph') },
     ],
   },
 ];
@@ -237,7 +240,8 @@ export function newKindSet(kind: SetKind, english = false): SetBlock {
   const info = kindInfo(kind);
   if (isTarl(kind)) {
     const own = english && info.en ? info.en : { title: info.fil, instruction: info.instruction };
-    return { type: 'set', kind, title: own.title, instruction: own.instruction, answer: info.answer, items: tarlStarters(kind, english) };
+    // The talking and writing activities are read by the teacher, not marked by the phone (core/own-words.ts).
+    return { type: 'set', kind, title: own.title, instruction: own.instruction, answer: info.answer, items: tarlStarters(kind, english), ...(isOwn(kind) ? { where: 'paper', paper: 'phone' } : {}) };
   }
   if (kind === 'practice') {
     return { type: 'set', title: 'Activity', instruction: '', answer: 'number', items: [1, 2, 3].map((n) => ({ n, prompt: '', answer: '' })) };

@@ -332,6 +332,25 @@
               @for (pk of [p.id]; track pk) {
                 <pl-block-editor [blocks]="p.blocks!" [language]="l.language" [landing]="landBlock()?.page === p.id ? landBlock()!.index : null" [addMenu]="false" (changed)="patchBlocks(i, $event)" (removed)="onBlockRemoved($event)" (previewSet)="previewActivity(i)" (previewAffirm)="previewAffirmation(i)" />
               }
+              @if (readsPicture(p)) {
+                <!-- Picture Reading: the picture the child looks at. -->
+                <div class="own-pic">
+                  <span class="fl-l">The picture for this activity</span>
+                  <div class="pic">
+                    @if (p.pictureId) {
+                      <pl-media-image [mediaId]="p.pictureId" alt="Picture for this activity" />
+                      <button type="button" class="pic-remove" (click)="removePicture(i)" aria-label="Remove picture">✕</button>
+                    } @else {
+                      <label class="pic-add">
+                        <input type="file" accept="image/*" (change)="onPicture(i, $event)" class="sr-only" />
+                        <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.8" /><circle cx="9" cy="10" r="2" fill="currentColor" /><path d="M4 17l5-4 4 3 3-2 4 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /></svg>
+                        Add picture
+                      </label>
+                    }
+                  </div>
+                  <span class="small muted">A picture with many things to see works best: people, objects, something happening.</span>
+                </div>
+              }
               @if (p.audioId) {
                 <pl-voice-recorder [audioId]="p.audioId" label="Recording on this page" hint="Not needed on this kind of page. Keep it, or remove it." (recorded)="onRecorded(i, $event)" (removed)="onRecordingRemoved(i)" />
               }

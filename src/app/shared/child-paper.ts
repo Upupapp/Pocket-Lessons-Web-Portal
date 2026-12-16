@@ -4,6 +4,8 @@ import { media } from '../core/storage';
 import { subjectIcon } from '../core/subjects';
 import { choiceOptions, paperKind } from '../core/paper';
 import { eachOf, expandParts } from '../core/tarl-activities';
+import { BoardKind, limbName, limbs } from '../core/tarl-boards';
+import { TarlBoard } from './tarl-board';
 import { Guide } from './guide';
 
 /**
@@ -14,26 +16,37 @@ import { Guide } from './guide';
  */
 @Component({
   selector: 'pl-child-paper',
-  imports: [Guide],
+  imports: [Guide, TarlBoard],
   template: `
     @let s = block();
     <div class="body">
       <div class="head">
-        <div><p class="kicker">{{ s.title }}</p><p class="where">{{ sheet() ? tr('On paper', 'Sa papel') : tr('In your notebook', 'Sa kuwaderno') }}</p></div>
+        <div><p class="kicker">{{ s.title }}</p><p class="where">{{ floor() ? tr('On the floor', 'Sa sahig') : sheet() ? tr('On paper', 'Sa papel') : tr('In your notebook', 'Sa kuwaderno') }}</p></div>
         <pl-guide [pose]="done() ? 'celebrate' : 'point'" [size]="58" height="calc(var(--u) * 58)" [hops]="false" />
       </div>
       <div class="card" role="note">
-        @if (sheet()) {
+        @if (floor()) {
+          <svg class="ic" viewBox="0 0 48 48" aria-hidden="true"><path d="M7 7h34v34H7z" fill="#fff" stroke="currentColor" stroke-width="2.6" /><path d="M7 18.300h34M7 29.700h34M18.300 7v34M29.700 7v34" stroke="currentColor" stroke-width="2.200" /></svg>
+        } @else if (sheet()) {
           <svg class="ic" viewBox="0 0 48 48" aria-hidden="true"><path d="M13 5h16l9 9v29H13z" fill="#fff" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" /><path d="M29 5v9h9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" /><path d="M18 22h14M18 28h14M18 34h9" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" /></svg>
         } @else {
           <svg class="ic" viewBox="0 0 48 48" aria-hidden="true"><rect x="11" y="5" width="28" height="38" rx="3" fill="#fff" stroke="currentColor" stroke-width="2.4" /><path d="M11 5h6v38h-6" fill="var(--c-sun)" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" /><path d="M8 12h6M8 20h6M8 28h6M8 36h6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" /><path d="M22 16h12M22 22h12M22 28h8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg>
         }
         <div>
-          <strong>{{ sheet() ? tr('Write on paper', 'Isulat sa papel') : tr('Write in your notebook', 'Isulat sa kuwaderno') }}</strong>
+          <strong>{{ floor() ? tr('Play on the floor', 'Maglaro sa sahig') : sheet() ? tr('Write on paper', 'Isulat sa papel') : tr('Write in your notebook', 'Isulat sa kuwaderno') }}</strong>
           <p>{{ s.instruction || paperLine() }}</p>
         </div>
       </div>
       @if (s.cheer) { <p class="cheer">{{ s.cheer }}</p> }
+      @if (floor()) {
+        <!-- AHA's steps for the family, then the phone calls one after another. -->
+        <ol class="how">@for (h of how(); track $index) { <li>{{ h }}</li> }</ol>
+        <div class="caller">
+          @if (calls()[call()]; as c) { <p><small>{{ call() + 1 }} / {{ calls().length }}</small>{{ c.who }} <b>{{ c.what }}</b></p> }
+          @else { <p>{{ call() < 0 ? tr('Ready?', 'Handa na?') : tr('That was the last one!', 'Iyon na ang huli!') }}</p> }
+          <button type="button" (click)="next()">{{ call() < 0 ? tr('CALL THE FIRST', 'TAWAGIN ANG UNA') : call() < calls().length - 1 ? tr('NEXT', 'SUSUNOD') : call() < calls().length ? tr('FINISH', 'TAPUSIN') : tr('PLAY AGAIN', 'ULITIN') }}</button>
+        </div>
+      } @else {
       <p class="count">{{ tr(s.items.length + ' questions · write the number of each question and your answer', s.items.length + ' tanong · isulat ang numero ng bawat tanong at ang sagot mo') }}</p>
       <ol class="qs">
         @for (it of s.items; track $index; let i = $index) {
@@ -97,7 +110,12 @@ import { Guide } from './guide';
                   <div class="bunches" aria-hidden="true">@for (g of range(it.groups ?? 0); track g) { <span>@for (b of range(each(it)); track b) { <i class="stick"></i> }</span> }</div>
                   <p class="big">{{ it.prompt }}</p>
                 }
+                @case ('ladder') { <pl-tarl-board [kind]="$any(kind())" [item]="it" [wait]="true" [english]="english()" /> }
+                @case ('expchart') { <pl-tarl-board [kind]="$any(kind())" [item]="it" [wait]="true" [english]="english()" /> }
+                @case ('wheel') { <pl-tarl-board [kind]="$any(kind())" [item]="it" [wait]="true" [english]="english()" /> }
+                @case ('picture') { <p>{{ it.prompt }}</p> }
                 @default {
+                  @if (it.text) { <p>{{ it.text }}</p> }
                   <p class="big" [class.long]="it.prompt.length > 12">{{ it.prompt }}</p>
                 }
               }
@@ -110,6 +128,7 @@ import { Guide } from './guide';
           </li>
         }
       </ol>
+      }
     </div>
     @if (done()) {
       <div class="sheet" role="status">
@@ -141,6 +160,13 @@ import { Guide } from './guide';
     .card p { font: 700 calc(var(--u) * 15) / 1.35 var(--font); color: var(--ink); margin-top: calc(var(--u) * 2); }
     .cheer { font: 400 calc(var(--u) * 16) / 1.35 var(--c-title); color: var(--ink); background: #fff; border-radius: calc(var(--u) * 14); padding: calc(var(--u) * 8) calc(var(--u) * 12); }
     .count { font: 700 max(10px, calc(var(--u) * 13)) / 1.3 var(--font); color: var(--c-deep); }
+    .how { margin: 0; padding: calc(var(--u) * 10) calc(var(--u) * 14) calc(var(--u) * 10) calc(var(--u) * 34); display: grid; gap: calc(var(--u) * 6); border-radius: calc(var(--u) * 18); background: #fff; border: 2px solid var(--c-soft, var(--line)); font: 700 calc(var(--u) * 15.5) / 1.35 var(--font); color: var(--ink); }
+    .how li::marker { color: var(--c-deep); }
+    .caller { display: grid; gap: calc(var(--u) * 8); padding: calc(var(--u) * 12); border-radius: calc(var(--u) * 20); background: var(--c-sun); border: 2px solid var(--c-teal); text-align: center; }
+    .caller p { min-height: calc(var(--u) * 62); display: grid; align-content: center; font: 700 calc(var(--u) * 19) / 1.25 var(--c-title); color: var(--c-deep); }
+    .caller b { font-size: calc(var(--u) * 40); line-height: 1.1; color: var(--ink); }
+    .caller small { font: 700 max(10px, calc(var(--u) * 12)) var(--font); }
+    .caller button { min-height: calc(var(--u) * 48); border: 2px solid var(--c-teal); border-radius: calc(var(--u) * 16); background: #fff; font: 700 calc(var(--u) * 17) var(--font); color: var(--c-deep); cursor: pointer; }
     .qs { list-style: none; margin: 0; padding: 0; display: grid; gap: calc(var(--u) * 8); }
     .qs li { display: flex; gap: calc(var(--u) * 10); align-items: flex-start; padding: calc(var(--u) * 10) calc(var(--u) * 12); border-radius: calc(var(--u) * 18); background: #fff; border: 2px solid var(--c-soft, var(--line)); }
     .no { flex: none; min-width: calc(var(--u) * 30); height: calc(var(--u) * 30); border-radius: 50%; display: grid; place-items: center; background: var(--c-sun); color: var(--c-deep); font: 700 max(10px, calc(var(--u) * 14)) var(--font); }
@@ -198,6 +224,38 @@ export class ChildPaper implements OnInit {
   readonly done = signal(false);
   readonly playing = signal<number | null>(null);
   readonly sheet = computed(() => paperKind(this.block()) === 'sheet');
+  /** A game on the floor: what the phone calls, one after another. */
+  readonly floor = computed(() => paperKind(this.block()) === 'floor');
+  readonly call = signal(-1);
+  readonly calls = computed(() =>
+    this.block().items.flatMap((it, item) => {
+      const kind = this.kind() as BoardKind;
+      const twister = it.ask === 'twister';
+      const called = it.answer.split(/\s+/).filter(Boolean);
+      return called.map((what, i) => ({ who: limbName(limbs(kind, twister)[i] ?? 'jump', this.english()), what, item }));
+    }),
+  );
+
+  /** AHA's steps for the family: draw the box, stand beside it, and answer each call. */
+  readonly how = computed(() => {
+    const numbers = this.kind() === 'jump';
+    const twister = this.block().items.some((it) => it.ask === 'twister');
+    return [
+      numbers
+        ? this.tr('Draw a 3 × 3 box on the floor with chalk. Write 1 to 9, one in each box.', 'Gumuhit ng 3 × 3 na kahon sa sahig gamit ang chalk. Isulat ang 1 hanggang 9, isa sa bawat kahon.')
+        : this.tr('Draw a 5 × 5 box on the floor with chalk. Write a letter in each box: ', 'Gumuhit ng 5 × 5 na kahon sa sahig gamit ang chalk. Isulat ang isang letra sa bawat kahon: ') + (this.block().items[0]?.cards ?? []).join(' '),
+      this.tr('Stand beside the box, and let the phone call.', 'Tumayo sa tabi ng kahon, at hayaang tumawag ang phone.'),
+      numbers ? this.tr('Jump on the number it calls.', 'Tumalon sa numerong tinawag.') : this.tr('Jump on the letter it calls. Say its name and sound.', 'Tumalon sa letrang tinawag. Sabihin ang pangalan at tunog nito.'),
+      ...(twister ? [this.tr('For the twister, keep each hand and foot where it is while you reach for the next.', 'Sa twister, huwag alisin ang bawat kamay at paa habang inaabot ang susunod.')] : []),
+    ];
+  });
+
+  next(): void {
+    const n = this.call() + 1;
+    this.call.set(n > this.calls().length ? 0 : n);
+    const c = this.calls()[this.call()];
+    if (c) void this.play(c.item);
+  }
   readonly kind = computed(() => this.block().kind ?? 'practice');
   readonly icon = (key?: string) => subjectIcon(key || 'star');
   private readonly opened = Date.now();

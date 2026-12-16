@@ -1,4 +1,4 @@
-import { Component, ElementRef, afterNextRender, afterRenderEffect, inject, input, model, output, signal, untracked, viewChild } from '@angular/core';
+import { Component, ElementRef, afterNextRender, afterRenderEffect, computed, inject, input, model, output, signal, untracked, viewChild } from '@angular/core';
 import { BlockType, DisplayStyle, SetKind } from '../../core/models';
 import { AHA_GUIDES, KindInfo, OTHER_KINDS } from '../../core/number-activities';
 import { DISPLAY_STYLES } from '../../core/play-order';
@@ -67,6 +67,8 @@ export interface RibbonState {
   publishLabel: string;
   publishDisabled: boolean;
   checkpoint: boolean;
+  /** A Math lesson: the Activities tab opens on the numeracy guide, any other lesson on the literacy guide. */
+  math: boolean;
 }
 
 /** Line icons, 24 × 24, drawn with a 1.8 stroke (no fills). */
@@ -168,6 +170,15 @@ const I = {
     <div class="panel-wrap" [animate.enter]="motion() ? 'rb-open' : ''" animate.leave="rb-close" [class.more-l]="toolStrip.left()" [class.more-r]="toolStrip.right()">
     <!-- The portal's green wave essence under the tools: a pale mint wash and waves along the bottom, strongest on the right. -->
     <pl-wave-band variant="ribbon" />
+    @if (tab() === 'activities') {
+      <!-- AHA's activities as its two TaRL Activity Guides sort them: the teacher picks the guide, then sees its learning
+           levels. About 40 activities in one row would be too many to look through. -->
+      <div class="pick" role="group" aria-label="Which activities">
+        @for (g of sections; track g.name; let n = $index) {
+          <button type="button" [class.on]="section() === n" [attr.aria-pressed]="section() === n" [attr.aria-label]="g.name" (click)="show(n)" [title]="n < 2 ? 'From AHA’s ' + g.name + ' Activity Guide' : 'More practice from Pocket Lessons'"><b>{{ g.name }}</b><b class="short">{{ g.short }}</b></button>
+        }
+      </div>
+    }
     @if (toolStrip.left()) {
       <button type="button" class="edge" tabindex="-1" aria-label="Show the tools on the left" (click)="toolStrip.by(-1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6" /></svg></button>
     }
@@ -213,10 +224,9 @@ const I = {
           </div>
         }
         @case ('activities') {
-          <!-- AHA's activities as its two TaRL Activity Guides sort them: the guide, then the learning level. -->
-          @for (g of guides; track g.name) {
+          <!-- One of AHA's guides (chosen on the left) by learning level, or the other practice. -->
+          @if (guides[section()]; as g) {
             <div class="sec" role="group" [attr.aria-label]="g.name + ', from AHA’s Activity Guide'">
-              <div class="sec-h"><b>{{ g.name }}</b><small>AHA’s Activity Guide</small></div>
               @for (l of g.levels; track l.level) {
                 <div class="grp rb-level" role="group" [attr.aria-label]="l.level">
                   <div class="btns">
@@ -230,9 +240,8 @@ const I = {
                 </div>
               }
             </div>
-          }
+          } @else {
           <div class="sec" role="group" aria-label="Other practice">
-            <div class="sec-h plain"><b>Other Practice</b><small>Pocket Lessons</small></div>
             <div class="grp rb-level" role="group" aria-label="Numbers">
               <div class="btns">
                 @for (k of otherKinds; track k.key) {
@@ -253,6 +262,7 @@ const I = {
               <span class="cap">Any subject</span>
             </div>
           </div>
+          }
         }
         @case ('voice') {
           <div class="grp">
@@ -411,16 +421,20 @@ const I = {
     .grp:last-child { border-right: 0; }
     .btns { display: flex; align-items: stretch; gap: 2px; }
     .cap { text-align: center; font-size: 11px; color: var(--bg-wave-muted); padding: 3px 4px 1px; white-space: nowrap; }
-    /* The Activities tab: each section starts with its name on a tinted card, then its levels. */
-    .sec { display: flex; align-items: stretch; flex: none; }
-    .sec + .sec { margin-left: 10px; }
-    .sec-h {
-      flex: none; display: grid; align-content: center; gap: 2px; width: 84px; padding: 4px 8px; margin: 2px 2px 4px 0; box-sizing: border-box; border-radius: 10px;
-      background: var(--accent-tint); border: 1px solid var(--accent-tint-2); color: var(--title);
+    /* The Activities tab: one of AHA's guides (or the other practice) at a time, by learning level. */
+    .sec { display: flex; align-items: stretch; flex: none; animation: sec-in .22s ease-out; }
+    @keyframes sec-in { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: none; } }
+    @media (prefers-reduced-motion: reduce) { .sec { animation: none; } }
+    .pick { flex: none; display: grid; gap: 3px; align-content: center; padding: 2px 10px 4px 12px; border-top: 1px solid var(--line); border-right: 1px solid var(--line); }
+    .pick .short { display: none; }
+    .pick button {
+      min-height: 26px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink-2); cursor: pointer; text-align: left; white-space: nowrap;
     }
-    .sec-h.plain { background: var(--surface-2); border-color: var(--line); color: var(--ink); }
-    .sec-h b { font: 700 13px/1.2 var(--font); }
-    .sec-h small { font: 500 11px/1.25 var(--font); color: var(--ink-2); }
+    .pick b { font: 700 12.5px/1 var(--font); }
+    .pick button:hover { border-color: var(--accent); color: var(--title); }
+    .pick .on { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .pick .on:hover { color: #fff; }
+    .pick button:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
     .rb-level .cap { font-weight: 700; color: var(--title); }
     .rb-level .rb.big { padding-bottom: 0; }
     .rb {
@@ -508,10 +522,11 @@ const I = {
       .btns { gap: 1px; }
       .cap { display: none; }
       /* The learning levels stay readable: their names stand in front of their activities. */
-      .sec + .sec { margin-left: 4px; }
-      .sec-h { width: 58px; padding: 2px 5px; margin: 0 1px 0 0; border-radius: 7px; }
-      .sec-h b { font-size: 10.5px; }
-      .sec-h small { display: none; }
+      .pick { display: flex; align-items: center; gap: 3px; padding: 0 4px; }
+      .pick button { position: relative; width: 52px; min-height: 40px; padding: 0 2px; text-align: center; border-radius: 7px; }
+      .pick button::after { content: ""; position: absolute; inset: -4px -1px; }
+      .pick b { display: none; }
+      .pick .short { display: block; font-size: 10px; }
       .rb-level { display: flex; align-items: center; }
       .rb-level .cap { display: block; order: -1; width: 62px; white-space: normal; padding: 0 2px; font-size: 9.5px; line-height: 1.15; }
       .rb { gap: 2px; border-radius: 6px; font-size: 10px; line-height: 1.15; }
@@ -595,6 +610,15 @@ export class Ribbon {
   readonly styleIcon: Record<DisplayStyle, string> = { pad: I.pad, storybook: I.storybook, focus: I.focus };
   /** AHA's activities by guide and learning level, and the ones that are not in AHA's guides. */
   readonly guides = AHA_GUIDES;
+  readonly sections = [...AHA_GUIDES.map((g) => ({ name: g.name, short: g.name.replace('TaRL ', '') })), { name: 'Other Practice', short: 'Other' }];
+  /** The guide on show: the one that fits the lesson's subject, until the teacher picks another. */
+  private readonly chosen = signal<number | null>(null);
+  readonly section = computed(() => this.chosen() ?? (this.state().math ? 0 : 1));
+
+  show(n: number): void {
+    this.chosen.set(n);
+    this.toolStrip()?.reset();
+  }
   readonly otherKinds = OTHER_KINDS;
 
   /** What the child does, the levels it suits and the minutes AHA's guide gives it. */

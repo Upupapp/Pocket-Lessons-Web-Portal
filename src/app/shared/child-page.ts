@@ -10,8 +10,10 @@ import { FitText } from './fit-text';
 import { Guide, GuidePose } from './guide';
 import { CheerMove, GuideMoment, MOMENT_MS, MomentKind, MomentPlan, momentPlace, nextMove } from './guide-moment';
 import { TakeawayScene } from './takeaway-scene';
+import { TarlBoard } from './tarl-board';
 import { TarlScene } from './tarl-scene';
-import { answersOnPicture, buildEnds, fitsEnds, isTarl, minutesLabel, shownAnswer } from '../core/tarl-activities';
+import { SceneKind, answersOnPicture, buildEnds, fitsEnds, isTarl, minutesLabel, shownAnswer, tellsOwnNumber } from '../core/tarl-activities';
+import { isBoard, stepRight, stepsOf } from '../core/tarl-boards';
 import { kindInfo } from '../core/number-activities';
 
 type Of<T extends Block['type']> = Extract<Block, { type: T }>;
@@ -524,7 +526,8 @@ export class ChildPage implements OnInit {
   }
 }
 
-type Feedback = 'good' | 'retry' | 'reveal' | null;
+/** 'later': a missed ball (Toss the Ball), which comes back after the last one. */
+type Feedback = 'good' | 'retry' | 'later' | 'reveal' | null;
 
 /** The answer box's sizes (in --u) with the lines each may take: one line as big as fits, else two (as on the phone).
  * At two lines the box keeps its height. */
@@ -546,7 +549,7 @@ export interface SetProgress {
  */
 @Component({
   selector: 'pl-child-set',
-  imports: [Guide, GuideMoment, PrepIcon, TakeawayScene, TarlScene],
+  imports: [Guide, GuideMoment, PrepIcon, TakeawayScene, TarlBoard, TarlScene],
   template: `
     @let s = block();
     @if (s.cheer && !started()) {
@@ -680,7 +683,7 @@ export interface SetProgress {
           }
           @default {
             @if (tarl(); as tk) {
-              @if (it.audioId) {
+              @if (it.audioId && !readsAlong()) {
                 <!-- The word, letter or sentence in the teacher's voice (it plays once when the question opens). -->
                 <button type="button" class="say" (click)="playItem()" [class.on]="playing()">
                   <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg>
@@ -688,8 +691,15 @@ export interface SetProgress {
                 </button>
               }
               <!-- AHA's TaRL activities: the picture is drawn afresh for each question and each try. -->
-              @for (q of [at() + '-' + attempt()]; track q) {
-                <pl-tarl-scene [kind]="tk" [item]="it" [items]="s.items" [at]="at()" [typed]="typed()" [locked]="locked()" [right]="feedback() === 'good'" [wait]="!!moment()" [english]="english()" [(value)]="onPicture" />
+              @if (board(); as bk) {
+                <!-- A worked sum keeps what was shared and filled in when a box is tried again. -->
+                @for (q of [steps().length ? '' + at() : at() + '-' + attempt()]; track q) {
+                  <pl-tarl-board [kind]="bk" [item]="it" [items]="s.items" [at]="at()" [typed]="typed()" [step]="step()" [locked]="locked()" [again]="tries() > 0" [wait]="!!moment()" [english]="english()" [playing]="playing()" (listen)="playItem()" [(value)]="onPicture" />
+                }
+              } @else if (scene(); as sk) {
+               @for (q of [at() + '-' + attempt()]; track q) {
+                <pl-tarl-scene [kind]="sk" [item]="it" [items]="s.items" [at]="at()" [typed]="typed()" [locked]="locked()" [right]="feedback() === 'good'" [wait]="!!moment()" [english]="english()" [(value)]="onPicture" />
+               }
               }
             } @else {
               <div class="item"><span class="n">{{ it.n }}.</span><span class="q" [class.long]="it.prompt.length > 8">{{ it.prompt }}</span></div>
@@ -702,10 +712,14 @@ export interface SetProgress {
           <!-- The answer as it is typed (as on the phone): a new letter pops in, an erased one fades where it was, the
                caret blinks right after the last letter, and a space is a clear gap, marked until the next letter. The
                size steps down so the answer fits the box on one line, else two: the box and the keys never move. -->
+          <!-- What is typed shows in the picture itself for the charts, frames and the wheel. -->
+          @if (!board() || kind() === 'ladder') {
+          @if (kind() === 'ladder') { <p class="ask top">{{ it.prompt }}</p> }
           <div class="disp" [class.tpad]="typePad()" [class.bad]="feedback() === 'retry'" [class.done]="locked()">
             <span class="sr">{{ typed() }}</span>
             <p class="txt" [class.words]="wordSize()" aria-hidden="true">@for (w of answerWords(); track $index; let lw = $last, wi = $index) {<span class="w">@for (c of w; track $index) {<span class="c">{{ c }}</span>}@if (lw) {@for (t of [caretTick()]; track t) {<i class="caret"></i>}@for (g of goneChar(); track g.k) {<span class="gone">{{ g.c }}</span>}}</span>@if (!lw) {<span class="s" [class.trail]="!answerWords()[wi + 1].length"></span>}}</p>
           </div>
+          }
           @if (onLetters()) {
             <div class="keys abc">
               @for (k of letterKeys; track k) {
@@ -730,9 +744,11 @@ export interface SetProgress {
               <button type="button" class="tile" [class.used]="chosen().includes(i)" (click)="pick(i)" [disabled]="locked() || chosen().includes(i)">{{ t }}</button>
             }
           </div>
-        } @else if (kind() !== 'practice' && kind() !== 'rhyme') {
+        } @else if (kind() === 'basket' && !onPicture() && !locked()) {
+          <!-- The basket is still going around: the words come once the child has taken a letter. -->
+        } @else if (kind() !== 'practice' && kind() !== 'rhyme' && kind() !== 'basket') {
           <!-- Number activities: three big numbers. -->
-          <div class="nums">
+          <div class="nums" [class.balls]="kind() === 'toss'">
             @for (o of options(); track $index; let i = $index) {
               <button type="button" class="num-opt" [class.sel]="picked() === i" (click)="pickChoice(i)" [disabled]="locked()">{{ o }}</button>
             }
@@ -753,6 +769,9 @@ export interface SetProgress {
           } @else if (fb === 'retry') {
             <strong>{{ tr('Almost! Try again.', 'Halos na! Subukan ulit.') }}</strong><span>{{ lookAgain() }}</span>
             <button type="button" class="cta" (click)="again()">{{ tr('TRY AGAIN', 'SUBUKAN ULIT') }}</button>
+          } @else if (fb === 'later') {
+            <strong>{{ tr('The ball fell!', 'Nahulog ang bola!') }}</strong><span>{{ tr('It comes back later.', 'Babalik ito mamaya.') }}</span>
+            <button type="button" class="cta" (click)="next()">{{ tr('CONTINUE', 'TULOY') }}</button>
           } @else {
             <strong>{{ tr('The right answer:', 'Ang tamang sagot:') }}</strong><span>{{ written(item().answer) }}</span>
             <button type="button" class="cta" (click)="next()">{{ tr('CONTINUE', 'TULOY') }}</button>
@@ -969,6 +988,9 @@ export interface SetProgress {
     .nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(var(--u) * 10); }
     .num-opt { min-height: calc(var(--u) * 84); border-radius: calc(var(--u) * 20); border: 2px solid var(--c-soft, var(--line)); background: #fff; box-shadow: 0 5px 0 var(--c-soft, var(--line)); font: 700 calc(var(--u) * 40) var(--c-title); color: var(--c-deep); cursor: pointer; }
     .num-opt.sel { background: color-mix(in srgb, var(--c-sun) 60%, #fff); border-color: var(--c-deep); }
+    /* Toss the Ball: three balls to catch. */
+    .nums.balls { justify-items: center; }
+    .balls .num-opt { width: calc(var(--u) * 84); border-radius: 50%; border: 4px solid var(--c-teal); }
   `,
 })
 export class ChildSet implements OnInit {
@@ -1032,7 +1054,7 @@ export class ChildSet implements OnInit {
   readonly pose = computed<GuidePose>(() => {
     const fb = this.feedback();
     if (fb === 'good') return this.big() ? 'celebrate' : 'cheer';
-    if (fb === 'retry') return 'encourage';
+    if (fb === 'retry' || fb === 'later') return 'encourage';
     if (fb === 'reveal') return 'comfort';
     return this.playing() ? 'listen' : 'think';
   });
@@ -1042,8 +1064,23 @@ export class ChildSet implements OnInit {
     const k = this.kind();
     return isTarl(k) ? k : null;
   });
+  /** Drawn by tarl-board.ts (charts, frames, the floor box, the wheel, the ball and the basket), or by tarl-scene.ts. */
+  readonly board = computed(() => {
+    const k = this.kind();
+    return isBoard(k) ? k : null;
+  });
+  readonly scene = computed(() => (this.tarl() && !this.board() ? (this.kind() as SceneKind) : null));
+  /** A worked sum filled one box at a time (25 × 4, 35 ÷ 4): its boxes, and the one that is open. */
+  readonly steps = computed(() => stepsOf(this.kind(), this.item()));
+  readonly step = signal(0);
+  /** A box was missed on the way, so the question was not right at the first try. */
+  private slipped = false;
+  /** The numbers of a chart light up along the teacher's voice: the picture has its own button to hear it. */
+  readonly readsAlong = computed(() => this.kind() === 'expchart' || this.item().ask === 'read');
+  /** Toss the Ball: the missed balls come back after the last one. */
+  readonly secondRound = signal(false);
   /** The child answers on the picture itself: what they have answered there so far. */
-  readonly picture = computed(() => answersOnPicture(this.kind()));
+  readonly picture = computed(() => answersOnPicture(this.kind(), this.item()));
   readonly onPicture = signal('');
   /** A new try at the same question (the picture starts afresh). */
   readonly attempt = signal(0);
@@ -1070,7 +1107,7 @@ export class ChildSet implements OnInit {
       const { first, last } = buildEnds(this.item().prompt);
       if (fitsEnds(this.typed(), first, last)) return this.tr('The first and last letters are right. Try another word.', 'Tama ang simula at dulo. Sumubok ng ibang salita.');
     }
-    const words = k === 'syllables' || k === 'flip' || k === 'rhyme' || k === 'build' || k === 'correct';
+    const words = k === 'syllables' || k === 'flip' || k === 'rhyme' || k === 'build' || k === 'correct' || k === 'letterjump' || k === 'basket';
     return words ? this.tr('Look at it again, then answer.', 'Tingnan muli, saka sumagot.') : this.tr('Look at the number again, then answer.', 'Tingnan muli ang numero, saka sumagot.');
   }
   /** Choices: those made with the activity (number activities), else the right answer and two others from it. */
@@ -1091,7 +1128,7 @@ export class ChildSet implements OnInit {
   private timer?: ReturnType<typeof setTimeout>;
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
   readonly hasAnswer = computed(() => (this.picture() ? !!this.onPicture() : this.block().answer === 'number' ? !!this.typed() : this.block().answer === 'words' ? this.chosen().length > 0 : this.picked() !== null));
-  readonly rightCount = computed(() => this.results().filter((r) => r.right).length);
+  readonly rightCount = computed(() => this.results().filter((r) => r?.right).length);
   /** Quick Practice answered by typing has both sides; the number activities keep the digits only. */
   readonly typePad = computed(() => this.block().answer === 'number' && (this.kind() === 'practice' || this.kind() === 'build'));
   readonly onLetters = computed(() => this.typePad() && (this.letterSide() ?? typePadOpensOnLetters(this.item())));
@@ -1170,21 +1207,34 @@ export class ChildSet implements OnInit {
     const before = this.pose();
     const s = this.block();
     const given = this.picture() ? this.onPicture() : s.answer === 'number' ? this.typed() : s.answer === 'words' ? this.chosenWords().join(' ') : this.options()[this.picked() ?? -1] ?? '';
-    const right = isRightAnswer(s.answer, this.item(), given);
+    const step = this.steps()[this.step()];
+    const right = step ? stepRight(step, given) : tellsOwnNumber(this.kind(), this.item()) ? /\d/.test(given) : isRightAnswer(s.answer, this.item(), given);
+    // A box of a worked sum is right: the next one opens, with two tries of its own.
+    if (step && right && this.step() < this.steps().length - 1) {
+      if (this.tries()) this.slipped = true;
+      this.tries.set(0);
+      this.step.update((n) => n + 1);
+      this.typed.set('');
+      this.feedback.set(null);
+      return;
+    }
     const tries = this.tries() + 1;
     this.tries.set(tries);
+    const first = right && tries === 1 && !this.slipped;
+    // A missed ball waits for the second round, where it gets its second try.
+    const later = !right && tries === 1 && this.kind() === 'toss' && !this.secondRound() && s.items.length > 1;
     if (right || tries >= 2) {
       this.results.update((r) => {
         const out = [...r];
-        out[this.at()] = { right, firstTry: right && tries === 1, ...(right ? {} : { given }) };
+        out[this.at()] = { right, firstTry: first, ...(right ? {} : { given }) };
         return out;
       });
-      this.answered.emit({ n: this.item().n, right, firstTry: right && tries === 1 });
+      this.answered.emit({ n: this.item().n, right, firstTry: first });
     }
-    if (right && tries === 1) this.streak++;
+    if (first) this.streak++;
     else if (!right) this.streak = 0;
-    this.big.set(right && tries === 1 && this.streak % 3 === 0);
-    this.feedback.set(right ? 'good' : tries >= 2 ? 'reveal' : 'retry');
+    this.big.set(first && this.streak % 3 === 0);
+    this.feedback.set(right ? 'good' : tries >= 2 ? 'reveal' : later ? 'later' : 'retry');
     this.report();
     this.play(right ? (this.big() ? 'streak' : 'right') : tries >= 2 ? 'reveal' : 'retry', before, this.pose());
   }
@@ -1218,9 +1268,29 @@ export class ChildSet implements OnInit {
     this.dealt.set(0);
     this.letterSide.set(null);
     this.stopItem();
-    if (this.at() >= this.block().items.length - 1) this.summary.set(true);
-    else this.at.update((a) => a + 1);
+    this.step.set(0);
+    this.slipped = false;
+    const to = this.following(this.at());
+    if (to === null) this.summary.set(true);
+    else this.at.set(to);
     this.report();
+  }
+
+  /** The question after `at`; for the ball, then the missed ones again (they have had their first try). */
+  private following(at: number): number | null {
+    const items = this.block().items;
+    if (this.kind() !== 'toss') return at >= items.length - 1 ? null : at + 1;
+    const open = (from: number) => items.findIndex((_, i) => i >= from && !this.results()[i]);
+    const ahead = open(at + 1);
+    if (ahead >= 0) {
+      if (this.secondRound()) this.tries.set(1);
+      return ahead;
+    }
+    const missed = this.secondRound() ? -1 : open(0);
+    if (missed < 0) return null;
+    this.secondRound.set(true);
+    this.tries.set(1);
+    return missed;
   }
 
   ngOnInit(): void {
@@ -1231,6 +1301,14 @@ export class ChildSet implements OnInit {
     let tries = saved.tries;
     this.results.set([...saved.results]);
     this.started.set(true);
+    if (this.kind() === 'toss' && !saved.done) {
+      this.secondRound.set(saved.results.length > at + 1);
+      const to = saved.results[at] ? this.following(at) : at;
+      if (to === null) this.summary.set(true);
+      else this.at.set(to);
+      if (to === at) this.tries.set(tries);
+      return;
+    }
     // A question settled before leaving: on to the next one (after the last, the checked paper).
     if (saved.done || saved.results[at]) {
       if (!saved.done && at < last) {

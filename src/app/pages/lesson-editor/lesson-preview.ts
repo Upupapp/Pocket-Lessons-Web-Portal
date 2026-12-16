@@ -2,7 +2,7 @@ import { Component, DestroyRef, ElementRef, afterNextRender, computed, effect, i
 import { NgTemplateOutlet } from '@angular/common';
 import { partNote } from '../../core/lesson-templates';
 import { ANSWER_TYPES } from '../../core/math-import';
-import { Activity, AnswerType, DisplayStyle, Lesson, LessonPage, PASS_MARK, SetBlock, lessonLanguage, plural } from '../../core/models';
+import { Activity, AnswerType, DisplayStyle, Lesson, LessonPage, OwnEntry, PASS_MARK, SetBlock, lessonLanguage, plural } from '../../core/models';
 import { PAGE_KIND_LABEL, affirmOf, answerTypeLabel, isSongPage, lessonParts, pageKind, partName, setOf as findSet, takesDisplayStyle } from '../../core/lesson-parts';
 import { songLines, songOrder, songScreens } from '../../core/song';
 import { DISPLAY_STYLES, MeasureWord, TEXT_SIZES, pageScreens, playPages, seeded, styleLabel, wordAt } from '../../core/play-order';
@@ -14,6 +14,8 @@ import { BlockRun, ChildPage, ChildSet, NO_RUN, PartTodo, SetProgress } from '..
 import { ChildPaper } from '../../shared/child-paper';
 import { ChildAffirm } from '../../shared/child-affirm';
 import { isPaper } from '../../core/paper';
+import { writesOnPhone } from '../../core/own-words';
+import { ChildOwn } from '../../shared/child-own';
 import { Guide, GuidePose } from '../../shared/guide';
 import { CheerMove, GuideMoment, MOMENT_MS, MomentPlan, momentPlace, nextMove } from '../../shared/guide-moment';
 import { MediaImage } from '../../shared/media-image';
@@ -63,7 +65,7 @@ interface Result {
  */
 @Component({
   selector: 'pl-lesson-preview',
-  imports: [MediaImage, Guide, GuideMoment, ChildPage, ChildSet, ChildPaper, ChildAffirm, PartTodo, PrepIcon, NgTemplateOutlet, FitText],
+  imports: [MediaImage, Guide, GuideMoment, ChildPage, ChildSet, ChildPaper, ChildOwn, ChildAffirm, PartTodo, PrepIcon, NgTemplateOutlet, FitText],
   templateUrl: './lesson-preview.html',
   styleUrls: ['./lesson-preview.scss', './lesson-preview-screen.scss', './lesson-preview-finish.scss', './lesson-preview-song.scss', './lesson-preview-timer.scss'],
 })
@@ -478,6 +480,14 @@ export class LessonPreview {
   readonly paperDone = signal<Record<string, number>>({});
   readonly paperDoneCount = computed(() => Object.keys(this.paperDone()).length);
   readonly isPaper = isPaper;
+  readonly writesOnPhone = writesOnPhone;
+  /** What the child wrote in the talking and writing activities, by page. */
+  readonly ownDone = signal<Record<string, OwnEntry[]>>({});
+
+  onOwnDone(page: LessonPage, e: { seconds: number; own: OwnEntry[] }): void {
+    this.ownDone.update((d) => ({ ...d, [page.id]: e.own }));
+    this.onPaperDone(page, e.seconds);
+  }
 
   onPaperDone(page: LessonPage, seconds: number): void {
     this.paperDone.update((d) => ({ ...d, [page.id]: seconds }));
@@ -737,6 +747,18 @@ export class LessonPreview {
           };
     const page = this.onPage();
     const set = this.shownSet();
+    if (set && writesOnPhone(set))
+      return {
+        tag: `${kindInfo(set.kind).label} · in the child’s own words`,
+        title: kindInfo(set.kind).hint,
+        body: 'One step after another, as in AHA’s guide. The phone marks nothing wrong: what the child writes comes to your Results page with the lesson, where you read it and record your check. A story told aloud can be recorded by the parent.',
+      };
+    if (set && set.paper === 'floor')
+      return {
+        tag: `${kindInfo(set.kind).label} · on the floor`,
+        title: 'A real game at home, as in AHA’s guide',
+        body: 'The phone shows the family how to draw the box and play, then calls one after another. The child taps TAPOS NA! after the game. Nothing is marked on the phone.',
+      };
     if (set && isPaper(set))
       return {
         tag: `${set.title || 'Activity'} · on paper`,
@@ -875,6 +897,7 @@ export class LessonPreview {
     this.setResults.set({});
     this.setProgress.set({});
     this.paperDone.set({});
+    this.ownDone.set({});
     this.blockRuns.set({});
     this.clearTimers();
     this.resetStep();
@@ -894,6 +917,7 @@ export class LessonPreview {
     this.setResults.set({});
     this.setProgress.set({});
     this.paperDone.set({});
+    this.ownDone.set({});
     this.blockRuns.set({});
     this.clearTimers();
     this.resetStep();

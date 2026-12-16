@@ -1,10 +1,11 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject, input } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { classLessons, classRows, percent, rightLine, sentLine, workScore } from '../../core/class-results';
+import { classLessons, classRows, ownWork, percent, rightLine, sentLine, workScore } from '../../core/class-results';
 import { DataService } from '../../core/data.service';
 import { formalName } from '../../core/admin-models';
 import { plural } from '../../core/models';
+import { OwnWordsList } from '../../shared/own-words-list';
 import { SentWorkList } from '../../shared/sent-work-list';
 
 /**
@@ -13,7 +14,7 @@ import { SentWorkList } from '../../shared/sent-work-list';
  */
 @Component({
   selector: 'pl-results',
-  imports: [DatePipe, RouterLink, SentWorkList],
+  imports: [DatePipe, RouterLink, OwnWordsList, SentWorkList],
   template: `
     <div class="page-head">
       <div>
@@ -97,12 +98,20 @@ import { SentWorkList } from '../../shared/sent-work-list';
         }
       </section>
 
+      @if (own().length) {
+        <section class="card">
+          <h2>What the children wrote</h2>
+          <p class="muted small lead">Words, sentences and stories of their own. Read them and record your check; it counts with the work on paper.</p>
+          <pl-own-words-list [rows]="own()" />
+        </section>
+      }
+
       <section class="card">
         <h2>Photos and recordings from the parents</h2>
         @if (sent().length) {
           <pl-sent-work-list [items]="sent()" />
         } @else {
-          <p class="muted">Nothing yet. In the parent area of the phone, a parent can send a photo of an activity done on paper, and a recording of the child reading a page.</p>
+          <p class="muted">Nothing yet. In the parent area of the phone, a parent can send a photo of an activity done on paper, and a recording of the child reading a page or telling a story.</p>
         }
       </section>
     } @else {
@@ -158,6 +167,8 @@ export class Results {
     const ids = new Set(this.rows().map((r) => r.learner.id));
     return this.data.sentWork().filter((w) => ids.has(w.learnerId) && (!this.lessonId() || w.lessonId === this.lessonId()));
   });
+  /** What the children wrote in the talking and writing activities. */
+  readonly own = computed(() => ownWork(this.data.results().filter((r) => !this.lessonId() || r.lessonId === this.lessonId()), this.rows().map((r) => r.learner), this.data.lessons()));
   readonly sentText = computed(() => sentLine(this.sent().filter((w) => w.kind === 'photo').length, this.sent().filter((w) => w.kind === 'reading').length));
   readonly paperSub = computed(() => {
     const t = this.total();

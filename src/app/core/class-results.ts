@@ -1,12 +1,12 @@
 import { formalName } from './admin-models';
-import { ClassInfo, Learner, Lesson, LessonResult, SentWork } from './models';
+import { ClassInfo, Learner, Lesson, LessonResult, OwnEntry, SentWork } from './models';
 
 /**
  * Work on the phone and work on paper, side by side (Plan 11; AHA's answer to Q27: the teacher's "Checked: x of y right"
  * counts in the child's progress and the class results).
  *  - On the phone: the questions answered right on the first try.
- *  - On paper: the questions the teacher found right when she checked the notebook or sheet. An activity she has not
- *    checked yet counts nowhere, only as "to check".
+ *  - On paper: the questions the teacher found right when she checked the notebook or sheet, or what the child wrote in
+ *    their own words on the phone. An activity she has not checked yet counts nowhere, only as "to check".
  */
 export interface Score {
   right: number;
@@ -102,6 +102,36 @@ export function paperOf(w: SentWork, results: LessonResult[]): { resultId: strin
     .sort((a, b) => b.completedAt.localeCompare(a.completedAt))[0];
   const p = r?.paper?.find((x) => x.page === w.page);
   return r && p ? { resultId: r.id, title: p.title, items: p.items, ...(p.checked === undefined ? {} : { checked: p.checked }) } : undefined;
+}
+
+/** What a child wrote in one talking or writing activity, with the result it came in (core/own-words.ts). */
+export interface OwnWork {
+  resultId: string;
+  page: string;
+  learnerId: string;
+  child: string;
+  title: string;
+  lesson: string;
+  at: string;
+  own: OwnEntry[];
+  items: number;
+  checked?: number;
+}
+
+/** What these children wrote, newest first. */
+export function ownWork(results: LessonResult[], learners: Learner[], lessons: Lesson[]): OwnWork[] {
+  const child = new Map(learners.map((l) => [l.id, formalName(l)]));
+  const title = new Map(lessons.map((l) => [l.id, l.title || 'Untitled lesson']));
+  return results
+    .filter((r) => child.has(r.learnerId))
+    .flatMap((r) =>
+      (r.paper ?? []).flatMap((p) =>
+        p.own?.length
+          ? [{ resultId: r.id, page: p.page, learnerId: r.learnerId, child: child.get(r.learnerId)!, title: p.title || 'Activity', lesson: title.get(r.lessonId) ?? 'A lesson that was removed', at: r.completedAt, own: p.own, items: p.items, checked: p.checked }]
+          : [],
+      ),
+    )
+    .sort((a, b) => b.at.localeCompare(a.at));
 }
 
 /** "2 photos · 1 recording", or an empty text. */

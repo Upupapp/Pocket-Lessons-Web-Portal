@@ -1,12 +1,14 @@
 import type { KindInfo } from './number-activities';
 import { SetBlock, SetItem, SetKind } from './models';
 import { englishWords, filipinoWords } from './number-words';
+import { OwnKind, buildOwn, isOwn, ownProblem } from './own-words';
+import { BoardKind, boardProblem, buildBoard, isBoard } from './tarl-boards';
 
 /**
- * AHA's TaRL activities for children at home (Plan 12; AHA's answer to Q47: "You may also add some
- * of the activities from here whichever is workable"): the
- * activities of the TaRL Numeracy and Literacy Activity Guides a child can do alone with a phone, with the guides'
- * own minutes. Each is a numbered activity ("set") like the number activities: every item keeps a prompt and an
+ * AHA's TaRL activities for children at home (Plans 12 and 15; AHA's answer to Q47: "You may also add some of the
+ * activities from here whichever is workable"): the activities of the TaRL Numeracy and Literacy Activity Guides, with
+ * the guides' own minutes. The charts, frames and floor games are in tarl-boards.ts, the talking and writing ones in
+ * own-words.ts. Each is a numbered activity ("set") like the number activities: every item keeps a prompt and an
  * answer, so checking, results, paper and a phone with an older app all still work. Keep in step with the phone
  * (lib/data/lesson_blocks.dart, lib/screens/child_tarl.dart) and the server (src/teaching/lessons.ts).
  *
@@ -74,6 +76,78 @@ export const TARL_KINDS: KindInfo[] = [
     en: { title: 'Multiplication Using Sticks', instruction: 'Count the sticks in each group. How many in all?' },
   },
   {
+    key: 'toss', group: 'numeracy', minutes: [10, 15], label: 'Addition/Subtraction Using Toss the Ball', short: 'Toss the Ball', fil: 'Saluhin ang Bola',
+    hint: 'Catch the ball, say the answer aloud in a full sentence, and tap it. A missed ball comes back at the end.', levels: 'Addition · Subtraction', icon: 'soccer-ball', answer: 'choice',
+    instruction: 'Sabihin nang malakas ang sagot, saka pindutin.',
+    en: { title: 'Toss the Ball', instruction: 'Say the answer aloud, then tap it.' },
+  },
+  {
+    key: 'ladder', group: 'numeracy', minutes: [10, 15], label: 'Multiplication Using Ladder Method', short: 'Ladder Method', fil: 'Paraang Hagdan',
+    hint: 'Lines cross like a ladder; count the dots where they meet: 4 × 3 = 12.', levels: 'Multiplication', icon: 'ruler', answer: 'number',
+    instruction: 'Bilangin ang mga tuldok kung saan nagsasalubong ang mga guhit.',
+    en: { title: 'Ladder Method', instruction: 'Count the dots where the lines meet.' },
+  },
+  {
+    key: 'table', group: 'numeracy', minutes: [10, 15], label: 'Multiplication Charts', fil: 'Tsart ng Pagpaparami',
+    hint: 'Hear a table, read it on the chart, then fill in the blank chart.', levels: 'Multiplication', icon: 'keyboard', answer: 'number',
+    instruction: 'Makinig muna. Pagkatapos, ikaw naman.',
+    en: { title: 'Multiplication Chart', instruction: 'Listen first. Then it is your turn.' },
+  },
+  {
+    key: 'zeros', group: 'numeracy', minutes: [10, 15], label: 'Multiplication Using Number Pattern with Zeroes', short: 'Pattern with Zeroes', fil: 'Pattern ng mga Zero',
+    hint: 'Multiply the natural numbers first, then add all the zeros: 2 × 3, 20 × 3, 200 × 3.', levels: 'Multiplication', icon: 'sparkles', answer: 'number',
+    instruction: 'I-multiply muna ang mga numero, saka idagdag ang lahat ng zero.',
+    en: { title: 'Number Pattern with Zeroes', instruction: 'Multiply the numbers first, then add all the zeros.' },
+  },
+  {
+    key: 'frame', group: 'numeracy', minutes: [10, 15], label: 'Multiplication Using Place Value Frame', short: 'Place Value Frame', fil: 'Place Value Frame',
+    hint: 'Multiply the ones, then the tens, in hundreds, tens and ones; then add: 25 × 4 = 100.', levels: 'Multiplication', icon: 'school', answer: 'number',
+    instruction: 'Punan ang bawat hanay, saka pagsamahin.',
+    en: { title: 'Place Value Frame', instruction: 'Fill in each row, then add.' },
+  },
+  {
+    key: 'box', group: 'numeracy', minutes: [10, 15], label: 'Multiplication Using Box Method', short: 'Box Method', fil: 'Paraang Kahon',
+    hint: 'Open the number into tens and ones in a box, multiply each, then add: 23 × 4 = 92.', levels: 'Multiplication', icon: 'building', answer: 'number',
+    instruction: 'Punan ang kahon, saka pagsamahin.',
+    en: { title: 'Box Method', instruction: 'Fill in the box, then add.' },
+  },
+  {
+    key: 'divchart', group: 'numeracy', minutes: [10, 15], label: 'Division Using Multiplication Chart', short: 'Divide on the Chart', fil: 'Paghahati sa Tsart',
+    hint: 'Find the number in the row, then go up to the answer: 20 ÷ 4 = 5.', levels: 'Division', icon: 'compass', answer: 'number',
+    instruction: 'Hanapin ang numero sa hanay, saka tumingin sa itaas.',
+    en: { title: 'Division on the Chart', instruction: 'Find the number in the row, then look up.' },
+  },
+  {
+    key: 'divmoney', group: 'numeracy', minutes: [10, 15], label: 'Division Using Play Money', short: 'Divide Play Money', fil: 'Paghahati ng Pera',
+    hint: 'Share play money among children, then write each step: divide, multiply, subtract, bring down.', levels: 'Division', icon: 'handshake', answer: 'number',
+    instruction: 'Ipamahagi ang pera, saka isulat ang bawat hakbang.',
+    en: { title: 'Sharing Play Money', instruction: 'Share the money, then write each step.' },
+  },
+  {
+    key: 'diary', group: 'numeracy', minutes: [10, 10], label: 'Number Diary', fil: 'Diary ng Numero',
+    hint: 'Turn the tens page and the ones page to show a number, then tell your favorite one.', levels: 'Number knowledge', icon: 'heart', answer: 'number',
+    instruction: 'Buklatin ang mga pahina hanggang makita ang numero.',
+    en: { title: 'Number Diary', instruction: 'Turn the pages until you see the number.' },
+  },
+  {
+    key: 'jump', group: 'numeracy', minutes: [10, 15], label: 'Number Jump / Number Twister', short: 'Number Jump & Twister', fil: 'Talon sa Numero',
+    hint: 'Jump on the number called, or put hands and feet on four numbers.', levels: 'Number knowledge', icon: 'dancer', answer: 'number',
+    instruction: 'Pakinggan o basahin ang numero, saka pindutin.',
+    en: { title: 'Number Jump', instruction: 'Hear or read the number, then tap it.' },
+  },
+  {
+    key: 'wheel', group: 'numeracy', minutes: [10, 15], label: 'Number Wheel', fil: 'Gulong ng Numero',
+    hint: 'Count the stones in the Ones, Tens and Hundreds circles, or place them to make a number.', levels: 'Number knowledge', icon: 'rock', answer: 'number',
+    instruction: 'Bilangin ang mga bato sa bawat bilog.',
+    en: { title: 'Number Wheel', instruction: 'Count the stones in each circle.' },
+  },
+  {
+    key: 'expchart', group: 'numeracy', minutes: [10, 15], label: 'Expansion Chart Reading', short: 'Expansion Chart', fil: 'Expansion Chart',
+    hint: 'Hear the numbers of the chart in a pattern, then read them the same way.', levels: 'Number knowledge', icon: 'books', answer: 'number',
+    instruction: 'Makinig muna. Pagkatapos, basahin at pindutin.',
+    en: { title: 'Expansion Chart', instruction: 'Listen first. Then read and tap.' },
+  },
+  {
     key: 'syllables', group: 'literacy', minutes: [15, 15], label: 'Syllable Chart Reading', short: 'Syllable Chart', fil: 'Tsart ng Pantig',
     hint: 'Read the word, then tap its syllables on the chart.', levels: 'Beginner · Letter', icon: 'blue-book', answer: 'words',
     instruction: 'Basahin ang salita. Pindutin ang mga pantig nito sa tsart.',
@@ -103,9 +177,65 @@ export const TARL_KINDS: KindInfo[] = [
     instruction: 'Pindutin ang maling salita, saka piliin ang tama.',
     en: { title: 'Correct the Incorrect', instruction: 'Tap the wrong word, then choose the right one.' },
   },
+  {
+    key: 'basket', group: 'literacy', minutes: [15, 15], label: 'Basket Game', fil: 'Basket ng mga Letra',
+    hint: 'The basket stops at the child, who takes a letter, says its name and sound, and finds a word for it.', levels: 'Beginner · Letter', icon: 'cart', answer: 'choice',
+    instruction: 'Kapag tumigil sa iyo ang basket, bumunot ng letra.',
+    en: { title: 'Basket Game', instruction: 'When the basket stops at you, take a letter.' },
+  },
+  {
+    key: 'letterjump', group: 'literacy', minutes: [15, 15], label: 'Letter Jump / Letter Twister', short: 'Letter Jump & Twister', fil: 'Talon sa Letra',
+    hint: 'Jump on the letter called and say its name and sound, or put hands and a leg on the next ones.', levels: 'Beginner · Letter', icon: 'ballet', answer: 'choice',
+    instruction: 'Pakinggan o basahin ang letra, saka pindutin.',
+    en: { title: 'Letter Jump', instruction: 'Hear or read the letter, then tap it.' },
+  },
+  {
+    key: 'tictac', group: 'literacy', minutes: [10, 10], label: 'Tic Tac Toe', fil: 'Tic Tac Toe',
+    hint: 'Two players place letters or syllables, saying the sound each time, then write a word with each.', levels: 'Beginner · Letter', icon: 'red-circle', answer: 'words',
+    instruction: 'Sabihin ang tunog bago ilagay ang letra.',
+    en: { title: 'Tic Tac Toe', instruction: 'Say the sound before you place the letter.' },
+  },
+  {
+    key: 'lettermap', group: 'literacy', minutes: [10, 10], label: 'Mind Map of Letters', short: 'Letter Mind Map', fil: 'Mind Map ng Letra',
+    hint: 'Write words that start with the letter in the middle.', levels: 'Beginner · Letter', icon: 'sun-face', answer: 'words',
+    instruction: 'Mag-isip ng mga salitang nagsisimula sa letra.',
+    en: { title: 'Letter Mind Map', instruction: 'Think of words that start with the letter.' },
+  },
+  {
+    key: 'talk', group: 'literacy', minutes: [15, 15], label: 'Informal Talk or Storytelling', short: 'Storytelling', fil: 'Kuwentuhan',
+    hint: 'Hear the teacher’s short story and question, then tell your own story at home.', levels: 'Whole class', icon: 'smile-hearts', answer: 'words',
+    instruction: 'Pakinggan ang kuwento. Ikaw naman ang magkuwento!',
+    en: { title: 'Story Time', instruction: 'Listen to the story. Then tell yours!' },
+  },
+  {
+    key: 'picture', group: 'literacy', minutes: [10, 15], label: 'Picture Reading', fil: 'Basahin ang Larawan',
+    hint: 'Write words for what is in the picture, then a sentence, then tell its story.', levels: 'Whole class', icon: 'framed', answer: 'words',
+    instruction: 'Tingnan nang mabuti ang larawan.',
+    en: { title: 'Picture Reading', instruction: 'Look closely at the picture.' },
+  },
+  {
+    key: 'wordmap', group: 'literacy', minutes: [15, 15], label: 'Mind Map', short: 'Word Mind Map', fil: 'Mind Map',
+    hint: 'Put a favorite word in the middle, add related words, then write a sentence.', levels: 'Whole class', icon: 'seedling', answer: 'words',
+    instruction: 'Mag-isip ng mga salitang kaugnay ng nasa gitna.',
+    en: { title: 'Mind Map', instruction: 'Think of words that go with the one in the middle.' },
+  },
+  {
+    key: 'whatsnext', group: 'literacy', minutes: [10, 10], label: 'Story Making “What’s Next”', short: 'What’s Next', fil: 'Ano ang Susunod?',
+    hint: 'Add a sentence to the teacher’s story, in turns with someone at home, then read it all.', levels: 'Word · Paragraph', icon: 'owl', answer: 'words',
+    instruction: 'Dagdagan ang kuwento, isa-isang pangungusap.',
+    en: { title: 'What’s Next?', instruction: 'Add to the story, one sentence at a time.' },
+  },
+  {
+    key: 'paragraph', group: 'literacy', minutes: [10, 10], label: 'Mind Map: Creating Sentences & Paragraph', short: 'Sentences & Paragraph', fil: 'Pangungusap at Talata',
+    hint: 'Read a text, name its main idea, add related words, then write sentences that become a paragraph.', levels: 'Word · Paragraph', icon: 'potted-plant', answer: 'words',
+    instruction: 'Basahin ang teksto, saka gumawa ng sariling talata.',
+    en: { title: 'Sentences and a Paragraph', instruction: 'Read the text, then write your own paragraph.' },
+  },
 ];
 
-export type TarlKind = 'chart' | 'clap' | 'expand' | 'money' | 'nine' | 'addsticks' | 'addmoney' | 'oral' | 'mindmap' | 'times' | 'syllables' | 'flip' | 'rhyme' | 'build' | 'correct';
+/** The first fifteen, drawn by shared/tarl-scene.ts. */
+export type SceneKind = 'chart' | 'clap' | 'expand' | 'money' | 'nine' | 'addsticks' | 'addmoney' | 'oral' | 'mindmap' | 'times' | 'syllables' | 'flip' | 'rhyme' | 'build' | 'correct';
+export type TarlKind = SceneKind | BoardKind | OwnKind;
 
 const TARL_KEYS = new Set<string>(TARL_KINDS.map((k) => k.key));
 
@@ -113,9 +243,33 @@ export function isTarl(kind: SetKind | undefined): kind is TarlKind {
   return TARL_KEYS.has(kind ?? '');
 }
 
-/** The activities answered on the picture itself (a chart, cards, money, a sentence), with no pad or choices below it. */
-export function answersOnPicture(kind: SetKind | undefined): boolean {
-  return kind === 'chart' || kind === 'expand' || kind === 'money' || kind === 'syllables' || kind === 'flip' || kind === 'correct';
+/** Questions answered on the picture itself (a chart, cards, money, a sentence, the floor box), with no pad or choices below it. */
+export function answersOnPicture(kind: SetKind | undefined, it?: SetItem): boolean {
+  switch (kind) {
+    case 'chart':
+    case 'expand':
+    case 'money':
+    case 'syllables':
+    case 'flip':
+    case 'correct':
+    case 'divchart':
+    case 'expchart':
+    case 'jump':
+    case 'letterjump':
+    case 'diary':
+      return true;
+    case 'table':
+      return it?.ask === 'read';
+    case 'wheel':
+      return it?.ask === 'make';
+    default:
+      return false;
+  }
+}
+
+/** Whether the child's answer is right: the key's answer; for the diary's last question, any number of the child's own. */
+export function tellsOwnNumber(kind: SetKind | undefined, it: SetItem): boolean {
+  return kind === 'diary' && it.ask === 'own';
 }
 
 const int = (s: string | undefined) => (s !== undefined && /^\d+$/.test(s.trim()) ? Number(s.trim()) : NaN);
@@ -437,9 +591,17 @@ export function buildTarl(kind: TarlKind, it: SetItem, english = false): SetItem
     case 'oral':
       return buildSum(kind, it, english);
     case 'mindmap': {
+      // For the tables (AHA's Multiplication Charts, step 7) the pairs are multiplied: 6 × 2, 3 × 4.
+      if (it.op === 'times') {
+        const take = clamp(it.take ?? 2, 1, 10);
+        const other = clamp((it.total ?? take * 2) / take, 1, 10);
+        return { ...it, total: take * other, take, answer: String(other), prompt: `${take} × __ = ${take * other}` };
+      }
+      const { op: _op, ...rest } = it;
+      void _op;
       const total = clamp(it.total ?? 10, 2, 20);
       const take = clamp(it.take ?? 1, 0, total);
-      return { ...it, total, take, answer: String(total - take), prompt: `${take} + __ = ${total}` };
+      return { ...rest, total, take, answer: String(total - take), prompt: `${take} + __ = ${total}` };
     }
     case 'times': {
       const groups = clamp(it.groups ?? 2, 1, 10);
@@ -455,14 +617,15 @@ export function buildTarl(kind: TarlKind, it: SetItem, english = false): SetItem
       return { ...it, answer: letter, prompt: letter ? flashLetter(letter) : '' };
     }
     default:
-      return { ...it };
+      return isBoard(kind) ? buildBoard(kind, it, english) : isOwn(kind) ? buildOwn(kind, it, english) : { ...it };
   }
 }
 
-/** How an answer is written on the sheet and in the checked paper: "300 + 20 + 8", "me-sa". */
+/** How an answer is written on the sheet and in the checked paper: "300 + 20 + 8", "me-sa", "5, 2, 9, 4". */
 export function shownAnswer(kind: SetKind | undefined, answer: string): string {
   const parts = answer.trim().split(/\s+/);
-  return kind === 'expand' ? parts.join(' + ') : kind === 'syllables' ? parts.join('-') : answer;
+  const list = kind === 'table' || kind === 'expchart' || kind === 'jump' || kind === 'letterjump';
+  return kind === 'expand' ? parts.join(' + ') : kind === 'syllables' ? parts.join('-') : list ? parts.join(', ') : answer;
 }
 
 /**
@@ -470,6 +633,8 @@ export function shownAnswer(kind: SetKind | undefined, answer: string): string {
  * An empty question or answer is already told by the lesson's checks (core/lesson-checks.ts).
  */
 export function tarlProblem(kind: SetKind | undefined, it: SetItem): string {
+  if (isOwn(kind)) return ownProblem(kind, it);
+  if (kind === 'basket' || kind === 'wheel') return boardProblem(kind, it, othersOf(it));
   if (!it.prompt.trim() || !it.answer.trim()) return '';
   const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
   switch (kind) {
@@ -515,6 +680,18 @@ const STARTERS: Record<TarlKind, Start[]> = {
   oral: [3, 6].flatMap((total) => [2, 4, 5].map((take) => ({ op: 'add' as const, total, take }))),
   mindmap: [{ total: 10, take: 6 }, { total: 10, take: 3 }, { total: 10, take: 8 }],
   times: [{ groups: 2, total: 6 }, { groups: 3, total: 12 }, { groups: 5, total: 10 }],
+  table: [{ ask: 'read', total: 2 }, { total: 2, take: 4 }, { total: 2, take: 7 }, { total: 2, take: 9 }],
+  zeros: [{ total: 2, take: 3 }, { total: 20, take: 3 }, { total: 200, take: 3 }, { total: 2000, take: 3 }, { total: 2, take: 30 }],
+  frame: [{ total: 25, take: 4 }, { total: 12, take: 3 }, { total: 34, take: 2 }],
+  box: [{ total: 23, take: 4 }, { total: 14, take: 5 }, { total: 32, take: 3 }],
+  ladder: [{ total: 4, take: 3 }, { total: 2, take: 5 }, { total: 6, take: 3 }],
+  divchart: [{ total: 20, groups: 4 }, { total: 18, groups: 3 }, { total: 35, groups: 5 }],
+  divmoney: [{ total: 35, groups: 4 }, { total: 48, groups: 4 }, { total: 75, groups: 6 }],
+  jump: [{ answer: '7' }, { answer: '4' }, { ask: 'twister', answer: '5 2 9 4' }],
+  wheel: [{ answer: '34' }, { answer: '225' }, { ask: 'make', answer: '203' }],
+  expchart: [{ ask: 'right', groups: 2, total: 1, take: 4 }, { ask: 'down', groups: 3, total: 1, take: 3 }, { ask: 'zigzag', groups: 3, total: 4, take: 6 }],
+  diary: [{ answer: '24' }, { answer: '68' }, { ask: 'own', answer: '15' }],
+  toss: [{ op: 'add', total: 6, take: 5 }, { op: 'add', total: 4, take: 3 }, { op: 'take', total: 12, take: 4 }, { op: 'take', total: 15, take: 7 }],
   syllables: [{ prompt: 'mesa' }, { prompt: 'bola' }, { prompt: 'lapis' }],
   flip: [{ answer: 'B' }, { answer: 'M' }, { answer: 'S' }],
   rhyme: [
@@ -531,9 +708,32 @@ const STARTERS: Record<TarlKind, Start[]> = {
     { prompt: 'Malamig ang apoy.', wrong: 'Malamig', answer: 'Mainit', others: ['Matamis', 'Basa'] },
     { prompt: 'Ang araw ay lumalabas sa gabi.', wrong: 'gabi', answer: 'umaga', others: ['ilog', 'kahon'] },
   ],
+  letterjump: [{ answer: 'M' }, { answer: 'S' }, { ask: 'twister', answer: 'B A T O' }],
+  basket: [
+    { cards: ['P'], answer: 'pusa', others: ['mata', 'bola'] },
+    { cards: ['M'], answer: 'mangga', others: ['aso', 'lapis'] },
+    { cards: ['S'], answer: 'susi', others: ['bato', 'ilaw'] },
+  ],
+  tictac: [{ cards: ['A', 'M'] }],
+  lettermap: [{ cards: ['B'], count: 3 }],
+  talk: [{ prompt: 'Ano ang masayang ginawa ninyo ng pamilya mo?', text: 'Noong Sabado, nagluto kami ni Lola ng ginataan. Ang saya namin habang naghahalo!', hint: 'Masaya ako dahil …' }],
+  picture: [{ count: 3, groups: 1 }],
+  wordmap: [{ cards: ['ulan', 'araw', 'bulaklak'], count: 4, groups: 1 }],
+  whatsnext: [{ text: 'Isang umaga, naglakad si Lita papunta sa ilog.', count: 4 }],
+  paragraph: [{ text: 'Buhay ang mga halaman. Kailangan nila ang araw at tubig para lumaki. Umiinom ng tubig ang mga ugat, at nasa mga dahon ang pagkain nila.', answer: 'halaman', accept: ['mga halaman'], count: 5, groups: 3 }],
 };
 
 const ENGLISH_STARTERS: Partial<Record<TarlKind, Start[]>> = {
+  basket: [
+    { cards: ['P'], answer: 'pencil', others: ['milk', 'bag'] },
+    { cards: ['M'], answer: 'moon', others: ['dog', 'leaf'] },
+    { cards: ['S'], answer: 'sun', others: ['ball', 'tree'] },
+  ],
+  talk: [{ prompt: 'What happy thing did you do with your family?', text: 'On Saturday, my grandmother and I cooked together. We laughed while we stirred the pot!', hint: 'I am happy because …' }],
+  picture: [{ count: 3, groups: 1 }],
+  wordmap: [{ cards: ['rain', 'sun', 'flower'], count: 4, groups: 1 }],
+  whatsnext: [{ text: 'One morning, Lita walked to the river.', count: 4 }],
+  paragraph: [{ text: 'Plants are alive. They need sun and water to grow. The roots drink the water, and the leaves make the food.', answer: 'plants', accept: ['plant'], count: 5, groups: 3 }],
   syllables: [{ prompt: 'robot' }, { prompt: 'banana' }, { prompt: 'paper', answer: 'pa per' }],
   rhyme: [
     { prompt: 'cat', answer: 'hat', others: ['dog', 'sun'] },
@@ -584,9 +784,26 @@ export function nextTarl(kind: TarlKind, last: SetItem | undefined, n: number, e
       return { ...empty, prompt: BUILD_GAP };
     case 'expand':
       return buildTarl(kind, { ...empty, prompt: last?.prompt ?? '' }, english);
+    case 'table':
+      return buildTarl(kind, { ...empty, total: last?.total ?? 2, take: ((last?.take ?? 0) % 10) + 1 }, english);
+    case 'zeros': {
+      const more = (last?.total ?? 2) * 10;
+      return buildTarl(kind, { ...empty, total: more > 9999 ? 2 : more, take: last?.take ?? 3 }, english);
+    }
+    case 'basket':
+    case 'tictac':
+    case 'lettermap':
+    case 'talk':
+      return { ...empty, cards: [], ...(kind === 'lettermap' ? { count: last?.count ?? 3 } : {}) };
+    case 'picture':
+    case 'wordmap':
+    case 'whatsnext':
+    case 'paragraph':
+      return buildTarl(kind, { ...empty, count: last?.count, groups: last?.groups }, english);
     default: {
       const it: SetItem = { ...empty, answer: last?.answer ?? '' };
       if (last?.op) it.op = last.op;
+      if (last?.ask) it.ask = last.ask;
       for (const f of ['total', 'take', 'groups'] as const) if (last?.[f] !== undefined) it[f] = last[f];
       return buildTarl(kind, it, english);
     }

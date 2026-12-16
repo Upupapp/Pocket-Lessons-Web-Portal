@@ -181,7 +181,9 @@ export const SET_KINDS = [
   'practice', 'count', 'hear', 'bundles', 'between', 'takeaway', 'share', 'story',
   // AHA's TaRL Numeracy Activity Guides, then its Literacy Activity Guides
   'chart', 'clap', 'expand', 'money', 'nine', 'addsticks', 'addmoney', 'oral', 'mindmap', 'times',
+  'table', 'zeros', 'frame', 'box', 'ladder', 'divchart', 'divmoney', 'jump', 'wheel', 'expchart', 'diary', 'toss',
   'syllables', 'flip', 'rhyme', 'build', 'correct',
+  'letterjump', 'basket', 'tictac', 'lettermap', 'talk', 'picture', 'wordmap', 'whatsnext', 'paragraph',
 ] as const;
 export type SetKind = (typeof SET_KINDS)[number];
 
@@ -201,20 +203,27 @@ export interface SetItem {
   icon?: string;
   /** Count and Tap: how many objects. */
   count?: number;
-  /** Before, After, Between: where the missing number is. */
-  ask?: 'before' | 'after' | 'between';
-  /** Addition and subtraction (Fine with Nine, bundles and sticks, play money, the oral chart): `take` is added to, or taken from, `total`. */
-  op?: 'add' | 'take';
-  /** Take-Away and Fair Sharing: how many at the start. Mind Map: the number in the middle. Multiplication: all the sticks. */
+  /**
+   * Before, After, Between: where the missing number is. A chart: read it or fill it in, and the way it is read. The box on
+   * the floor: one jump or a twister. The wheel: count the stones or make the number. The diary: find a number or tell one's own.
+   */
+  ask?: 'before' | 'after' | 'between' | 'read' | 'fill' | 'jump' | 'twister' | 'count' | 'make' | 'find' | 'own' | 'right' | 'left' | 'down' | 'up' | 'zigzag';
+  /** Two numbers: `take` is added to `total`, taken from it, or times it. */
+  op?: 'add' | 'take' | 'times';
+  /** Take-Away and Fair Sharing: how many at the start. Mind Map: the number in the middle. Multiplication: all the sticks. Dividing: the number shared. */
   total?: number;
   /** Take-Away: how many leave. Mind Map: the part of the pair the child sees. */
   take?: number;
-  /** Fair Sharing: how many plates. Multiplication Using Sticks: how many groups. */
+  /** Fair Sharing: how many plates. Multiplication Using Sticks: how many groups. Dividing: by how many. Own words: how many sentences. */
   groups?: number;
-  /** The cards laid out: the syllables of the chart, row by row (five a row), or the nine letter cards. */
+  /** The cards laid out: the syllables of the chart (five a row), the letters of the box on the floor, the letter or the words of a mind map. */
   cards?: string[];
   /** Correct the Incorrect: the word that makes the sentence wrong. */
   wrong?: string;
+  /** The teacher's short story, the text to read, or a story's first sentence. */
+  text?: string;
+  /** Storytelling: the words a child can begin with ("Masaya ako dahil …"). */
+  hint?: string;
   /** The teacher reading this question aloud (Hear and Find, Word Problems). */
   audioId?: string;
   audioBytes?: number;
@@ -249,7 +258,7 @@ export type Block =
       kind?: SetKind;
       /** Where the child answers: on the phone when not set, or on paper (core/paper.ts). */
       where?: 'paper';
-      /** On paper: in a notebook (the default) or on an activity sheet / piece of paper. */
+      /** On paper: in a notebook (the default) or on an activity sheet; or a game on the floor, or the child's own words on the phone. */
       paper?: PaperKind;
     }
   | {
@@ -266,8 +275,18 @@ export type Block =
       pose?: AffirmPose;
     };
 
-/** Where a paper activity is written: the child's notebook, or an activity sheet / piece of paper. */
-export type PaperKind = 'notebook' | 'sheet';
+/**
+ * Where the child does an activity the teacher checks: in the notebook, on an activity sheet / piece of paper, on the floor
+ * with the family (a game the phone only calls), or in their own words on the phone (core/own-words.ts).
+ */
+export type PaperKind = 'notebook' | 'sheet' | 'floor' | 'phone';
+
+/** A word or a sentence the child wrote ("main": the main idea of a text); "family": someone at home wrote it. */
+export interface OwnEntry {
+  t: string;
+  k?: 'word' | 'sentence' | 'main';
+  by?: 'family';
+}
 
 export type BlockType = Block['type'];
 export type SetBlock = Extract<Block, { type: 'set' }>;
@@ -500,6 +519,8 @@ export interface PaperWork {
   title: string;
   items: number;
   seconds: number;
+  /** What the child wrote on the phone (the talking and writing activities). */
+  own?: OwnEntry[];
   /** How many were right, recorded by the teacher after checking the notebook or sheet. */
   checked?: number;
 }

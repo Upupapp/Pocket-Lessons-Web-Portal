@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isRightAnswer } from './math-import';
 import { SetItem } from './models';
+import { isOwn } from './own-words';
 import { AHA_GUIDES, KINDS, OTHER_KINDS, buildItem, finishSet, guideSeconds, newKindSet, nextItem } from './number-activities';
 import {
   TARL_KINDS,
@@ -31,15 +32,15 @@ describe('AHA’s TaRL activities', () => {
         const set = newKindSet(k.key, english);
         expect(set.title && set.instruction && set.answer === k.answer, k.key).toBeTruthy();
         for (const it of set.items) {
-          expect(it.prompt.trim() && it.answer.trim(), `${k.key} ${it.n}`).toBeTruthy();
+          expect(it.prompt.trim() && (isOwn(k.key) || it.answer.trim()), `${k.key} ${it.n}`).toBeTruthy();
           expect(tarlProblem(k.key, it), `${k.key} ${it.n}`).toBe('');
-          expect(isRightAnswer(set.answer, it, it.answer), `${k.key} ${it.n}`).toBe(true);
+          if (!isOwn(k.key)) expect(isRightAnswer(set.answer, it, it.answer), `${k.key} ${it.n}`).toBe(true);
           if (it.choices) expect(it.choices, `${k.key} ${it.n}`).toContain(it.answer);
         }
         expect(guideSeconds([{ blocks: [set] }]), k.key).toBe(k.minutes![1] * 60);
       }
     }
-    expect(KINDS.filter((k) => k.group).length).toBe(15);
+    expect(KINDS.filter((k) => k.group).length).toBe(36);
   });
 
   it('are sorted by AHA’s guides and learning levels, each activity in one place only', () => {
@@ -50,8 +51,10 @@ describe('AHA’s TaRL activities', () => {
     expect([...all, 'practice'].sort()).toEqual(KINDS.map((k) => k.key).sort());
     expect(AHA_GUIDES.map((g) => g.levels.map((l) => l.level))).toEqual([
       ['Number Knowledge', 'Addition + Subtraction', 'Multiplication + Division'],
-      ['Beginner + Letter', 'Word + Paragraph'],
+      ['Whole Class', 'Beginner + Letter', 'Word + Paragraph'],
     ]);
+    // AHA's numeracy list has 24 activities and all are here; of its 21 for literacy, 14 have a button of their own.
+    expect(AHA_GUIDES.map((g) => g.levels.reduce((n, l) => n + l.kinds.length, 0))).toEqual([24, 14]);
   });
 
   it('Number Expansion: the number’s own cards and three that look like a mistake', () => {
@@ -156,6 +159,7 @@ describe('AHA’s TaRL activities', () => {
     expect(made('clap', { answer: '0' }).answer).toBe('1');
     expect(made('money', { answer: '4000' }).prompt).toBe('₱999');
     expect(made('mindmap', { total: 12, take: 15 })).toMatchObject({ take: 12, answer: '0' });
+    expect(made('mindmap', { op: 'times', total: 12, take: 6 })).toMatchObject({ take: 6, answer: '2', prompt: '6 × __ = 12' });
     expect(made('times', { groups: 6, total: 12 })).toMatchObject({ prompt: '6 × 2 = ?', answer: '12' });
     expect(clapWords(34)).toBe('3 palakpak at 4 pitik');
     expect(clapWords(21, true)).toBe('2 claps and 1 snap');

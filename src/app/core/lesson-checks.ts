@@ -8,6 +8,7 @@ import { needsVoice, partName } from './lesson-parts';
 import { DAY_MAX_MINUTES } from './day-length';
 import { clock, shortTimers } from './part-timers';
 import type { SubjectKey } from './subjects';
+import { isOwn } from './own-words';
 import { tarlProblem } from './tarl-activities';
 
 export type CheckKey = 'pages' | 'title' | 'subject' | 'source' | 'text' | 'voice' | 'timer' | 'activities' | 'checkpoint' | 'review' | 'class' | 'day' | 'size';
@@ -166,7 +167,7 @@ export function lessonIssues(lesson: Lesson, bytes: number, canSendToClass: bool
         });
       }
       // AHA's TaRL activities: a question the child could not answer (the wrong word is not in the sentence, …).
-      const odd = paper ? [] : b.items.map((it) => ({ n: it.n, what: tarlProblem(b.kind, it) })).filter((x) => x.what);
+      const odd = paper && !isOwn(b.kind) ? [] : b.items.map((it) => ({ n: it.n, what: tarlProblem(b.kind, it) })).filter((x) => x.what);
       if (odd.length) {
         out.push({
           id: `tarl-${p.id}`,
@@ -177,6 +178,9 @@ export function lessonIssues(lesson: Lesson, bytes: number, canSendToClass: bool
           target: `pg-${p.id}`,
           focus: '.kitem.warn input',
         });
+      }
+      if (b.kind === 'picture' && !p.pictureId) {
+        out.push({ id: `pic-${p.id}`, check: 'activities', required: true, where: `Page ${i + 1} · ${b.title}`, what: 'Add the picture the child looks at', target: `pg-${p.id}`, focus: '.pic-add input' });
       }
       if (!b.items.length || empty.length) {
         out.push({

@@ -1,4 +1,5 @@
 import { LessonResult, PaperKind, PaperWork, SetBlock, SetItem } from './models';
+import { writesOnPhone } from './own-words';
 
 /**
  * Activities done on paper (3 Dec 2026). The teacher chooses, for each activity, where the child answers: on the phone
@@ -14,18 +15,20 @@ export const PAPER_KINDS: { key: PaperKind; label: string; hint: string; fil: st
   { key: 'sheet', label: 'Activity sheet / paper', hint: 'The child writes on an activity sheet or a piece of paper.', fil: 'papel' },
 ];
 
+/** Checked by the teacher, not by the phone: on paper, on the floor, or in the child's own words on the phone. */
 export function isPaper(s: SetBlock | null | undefined): boolean {
   return s?.where === 'paper';
 }
 
-/** Notebook unless the teacher chose an activity sheet. */
+/** Notebook unless the teacher chose another place. */
 export function paperKind(s: SetBlock): PaperKind {
-  return s.paper === 'sheet' ? 'sheet' : 'notebook';
+  return s.paper === 'sheet' || s.paper === 'floor' || writesOnPhone(s) ? s.paper! : 'notebook';
 }
 
 /** The instruction a paper activity starts with, in the lesson's language (English, or Filipino for any other). */
 export function paperInstruction(kind: PaperKind, language: string | undefined): string {
   const english = /^english$/i.test((language ?? '').trim());
+  if (kind === 'floor') return english ? 'Play it on the floor with your family.' : 'Laruin ito sa sahig kasama ang pamilya mo.';
   if (kind === 'sheet') {
     return english ? 'Write your answers on your activity sheet or a piece of paper.' : 'Isulat ang iyong mga sagot sa activity sheet o sa isang papel.';
   }
@@ -36,7 +39,7 @@ export function paperInstruction(kind: PaperKind, language: string | undefined):
 export function isStarterInstruction(text: string, starters: string[]): boolean {
   const t = text.trim();
   if (!t) return true;
-  const paper = PAPER_KINDS.flatMap((k) => [paperInstruction(k.key, 'English'), paperInstruction(k.key, 'Filipino')]);
+  const paper = (['notebook', 'sheet', 'floor'] as const).flatMap((k) => [paperInstruction(k, 'English'), paperInstruction(k, 'Filipino')]);
   return [...paper, ...starters].some((s) => s.trim() === t);
 }
 
@@ -55,7 +58,7 @@ export function choiceOptions(items: SetItem[], i: number): string[] {
 
 /** What a child's finished lesson says about one paper activity: "Done on paper · checked 4 of 5". */
 export function paperLine(p: PaperWork): string {
-  const where = 'Done on paper';
+  const where = p.own ? 'Written on the phone' : 'Done on paper';
   const mins = Math.max(1, Math.round(p.seconds / 60));
   const checked = p.checked === undefined ? 'not checked yet' : `checked: ${p.checked} of ${p.items} right`;
   return `${p.title || 'Activity'} · ${where} in ${mins} min · ${checked}`;

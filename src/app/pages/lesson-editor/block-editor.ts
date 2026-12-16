@@ -6,6 +6,8 @@ import { AffirmBlock, Block, BlockType, SetBlock, SetItem, SetKind } from '../..
 import { AFFIRM_POSE_INFO, AFFIRM_STARTERS, affirmPose } from '../../core/affirm';
 import { KINDS, OBJECTS, buildItem, finishSet, kindInfo, nextItem, unevenShare } from '../../core/number-activities';
 import { BUILD_GAP, buildEnds, eachOf, isSum, isTarl, minutesLabel, othersOf, placed, shownAnswer, splitSyllables, tarlProblem } from '../../core/tarl-activities';
+import { PATTERNS, isFloorGame, isTimes } from '../../core/tarl-boards';
+import { isOwn } from '../../core/own-words';
 import { Confirm } from '../../core/confirm';
 import { MediaTrash } from '../../core/media-trash';
 import { subjectIcon } from '../../core/subjects';
@@ -46,7 +48,7 @@ const ITEM_NAME: Record<BlockType, string> = {
       <div class="block" [class.land]="k === landing()">
         @let info = blockInfo[b.type];
         <div class="bh">
-          <i>{{ info.icon }}</i>{{ info.label }}<span class="hint">{{ b.type === 'set' && b.where === 'paper' ? 'Numbered questions, written in a notebook or on paper' : info.hint }}</span>
+          <i>{{ info.icon }}</i>{{ info.label }}<span class="hint">{{ b.type !== 'set' || b.where !== 'paper' ? info.hint : b.paper === 'phone' ? 'In the child’s own words; you read and check them' : b.paper === 'floor' ? 'A game on the floor; the phone calls' : 'Numbered questions, written in a notebook or on paper' }}</span>
           @if (blocks().length > 1) {
             <span class="tools">
               <button type="button" class="tool" (click)="moveBlock(k, -1)" [disabled]="first" [attr.aria-label]="'Move ' + info.label + ' up'">
@@ -249,16 +251,26 @@ const ITEM_NAME: Record<BlockType, string> = {
             <div class="where">
               <span class="fl-l" [id]="'where-' + k">Where the child answers</span>
               <div class="seg" role="group" [attr.aria-labelledby]="'where-' + k">
-                <button type="button" [class.on]="s.where !== 'paper'" [attr.aria-pressed]="s.where !== 'paper'" (click)="setWhere(k, null)">
+                <button type="button" [class.on]="placeOf(s) === 'phone'" [attr.aria-pressed]="placeOf(s) === 'phone'" (click)="setWhere(k, null)">
                   <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9" /><path d="M10.5 18.5h3" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" /></svg>
                   On the phone
                 </button>
-                <button type="button" [class.on]="s.where === 'paper'" [attr.aria-pressed]="s.where === 'paper'" (click)="setWhere(k, s.paper ?? 'notebook')">
+                <button type="button" [class.on]="placeOf(s) === 'paper'" [attr.aria-pressed]="placeOf(s) === 'paper'" (click)="setWhere(k, s.paper === 'sheet' ? 'sheet' : 'notebook')">
                   <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h9l3 3v14H6z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" /><path d="M9 10h6M9 13.5h6M9 17h4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" /></svg>
                   On paper
                 </button>
+                @if (floorGame(kd)) {
+                  <button type="button" [class.on]="placeOf(s) === 'floor'" [attr.aria-pressed]="placeOf(s) === 'floor'" (click)="setWhere(k, 'floor')">
+                    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 9.3h16M4 14.700h16M9.300 4v16M14.700 4v16" fill="none" stroke="currentColor" stroke-width="1.800" /></svg>
+                    On the floor
+                  </button>
+                }
               </div>
-              @if (s.where === 'paper') {
+              @if (placeOf(s) === 'floor') {
+                <p class="where-hint">A real game at home: the phone shows the family AHA’s steps and calls each {{ kd === 'jump' ? 'number' : 'letter' }}. The child taps <b>TAPOS NA!</b> after the game.</p>
+              } @else if (own(kd) && placeOf(s) === 'phone') {
+                <p class="where-hint">The child answers in their own words on the phone. Nothing is marked wrong: you read it in Results and record your check.</p>
+              } @else if (s.where === 'paper') {
                 <label class="fl paper-kind">
                   <span class="fl-l">Written in</span>
                   <select class="select" (change)="setWhere(k, paperOf(val($event)))">
@@ -275,7 +287,7 @@ const ITEM_NAME: Record<BlockType, string> = {
               <div class="notice" role="status">
                 <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8" /><path d="M10.5 18.5h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
                 @if (s.where === 'paper') {
-                  <p>Now done <b>on paper</b> ({{ s.paper === 'sheet' ? 'activity sheet' : 'notebook' }}). See what the child sees on the phone.</p>
+                  <p>Now done <b>{{ s.paper === 'phone' ? 'on the phone' : s.paper === 'floor' ? 'on the floor' : 'on paper' }}</b>@if (placeOf(s) === 'paper') { ({{ s.paper === 'sheet' ? 'activity sheet' : 'notebook' }}) }. See what the child sees on the phone.</p>
                 } @else {
                   <p>Answer type changed to <b>{{ label(s.answer) }}</b>. See how the child will answer it on the phone.</p>
                 }
@@ -297,7 +309,7 @@ const ITEM_NAME: Record<BlockType, string> = {
               <!-- The questions of a number activity: the teacher types the numbers; the words and 3 choices are made from them. -->
               <div class="kitems">
                 @for (it of s.items; track $index; let i = $index) {
-                  @let trouble = s.where === 'paper' ? '' : problemOf(kd, it);
+                  @let trouble = placeOf(s) === 'paper' && !own(kd) ? '' : problemOf(kd, it);
                   <div class="kitem" [class.warn]="(kd === 'share' && uneven(it)) || !!trouble">
                     <span class="kn">{{ it.n }}.</span>
                     <div class="kfields">
@@ -360,6 +372,145 @@ const ITEM_NAME: Record<BlockType, string> = {
                           <label>Correct answer <input class="input sm n" inputmode="numeric" [value]="it.answer" (input)="setKindItem(k, i, { answer: val($event) }, false)" placeholder="9" /></label>
                         }
                         <!-- AHA's TaRL activities: the teacher writes the number or the word; the cards and the choices come from it. -->
+                        @case ('toss') {
+                          <label>First number <input class="input sm n" type="number" min="0" max="99" [value]="it.total" (change)="typed(k, i, 'total', $event)" placeholder="6" /></label>
+                          <label>Add, take away or times
+                            <select class="select sm" (change)="setOp(k, i, val($event))">
+                              <option value="add" [selected]="(it.op ?? 'add') === 'add'">Add (dagdag)</option>
+                              <option value="take" [selected]="it.op === 'take'">Take away (bawas)</option>
+                              <option value="times" [selected]="it.op === 'times'">Times (pagpaparami)</option>
+                            </select>
+                          </label>
+                          <label>Second number <input class="input sm n" type="number" min="0" max="10" [value]="it.take" (change)="typed(k, i, 'take', $event)" placeholder="5" /></label>
+                          <span class="ans-chip">Answer: {{ it.answer }}</span>
+                        }
+                        @case ('table') {
+                          <label>What the child does
+                            <select class="select sm" (change)="setAsk(k, i, val($event))">
+                              <option value="read" [selected]="it.ask === 'read'">Reads the whole table</option>
+                              <option value="fill" [selected]="it.ask === 'fill'">Fills in a blank</option>
+                            </select>
+                          </label>
+                          <label>Table of (1 to 10) <input class="input sm n" type="number" min="1" max="10" [value]="it.total" (change)="typed(k, i, 'total', $event)" placeholder="2" /></label>
+                          @if (it.ask !== 'read') {
+                          <label>Times (1 to 10) <input class="input sm n" type="number" min="1" max="10" [value]="it.take" (change)="typed(k, i, 'take', $event)" placeholder="4" /></label>
+                          <span class="ans-chip">Answer: {{ it.answer }}</span>
+                          } @else { <span class="shown">{{ shownAs(kd, it.answer) }}</span> }
+                        }
+                        @case ('divchart') {
+                          <label>Number to divide (1 to 100) <input class="input sm n" type="number" min="1" max="100" [value]="it.total" (change)="typed(k, i, 'total', $event)" placeholder="20" /></label>
+                          <label>Divide by (1 to 10) <input class="input sm n" type="number" min="1" max="10" [value]="it.groups" (change)="typed(k, i, 'by', $event)" placeholder="4" /></label>
+                          <span class="ans-chip">Answer: {{ it.answer }}</span>
+                        }
+                        @case ('divmoney') {
+                          <label>Pesos to share (10 to 99) <input class="input sm n" type="number" min="10" max="99" [value]="it.total" (change)="typed(k, i, 'total', $event)" placeholder="35" /></label>
+                          <label>Children (2 to 9) <input class="input sm n" type="number" min="2" max="9" [value]="it.groups" (change)="typed(k, i, 'by', $event)" placeholder="4" /></label>
+                          <span class="ans-chip">Each gets: {{ it.answer }}</span>
+                          <label class="grow">Story the child reads (optional) <input class="input sm" maxlength="300" [value]="it.prompt" (input)="setKindItem(k, i, { prompt: val($event) }, false)" placeholder="e.g. May ₱35. Hatiin ito sa 4 na bata." /></label>
+                        }
+                        @case ('jump') {
+                          <label>The game
+                            <select class="select sm" (change)="setAsk(k, i, val($event))">
+                              <option value="jump" [selected]="it.ask === 'jump'">Jump: one number</option>
+                              <option value="twister" [selected]="it.ask === 'twister'">Twister: four numbers</option>
+                            </select>
+                          </label>
+                          <label class="">{{ it.ask === 'twister' ? 'Four numbers, 1 to 9' : 'Number, 1 to 9' }} <input class="input sm" maxlength="20" [value]="shownAs(kd, it.answer)" (change)="typed(k, i, 'answer', $event)" placeholder="7" /></label>
+                          <span class="shown">The phone calls: {{ oneLine(it.prompt) }}</span>
+                        }
+                        @case ('letterjump') {
+                          <label>The game
+                            <select class="select sm" (change)="setAsk(k, i, val($event))">
+                              <option value="jump" [selected]="it.ask === 'jump'">Jump: one letter</option>
+                              <option value="twister" [selected]="it.ask === 'twister'">Twister: four letters</option>
+                            </select>
+                          </label>
+                          <label class="">{{ it.ask === 'twister' ? 'Four letters or syllables' : 'Letter or syllable' }} <input class="input sm" maxlength="40" [value]="shownAs(kd, it.answer)" (change)="typed(k, i, 'answer', $event)" placeholder="M" /></label>
+                          <span class="shown">In the box: {{ (it.cards ?? []).join(' ') }}</span>
+                        }
+                        @case ('wheel') {
+                          <label>What the child does
+                            <select class="select sm" (change)="setAsk(k, i, val($event))">
+                              <option value="count" [selected]="it.ask === 'count'">Counts the stones</option>
+                              <option value="make" [selected]="it.ask === 'make'">Makes the number</option>
+                            </select>
+                          </label>
+                          <label>Number (1 to 900) <input class="input sm n" type="number" min="1" max="900" [value]="it.answer" (change)="typed(k, i, 'answer', $event)" placeholder="203" /></label>
+                          <span class="shown">{{ placesOf(it) }}</span>
+                        }
+                        @case ('expchart') {
+                          <label>How it is read
+                            <select class="select sm" (change)="setAsk(k, i, val($event))">
+                              @for (p of patterns; track p.key) { <option [value]="p.key" [selected]="it.ask === p.key">{{ p.en }} {{ p.arrow }}</option> }
+                            </select>
+                          </label>
+                          <label>The chart has
+                            <select class="select sm" (change)="typed(k, i, 'by', $event)">
+                              <option value="2" [selected]="it.groups === 2">Tens and ones</option>
+                              <option value="3" [selected]="it.groups === 3">Hundreds, tens and ones</option>
+                              <option value="4" [selected]="it.groups === 4">Thousands to ones</option>
+                            </select>
+                          </label>
+                          <label>First row (1 to 9) <input class="input sm n" type="number" min="1" max="9" [value]="it.total" (change)="typed(k, i, 'total', $event)" placeholder="1" /></label>
+                          <label>Last row (1 to 9) <input class="input sm n" type="number" min="1" max="9" [value]="it.take" (change)="typed(k, i, 'take', $event)" placeholder="4" /></label>
+                          <span class="shown">The child reads: {{ shownAs(kd, it.answer) }}</span>
+                        }
+                        @case ('diary') {
+                          <label>What the child does
+                            <select class="select sm" (change)="setAsk(k, i, val($event))">
+                              <option value="find" [selected]="it.ask === 'find'">Finds a number</option>
+                              <option value="own" [selected]="it.ask === 'own'">Tells a favorite number</option>
+                            </select>
+                          </label>
+                          <label>{{ it.ask === 'own' ? 'Your favorite number' : 'Number to find' }} (1 to 99) <input class="input sm n" type="number" min="1" max="99" [value]="it.answer" (change)="typed(k, i, 'answer', $event)" placeholder="24" /></label>
+                          <span class="shown">{{ it.prompt }}</span>
+                        }
+                        @case ('basket') {
+                          @let ot = others(it);
+                          <label>Letter on the card <input class="input sm n" maxlength="4" [value]="it.cards?.[0] ?? ''" (change)="setCards(k, i, val($event))" placeholder="P" /></label>
+                          <label class="">Word that starts with it <input class="input sm" maxlength="60" [value]="it.answer" (input)="setChoice(k, i, 'answer', val($event))" placeholder="e.g. pusa" /></label>
+                          <label class="">Other word 1 <input class="input sm" maxlength="60" [value]="ot[0]" (input)="setChoice(k, i, 0, val($event))" placeholder="e.g. mata" /></label>
+                          <label class="">Other word 2 <input class="input sm" maxlength="60" [value]="ot[1]" (input)="setChoice(k, i, 1, val($event))" placeholder="e.g. bola" /></label>
+                        }
+                        @case ('tictac') {
+                          <label class="">Two letters or two syllables <input class="input sm" maxlength="20" [value]="(it.cards ?? []).join(', ')" (change)="setCards(k, i, val($event))" placeholder="e.g. A, M" /></label>
+                          <span class="shown">After the game, the child writes a word with each one.</span>
+                        }
+                        @case ('lettermap') {
+                          <label>Letter in the middle <input class="input sm n" maxlength="4" [value]="it.cards?.[0] ?? ''" (change)="setCards(k, i, val($event))" placeholder="B" /></label>
+                          <label>How many words (1 to 8) <input class="input sm n" type="number" min="1" max="8" [value]="it.count" (change)="typed(k, i, 'count', $event)" placeholder="3" /></label>
+                        }
+                        @case ('talk') {
+                          <label class="grow wide">Your short story (optional)
+                            <textarea class="textarea sm" rows="3" maxlength="1500" [value]="it.text ?? ''" (input)="setKindItem(k, i, { text: val($event) }, false)" placeholder="e.g. Noong Sabado, nagluto kami ni Lola ng ginataan. Ang saya namin!"></textarea>
+                          </label>
+                          <label class="grow wide">Question for the child <input class="input sm" maxlength="300" [value]="it.prompt" (input)="setKindItem(k, i, { prompt: val($event) }, false)" placeholder="e.g. Ano ang masayang ginawa ninyo ng pamilya mo?" /></label>
+                          <label class="grow">Words to begin with (optional) <input class="input sm" maxlength="120" [value]="it.hint ?? ''" (input)="setKindItem(k, i, { hint: val($event) }, false)" placeholder="e.g. Masaya ako dahil …" /></label>
+                        }
+                        @case ('picture') {
+                          <label class="grow wide">Question about the picture <input class="input sm" maxlength="300" [value]="it.prompt" (input)="setKindItem(k, i, { prompt: val($event) }, false)" placeholder="e.g. Ano ang nakikita mo sa larawan?" /></label>
+                          <label>Words to write (1 to 8) <input class="input sm n" type="number" min="1" max="8" [value]="it.count" (change)="typed(k, i, 'count', $event)" placeholder="3" /></label>
+                          <label>Sentences (0 to 3) <input class="input sm n" type="number" min="0" max="3" [value]="it.groups ?? 0" (change)="typed(k, i, 'sentences', $event)" placeholder="1" /></label>
+                          <span class="shown">The picture goes on this page, below.</span>
+                        }
+                        @case ('wordmap') {
+                          <label class="grow">Words the child chooses from, with commas between <input class="input sm" maxlength="140" [value]="(it.cards ?? []).join(', ')" (change)="setCards(k, i, val($event))" placeholder="e.g. ulan, araw, bulaklak" /></label>
+                          <label>Words to add (1 to 8) <input class="input sm n" type="number" min="1" max="8" [value]="it.count" (change)="typed(k, i, 'count', $event)" placeholder="4" /></label>
+                          <label>Sentences (0 to 3) <input class="input sm n" type="number" min="0" max="3" [value]="it.groups ?? 0" (change)="typed(k, i, 'sentences', $event)" placeholder="1" /></label>
+                        }
+                        @case ('whatsnext') {
+                          <label class="grow wide">First sentence of the story <input class="input sm" maxlength="300" [value]="it.text ?? ''" (input)="setKindItem(k, i, { text: val($event) }, false)" placeholder="e.g. Isang umaga, naglakad si Lita papunta sa ilog." /></label>
+                          <label>Sentences to add (1 to 8) <input class="input sm n" type="number" min="1" max="8" [value]="it.count" (change)="typed(k, i, 'count', $event)" placeholder="4" /></label>
+                          <span class="shown">The child and someone at home take turns.</span>
+                        }
+                        @case ('paragraph') {
+                          <label class="grow wide">Text the child reads
+                            <textarea class="textarea sm" rows="4" maxlength="1500" [value]="it.text ?? ''" (input)="setKindItem(k, i, { text: val($event) }, false)" placeholder="e.g. Buhay ang mga halaman. Kailangan nila ang araw at tubig para lumaki."></textarea>
+                          </label>
+                          <label class="">Its main idea, in one word (others after commas) <input class="input sm" maxlength="200" [value]="wordsOf(it)" (input)="setWords(k, i, val($event))" placeholder="e.g. halaman" /></label>
+                          <label>Words to add (1 to 8) <input class="input sm n" type="number" min="1" max="8" [value]="it.count" (change)="typed(k, i, 'count', $event)" placeholder="5" /></label>
+                          <label>Sentences (1 to 5) <input class="input sm n" type="number" min="1" max="5" [value]="it.groups" (change)="typed(k, i, 'sentences', $event)" placeholder="3" /></label>
+                        }
                         @case ('chart') {
                           <label>Number to find (1 to 100) <input class="input sm n" type="number" min="1" max="100" [value]="it.answer" (change)="typed(k, i, 'answer', $event)" placeholder="34" /></label>
                           <span class="shown">The child reads: {{ oneLine(it.prompt) }}</span>
@@ -378,7 +529,13 @@ const ITEM_NAME: Record<BlockType, string> = {
                           <span class="shown">{{ placesOf(it) }}</span>
                         }
                         @case ('mindmap') {
-                          <label>Number in the middle (2 to 20) <input class="input sm n" type="number" min="2" max="20" [value]="it.total" (change)="typed(k, i, 'total', $event)" placeholder="12" /></label>
+                          <label>The pairs
+                            <select class="select sm" (change)="setPairs(k, i, val($event))">
+                              <option value="add" [selected]="it.op !== 'times'">Add up (6 + 4)</option>
+                              <option value="times" [selected]="it.op === 'times'">Multiply (6 × 2)</option>
+                            </select>
+                          </label>
+                          <label>Number in the middle <input class="input sm n" type="number" min="1" [max]="it.op === 'times' ? 100 : 20" [value]="it.total" (change)="typed(k, i, 'total', $event)" placeholder="12" /></label>
                           <label>Number shown <input class="input sm n" type="number" min="0" [max]="it.total ?? 20" [value]="it.take" (change)="typed(k, i, 'take', $event)" placeholder="9" /></label>
                           <span class="ans-chip">Missing number: {{ it.answer }}</span>
                         }
@@ -427,6 +584,14 @@ const ITEM_NAME: Record<BlockType, string> = {
                           <label>Other word 2 <input class="input sm" maxlength="60" [value]="ot[1]" (input)="setChoice(k, i, 1, val($event))" placeholder="e.g. nagbabasa" /></label>
                         }
                       }
+                      @if (times(kd)) {
+                        <label>First number <input class="input sm n" type="number" min="1" [max]="kd === 'zeros' ? 9999 : kd === 'ladder' ? 10 : 99" [value]="it.total" (change)="typed(k, i, 'total', $event)" placeholder="25" /></label>
+                        <label>Times <input class="input sm n" type="number" min="1" [max]="kd === 'zeros' ? 999 : kd === 'ladder' ? 10 : 9" [value]="it.take" (change)="typed(k, i, 'take', $event)" placeholder="4" /></label>
+                        <span class="ans-chip">Answer: {{ it.answer }}</span>
+                        @if (kd === 'frame' || kd === 'box') {
+                          <label class="grow">Story the child reads (optional) <input class="input sm" maxlength="300" [value]="it.prompt" (input)="setKindItem(k, i, { prompt: val($event) }, false)" placeholder="e.g. May 4 na kahon. 25 lapis ang bawat isa. Ilan lahat?" /></label>
+                        }
+                      }
                       @if (twoNumbers(kd)) {
                         <label>First number <input class="input sm n" type="number" min="0" [max]="kd === 'addmoney' ? 999 : kd === 'oral' && it.op !== 'take' ? 9 : 99" [value]="it.total" (change)="typed(k, i, 'total', $event)" placeholder="27" /></label>
                         <label>Add or take away
@@ -444,7 +609,7 @@ const ITEM_NAME: Record<BlockType, string> = {
                       @if (trouble) { <span class="warn-text">{{ trouble }}.</span> }
                       @if (it.choices?.length && !tarl(kd)) { <span class="choices-chip">Choices: {{ it.choices!.join(' · ') }}</span> }
                       @if (kd === 'share' && uneven(it)) { <span class="warn-text">{{ it.total }} does not share evenly onto {{ it.groups }} plates.</span> }
-                      @if (recordLabel(kd); as rl) {
+                      @if (recordLabel(kd, it); as rl) {
                         <pl-voice-recorder class="krec" [audioId]="it.audioId" [label]="rl" hint="" (recorded)="onItemRecorded(k, i, $event)" (removed)="onItemRecordingRemoved(k, i)" />
                       }
                     </div>
@@ -636,6 +801,7 @@ const ITEM_NAME: Record<BlockType, string> = {
     .kfields { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; }
     .kfields label { display: grid; gap: 3px; font-size: 12px; font-weight: 700; color: var(--muted); }
     .kfields label.grow { flex: 1 1 240px; }
+    .kfields label.wide { flex-basis: 100%; }
     .input.sm, .select.sm { min-height: 34px; padding: 4px 8px; font-size: 14px; }
     .input.sm.n { width: 84px; text-align: center; font-weight: 700; }
     .textarea.sm { min-height: 0; padding: 6px 8px; font-size: 14px; }
@@ -767,7 +933,34 @@ export class BlockEditor {
   }
 
   setOp(k: number, i: number, v: string): void {
-    this.setKindItem(k, i, { op: v === 'take' ? 'take' : 'add' });
+    this.setKindItem(k, i, { op: v === 'take' || v === 'times' ? v : 'add' });
+  }
+
+  /** Mind Map: pairs that add up, or (for the tables) pairs that multiply. */
+  setPairs(k: number, i: number, v: string): void {
+    this.setKindItem(k, i, v === 'times' ? { op: 'times', total: 12, take: 6 } : { op: undefined, total: 10, take: 6 });
+  }
+
+  // ---------- The rest of AHA's activities (core/tarl-boards.ts, core/own-words.ts) ----------
+  readonly times = isTimes;
+  readonly own = isOwn;
+  readonly floorGame = isFloorGame;
+  readonly patterns = PATTERNS;
+
+  /** Where the child does it: on the phone (also in their own words), on paper, or on the floor with the family. */
+  placeOf(s: SetBlock): 'phone' | 'paper' | 'floor' {
+    return s.where !== 'paper' || s.paper === 'phone' ? 'phone' : s.paper === 'floor' ? 'floor' : 'paper';
+  }
+
+  setAsk(k: number, i: number, v: string): void {
+    this.setKindItem(k, i, { ask: v as SetItem['ask'] });
+  }
+
+  /** The letter on a card, the two letters of Tic Tac Toe, or the words of a mind map. */
+  setCards(k: number, i: number, text: string): void {
+    const words = this.blocks()[k];
+    const byComma = words?.type === 'set' && words.kind === 'wordmap';
+    this.setKindItem(k, i, { cards: text.split(byComma ? ',' : /[\s,]+/).map((w) => w.trim()).filter(Boolean) });
   }
 
   readonly shownAs = shownAnswer;
@@ -780,19 +973,39 @@ export class BlockEditor {
   }
 
   /** The teacher's voice a question can have, by what the child needs to hear ('' for the kinds that need none). */
-  recordLabel(kind: SetKind): string {
+  recordLabel(kind: SetKind, it: SetItem): string {
     switch (kind) {
+      case 'table':
+        return it.ask === 'read' ? 'Read the table aloud (optional); the numbers light up along your voice' : '';
+      case 'expchart':
+        return 'Read the numbers aloud in this pattern (optional); they light up along your voice';
+      case 'jump':
+        return it.ask === 'twister' ? '' : 'Call the number (optional)';
+      case 'letterjump':
+        return it.ask === 'twister' ? '' : 'Call the letter by its name or sound (optional)';
+      case 'tictac':
+        return 'Say the two sounds (optional)';
+      case 'talk':
+        return 'Tell your story and ask the question (optional)';
+      case 'whatsnext':
+        return 'Read the first sentence aloud (optional)';
+      case 'paragraph':
+        return 'Read the text aloud (optional)';
       case 'hear':
         return 'Record the number (optional)';
       case 'story':
       case 'nine':
       case 'addsticks':
       case 'addmoney':
+      case 'frame':
+      case 'box':
+      case 'divmoney':
         return 'Read the story aloud (optional)';
       case 'syllables':
       case 'rhyme':
         return 'Say the word (optional)';
       case 'flip':
+      case 'basket':
         return 'Say the letter and its sound (optional)';
       case 'correct':
         return 'Read the sentence aloud (optional)';
@@ -810,7 +1023,7 @@ export class BlockEditor {
   }
 
   /** A field of a TaRL question was left: the question is made again from it, and the field shows what was kept. */
-  typed(k: number, i: number, field: 'answer' | 'prompt' | 'total' | 'take' | 'groups' | 'each' | 'syllables', e: Event): void {
+  typed(k: number, i: number, field: 'answer' | 'prompt' | 'total' | 'take' | 'groups' | 'each' | 'syllables' | 'by' | 'count' | 'sentences', e: Event): void {
     const box = e.target as HTMLInputElement;
     const set = this.blocks()[k];
     if (set?.type !== 'set') return;
@@ -826,9 +1039,14 @@ export class BlockEditor {
             ? { groups: ten, total: ten * eachOf(it) }
             : field === 'each'
               ? { total: ten * (it.groups ?? 1) }
-              : { [field]: n };
+              : field === 'by' || field === 'sentences'
+                ? { groups: Math.max(0, Math.min(10, Math.round(n) || 0)) }
+                : { [field]: n };
     const made = buildItem((set.kind ?? 'practice') as SetKind, { ...it, ...patch }, this.english());
-    box.value = String(field === 'each' ? eachOf(made) : field === 'syllables' ? shownAnswer('syllables', made.answer) : (made[field] ?? ''));
+    const many = field === 'answer' && (set.kind === 'jump' || set.kind === 'letterjump');
+    box.value = String(
+      field === 'each' ? eachOf(made) : field === 'syllables' ? shownAnswer('syllables', made.answer) : many ? shownAnswer(set.kind, made.answer) : field === 'by' || field === 'sentences' ? (made.groups ?? 0) : (made[field] ?? ''),
+    );
     this.setKindItem(k, i, patch);
   }
 
@@ -942,7 +1160,10 @@ export class BlockEditor {
    */
   setWhere(k: number, paper: PaperKind | null): void {
     const current = this.blocks()[k];
-    if (current?.type !== 'set' || (paper === null && current.where !== 'paper')) return;
+    if (current?.type !== 'set') return;
+    // The talking and writing activities are always checked by the teacher: "on the phone" is one more place to write.
+    if (paper === null && isOwn(current.kind)) paper = 'phone';
+    if ((paper === null && current.where !== 'paper') || (current.where === 'paper' && (current.paper ?? 'notebook') === paper)) return;
     const starters = KINDS.flatMap((x) => [x.instruction, x.en?.instruction ?? '']).filter(Boolean);
     this.update(k, (b) => {
       const s = b as unknown as SetBlock;
@@ -954,7 +1175,7 @@ export class BlockEditor {
       } else {
         s.where = 'paper';
         s.paper = paper;
-        if (!ownWords) s.instruction = paperInstruction(paper, this.language());
+        if (!ownWords) s.instruction = paper === 'phone' ? (this.english() && kindInfo(s.kind).en?.instruction) || kindInfo(s.kind).instruction : paperInstruction(paper, this.language());
       }
     });
     this.noticeAt.set(k);

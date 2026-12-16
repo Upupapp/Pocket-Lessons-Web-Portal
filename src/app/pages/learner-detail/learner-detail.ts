@@ -20,6 +20,7 @@ import { GivenCardDialog, GivenTest } from '../../shared/given-card';
 import { LevelChips } from '../../shared/level-chips';
 import { MoveDialog } from '../../shared/move-dialog';
 import { NameCheckBox } from '../../shared/name-check';
+import { OwnWords } from '../../shared/own-words-list';
 import { PaperCheck } from '../../shared/paper-check';
 import { SentWorkList } from '../../shared/sent-work-list';
 
@@ -65,7 +66,7 @@ interface CheckLine {
 /** Learner profile with the path of each literacy program, moves, reading speed and check history (WEB-03). */
 @Component({
   selector: 'pl-learner-detail',
-  imports: [RouterLink, DatePipe, FormsModule, LineChart, FormDialog, GivenCardDialog, LevelChips, MoveDialog, NameCheckBox, PaperCheck, SentWorkList],
+  imports: [RouterLink, DatePipe, FormsModule, LineChart, FormDialog, GivenCardDialog, LevelChips, MoveDialog, NameCheckBox, OwnWords, PaperCheck, SentWorkList],
   template: `
     @if (learner(); as l) {
       <a routerLink="/app/learners" class="back tap-area">← All learners</a>
@@ -209,7 +210,8 @@ interface CheckLine {
                     <!-- Activities done on paper: the teacher records how many were right after checking the paper. -->
                     @for (w of r.paper; track w.page) {
                       <span class="paper small">
-                        <span>📝 {{ w.title || 'Activity' }} · done on paper in {{ mins(w.seconds) }}</span>
+                        <span>📝 {{ w.title || 'Activity' }} · {{ w.own ? 'in the child’s own words' : 'done on paper' }} in {{ mins(w.seconds) }}</span>
+                        @if (w.own; as own) { <pl-own-words class="own" [own]="own" /> }
                         <pl-paper-check [resultId]="r.id" [page]="w.page" [items]="w.items" [checked]="w.checked" [activity]="w.title" />
                       </span>
                     }
@@ -307,6 +309,7 @@ interface CheckLine {
     .tag { font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--cream-2); color: var(--muted); }
     .now-tag { background: var(--accent-tint); color: var(--title); border: 1px solid var(--accent-tint-2); }
     .timed { display: block; margin-top: 2px; color: var(--muted); }
+    .own { flex-basis: 100%; }
     .paper { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 4px; color: var(--ink-2); }
     .progress { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
     .p-box { display: grid; gap: 2px; align-content: start; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--white); }

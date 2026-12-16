@@ -393,6 +393,7 @@ export class LessonEditor {
       publishLabel: this.publishLabel(),
       publishDisabled: this.publishState() === 'published',
       checkpoint: this.isCheckpoint(),
+      math: l?.subject === 'math',
     };
   });
   readonly publishLabel = computed(() => {
@@ -1626,6 +1627,11 @@ export class LessonEditor {
   /** The word timing, with the new recording when one was made with it (it replaces the old one). */
   onTimingSaved(index: number, e: { timings: number[]; recording?: Recording }): void {
     this.patchPage(index, e.recording ? { ...e.recording, voice: undefined, timings: e.timings } : { timings: e.timings });
+  }
+
+  /** Picture Reading: the page needs the picture the child looks at. */
+  readsPicture(p: LessonPage): boolean {
+    return !!p.blocks?.some((b) => b.type === 'set' && b.kind === 'picture');
   }
 
   async onPicture(index: number, event: Event): Promise<void> {
