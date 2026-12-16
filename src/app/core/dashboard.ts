@@ -12,6 +12,7 @@ import type { LinePoint } from '../shared/charts/line-chart';
 import { AlpRound, ALP_ROUND_NAME } from './alpabasa';
 import { ROUND_NAME, Round } from './aha-cards';
 import { Literacy, levelText, programOfCheck } from './literacy';
+import { formalName } from './admin-models';
 import { Assessment, Learner, Lesson, LessonResult, NUMERACY_LEVELS } from './models';
 
 // ---------------------------------------------------------------- trackers
@@ -243,7 +244,7 @@ export interface RecentAssessment {
  * and Alpabasa (each round's latest result, from the register), newest first.
  */
 export function recentAssessments(learners: Learner[], assessments: Assessment[], reg: AssessRegister | null, n = 6): RecentAssessment[] {
-  const name = new Map(learners.map((l) => [l.id, l.name]));
+  const name = new Map(learners.map((l) => [l.id, formalName(l)]));
   const kids = new Map(learners.map((l) => [l.id, l]));
   const out: RecentAssessment[] = assessments
     .filter((a) => name.has(a.learnerId))
@@ -295,7 +296,7 @@ export interface PaperToCheck {
 
 /** Activities children did on paper that the teacher has not checked yet, newest first. */
 export function paperToCheck(results: LessonResult[], learners: Learner[], lessons: Lesson[]): PaperToCheck[] {
-  const name = new Map(learners.map((l) => [l.id, l.name]));
+  const name = new Map(learners.map((l) => [l.id, formalName(l)]));
   const title = new Map(lessons.map((l) => [l.id, l.title]));
   return results
     .filter((r) => name.has(r.learnerId))

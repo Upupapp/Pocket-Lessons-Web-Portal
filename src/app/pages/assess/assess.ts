@@ -26,7 +26,8 @@ import {
 import { ApiError, api, apiMode } from '../../core/api';
 import { Edited, ToolKey, ToolName, editedAt } from '../../core/assessment-tools';
 import { LADDER, LITERACY, Literacy, cellLevel, levelCell, levelIn, levelText, levelWord, levelsText, programOfCheck, programOfLanguage, stepOf } from '../../core/literacy';
-import { Assessment, LEVELS, LEVEL_HINT, Learner, Level, NUMERACY_LEVELS, NumeracyLevel, daysSince, levelIndex, uid } from '../../core/models';
+import { formalName } from '../../core/admin-models';
+import { Assessment, LEVELS, LEVEL_HINT, Learner, Level, NUMERACY_LEVELS, NumeracyLevel, daysSince, gradeText, levelIndex, uid } from '../../core/models';
 import { ProcessError, Processing, describeError } from '../../core/processing';
 import { downloadBlob } from '../../core/xlsx';
 import { WaveBand } from '../../shared/wave-band';
@@ -218,12 +219,12 @@ export class Assess {
         };
         // TaRL Literacy is one assessment: done with a level in Pagbasa or in Reading.
         const due = !(res.pagbasa || res.reading) || !res.numeracy || (round !== 'ml' && !res.alpabasa);
-        return { l, classes, res, due };
+        return { l, full: formalName(l), classes, res, due };
       })
-      .filter((r) => !q || r.l.name.toLowerCase().includes(q))
+      .filter((r) => !q || r.full.toLowerCase().includes(q) || `${r.l.name} ${r.l.surname ?? ''}`.toLowerCase().includes(q))
       .filter((r) => !cls || (cls === 'mine' ? r.classes.some((c) => mine.has(c.id)) : r.classes.some((c) => c.id === cls)))
       .filter((r) => !this.onlyDue() || r.due)
-      .sort((a, b) => a.l.name.localeCompare(b.l.name));
+      .sort((a, b) => a.full.localeCompare(b.full));
   });
   /** How many children of the filter have each assessment for the round (the same count as on the dashboard). */
   readonly regStats = computed(() =>
@@ -325,7 +326,7 @@ export class Assess {
   /** Who is assessed: the child, or the name on the tracker row. */
   readonly who = computed(() => {
     const l = this.learner();
-    if (l) return { name: l.name, sub: `Grade ${l.grade} · ${levelsText(l)}` };
+    if (l) return { name: formalName(l), sub: `${gradeText(l.grade)} · ${levelsText(l)}` };
     const t = this.target();
     return t ? { name: rowName(t), sub: t.lid ? t.sheetName : `Not in Students yet · ${t.sheetName}` } : null;
   });
@@ -346,6 +347,8 @@ export class Assess {
   private readonly timedProgram = signal<Literacy>('Pagbasa');
   readonly levelWord = levelWord;
   readonly levelsText = levelsText;
+  readonly gradeText = gradeText;
+  readonly full = formalName;
 
   /** A level as the tracker shows it: AHA's Filipino names on a TaRL Pagbasa tracker (the saved value stays English), and "Reading – Letter" for a child who moved on. */
   shown(v: string | null | undefined): string {
@@ -522,7 +525,7 @@ export class Assess {
         const l = id ? this.data.learner(id) : undefined;
         if (!l) return;
         if (mode === 'fluency' || mode === 'numeracy' || mode === 'alpabasa' || mode === 'placement') this.start(l.id, mode);
-        else this.findText.set(l.name);
+        else this.findText.set(formalName(l));
       });
     });
     // From the tracker page: once the lists are here, the tracker's list and the row's assessment for the round.

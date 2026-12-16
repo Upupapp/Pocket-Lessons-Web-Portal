@@ -8,7 +8,7 @@ import type { LinePoint } from '../shared/charts/line-chart';
 import type { SparkRow } from '../shared/charts/spark-list';
 import type { StackRow } from '../shared/charts/stacked-bars';
 import type { UpDownWeek } from '../shared/charts/updown-chart';
-import type { AdminCenter, AdminFamily, AdminStaff, AdminStudent, AuditEntry } from './admin-models';
+import { AdminCenter, AdminFamily, AdminStaff, AdminStudent, AuditEntry, formalName } from './admin-models';
 import { Literacy, Move, levelIn, levelWord, levelsText, moveWay } from './literacy';
 import { Assessment, LEVELS, Learner, daysSince, levelIndex } from './models';
 
@@ -101,7 +101,7 @@ export function childSpeedRows(learners: Learner[], speeds: Map<string, (number 
     .map((l) => {
       const points = speeds.get(l.id)!;
       const latest = [...points].reverse().find((v) => v !== null) ?? null;
-      return { id: l.id, name: l.name, level: levelsText(l), points, latest, change: changeOver(points) };
+      return { id: l.id, name: formalName(l), level: levelsText(l), points, latest, change: changeOver(points) };
     })
     .sort((a, b) => (a.change ?? 999) - (b.change ?? 999) || a.name.localeCompare(b.name));
 }

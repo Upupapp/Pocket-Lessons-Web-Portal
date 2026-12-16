@@ -266,8 +266,9 @@
           // Back in the class after a move: said on purpose, so a page left open since before the move cannot undo it.
           ...(r.back && !r.left ? { back: true } : {}),
           ...(r.lid ? { lid: r.lid } : {}),
-          // Added with "+ Add achiever" on a linked class sheet: the server makes them a child of the class (Plan 02).
-          ...(r.add && !r.lid && s.classId ? { add: true } : {}),
+          // Added with "+ Add achiever" on a linked class sheet: the server makes them a child of the class (Plan 02), or
+          // brings back the child the name check found. "other": another child with the name of one in Students.
+          ...(r.add && s.classId ? { add: true, ...(r.other ? { other: true } : {}) } : {}),
           ...(r.fam ? { fam: r.fam } : {}), ...(r.grp ? { grp: r.grp } : {}), ...(r.as && Object.keys(r.as).length ? { as: r.as } : {}),
         })),
       };
@@ -304,7 +305,7 @@
           const r = Array.isArray(names) ? rowAt(s, i, names[i]?.[0], names[i]?.[1] ?? '') : s.rows[i];
           if (r && !r.lid) { r.lid = lid; delete r.add; }
         });
-        for (const r of s.rows) { if (r.lid) delete r.add; delete r.back; }
+        for (const r of s.rows) { if (r.lid) { delete r.add; delete r.other; } delete r.back; }
       }
       lastDoc = JSON.stringify(toDoc());
     });
@@ -1635,6 +1636,7 @@
       const now = s.rows.indexOf(r);
       if (now !== i && SEL) selCell(SEL)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       toast(`Name changed: ${after}${now === i ? '' : ` · now No. ${now + 1}`}`, true);
+      void tellName(r);
     };
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); });
     inp.addEventListener('blur', () => finish(true));
@@ -1663,6 +1665,100 @@
     selCell(SEL)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
+  // ------------------------------------------------------------------ the name check (Plan 14, step 13; AHA's point 16)
+  // A typed name against AHA's Centralized Database and the children in Students: asked of the portal, which asks the
+  // server. No answer (no signal) gives null, so nobody is stopped by it. Not for the parents' groups.
+  const ASKS = new Map();
+  let askNo = 0;
+  if (DS === 'server') {
+    window.addEventListener('message', (e) => {
+      if (e.origin !== location.origin || !e.data || e.data.type !== 'names') return;
+      const tell = ASKS.get(e.data.no);
+      ASKS.delete(e.data.no);
+      if (tell) tell(e.data.found && Array.isArray(e.data.found.matches) ? e.data.found : null);
+    });
+  }
+  const checkName = (n) => new Promise((resolve) => {
+    if (DS !== 'server' || MEAL) { resolve(null); return; }
+    const no = ++askNo;
+    ASKS.set(no, resolve);
+    setTimeout(() => { ASKS.delete(no); resolve(null); }, 6000);
+    parent.postMessage({ type: 'names', no, name: n }, location.origin);
+  });
+  const nameId = (n) => [n.sur, n.first, n.mi].map(nameKey).join('|');
+  /** Another row of this tracker with the name, the open class first. With another M.I. it is another child. */
+  function onList(n, self) {
+    if (MEAL || !n.sur || !n.first) return null;
+    const mi = nameKey(n.mi), here = sec();
+    for (const s of [here, ...Object.values(S.secs).filter((x) => x !== here)]) {
+      const i = s.rows.findIndex((r) => r !== self && sameName(r, n.sur, n.first) && (!mi || !nameKey(r.mi) || nameKey(r.mi) === mi));
+      if (i >= 0) return { here: s === here, text: `${s === here ? 'On this list' : `On the list of ${s.name}`} already: No. ${i + 1}, ${fullName(s.rows[i])}.` };
+    }
+    return null;
+  }
+  /** A name corrected in its cell: a line says what was found. */
+  async function tellName(r) {
+    const n = { sur: r.sur, first: r.first, mi: r.mi }, on = onList(n, r);
+    if (on) { toast(on.text, true); return; }
+    const a = r.lid ? null : await checkName(n), m = a?.matches[0], at = sec()?.rows.indexOf(r) ?? -1;
+    if (!m || at < 0 || nameId(n) !== nameId(r)) return;
+    toast(a.state === 'found' ? `${m.name}: ${m.about}.` : `${a.state === 'several' ? `${a.matches.length} children have this name` : `A similar name is there: ${m.name}`}. Click No. ${at + 1} to choose who this is.`, true);
+  }
+  /**
+   * Under the name boxes of an achiever's pop-up: the same name on this tracker, and the children with the same or a
+   * similar name to choose from. One child with exactly this name is chosen already.
+   */
+  function nameCheck(d, r) {
+    const box = d.querySelector('.nck');
+    const read = () => ({ sur: $('#aSur').value.trim(), first: $('#aFirst').value.trim(), mi: normMi($('#aMi').value.trim()) });
+    let found = null, who = '', id = '', timer = 0, waiting = Promise.resolve();
+    const draw = () => {
+      const on = onList(read(), r), ask = found && found.matches.length;
+      const title = !ask ? '' : found.state === 'found' ? 'There is a child with this name' : found.state === 'several' ? `${found.matches.length} children have this name. Who is this?` : 'A similar name is there. Who is this?';
+      const choice = (v, name, about) => `<label><input type="radio" name="aWho" value="${esc(v)}"${who === v ? ' checked' : ''}><span><b>${esc(name)}</b><small>${esc(about)}</small></span></label>`;
+      box.innerHTML = (on ? `<div class="on">${ic('warn')}<span>${esc(on.text)}</span></div>` : '')
+        + (ask ? `<b class="t">${title}</b><div class="radios">${found.matches.map((m) => choice(m.id, m.name, m.about)).join('')}${choice('new', 'Another child', 'The name stays as typed')}</div>` : found ? '<b class="t">Not found: a new name</b>' : '')
+        + (found ? `<small>${esc(found.text)}</small>` : '');
+      box.hidden = !box.innerHTML;
+      box.classList.toggle('ask', !!on || (!!ask && !who));
+    };
+    const look = () => {
+      const n = read();
+      if (nameId(n) === id) return;
+      id = nameId(n); found = null; who = '';
+      draw();
+      clearTimeout(timer);
+      if (!n.sur || !n.first || r?.lid) return;
+      const mine = id;
+      waiting = new Promise((done) => {
+        timer = setTimeout(async () => {
+          const a = await checkName(n);
+          if (mine === id && d.isConnected) { found = a; who = a?.state === 'found' ? a.matches[0].id : ''; draw(); }
+          done();
+        }, 350);
+      });
+    };
+    for (const f of ['#aSur', '#aFirst', '#aMi']) $(f).addEventListener('input', look);
+    box.addEventListener('change', (e) => {
+      who = e.target.value;
+      const m = found.matches.find((x) => x.id === who);
+      // The row takes the name as the Centralized Database has it.
+      if (m && m.sur) { $('#aSur').value = m.sur; $('#aFirst').value = m.first; if (m.mi) $('#aMi').value = normMi(m.mi); }
+      id = nameId(read());
+      draw();
+      box.querySelector(`input[value="${CSS.escape(who)}"]`)?.focus();
+    });
+    look();
+    return {
+      /** The child chosen; "new" for another child; '' when nothing was found. Waits for an answer on its way. */
+      async answer() {
+        await Promise.race([waiting, new Promise((t) => setTimeout(t, 3000))]);
+        const ask = found && found.matches.length;
+        return { who: ask ? who : '', open: !!ask && !who, child: ask ? found.matches.find((m) => m.id === who) || null : null };
+      },
+    };
+  }
+
   // ------------------------------------------------------------------ an achiever: add, details, Dropped, remove
   function achieverDialog(i, want) {
     const s = sec(), isNew = i == null, r = isNew ? { sur: '', first: '', mi: '' } : s.rows[i];
@@ -1678,6 +1774,7 @@
       <div class="row3"><label class="flabel">Surname<input class="field" id="aSur" value="${esc(r.sur)}" maxlength="80"></label>
         <label class="flabel">First Name<input class="field" id="aFirst" value="${esc(r.first)}" maxlength="80"></label>
         <label class="flabel">M.I.<input class="field" id="aMi" value="${esc(r.mi)}" maxlength="10"></label></div>
+      <div class="nck" aria-live="polite" hidden></div>
       <label class="flabel">In the class from<input class="field" type="date" id="aJoin" value="${joinedDefault}"><span class="hint">Leave it empty if they were there from the first class (${long(firstDay)}).</span></label>
       ${isNew ? '' : `<span class="flabel">Status</span>
         <div class="radios">${(isMoved ? [['in', 'Back in this class'], ['moved', `Moved${r.why ? ` ${esc(r.why.replace(/^To /, 'to '))}` : ''}, from ${long(r.left)}`]] : [['in', 'In the class'], ...Object.entries(OUT)]).map(([v, t]) => `<label><input type="radio" name="aSt" value="${v}" ${st0 === v ? 'checked' : ''}> ${t}</label>`).join('')}</div>
@@ -1691,6 +1788,8 @@
         <button class="btn ghost" data-x="close">Cancel</button><button class="btn primary" data-x="save">${isNew ? `Add ${WHO}` : 'Save'}</button></div>`);
     d.addEventListener('change', (e) => { const box = d.querySelector('.aout'); if (e.target.name === 'aSt' && box) box.hidden = e.target.value === 'in'; });
     if (want) setTimeout(() => $('#aWhy')?.focus(), 0);
+    const names = nameCheck(d, isNew ? null : r);
+    let twice = '';
     d.addEventListener('click', async (e) => {
       const x = e.target.closest('[data-x]');
       if (!x || x.disabled) return;
@@ -1721,9 +1820,20 @@
       if (out && !stays && !why) return dlgErr(d, st === 'dropped' ? 'Write why they dropped.' : st === 'withdrawn' ? 'Write why they were withdrawn.' : 'Write why they are inactive.');
       if (joined && left && left <= joined) return dlgErr(d, 'The day they left must come after the day they joined.');
       const newName = fullName({ sur, first, mi });
+      // Who this is (the name check): a child once on the list, and the same name twice only when the teacher says so.
+      x.disabled = true;
+      const { who, open, child } = await names.answer();
+      x.disabled = false;
+      if (!d.isConnected) return;
+      if (open) return dlgErr(d, 'Choose who this is: one of these children, or another child.');
+      const there = child ? s.rows.findIndex((q) => q !== r && q.lid === child.id) : -1;
+      if (there >= 0) return dlgErr(d, `${child.name} is on this list already: No. ${there + 1}, ${fullName(s.rows[there])}.`);
+      const on = isNew || newName !== fullName(r) ? onList({ sur, first, mi }, isNew ? null : r) : null;
+      if (on?.here && twice !== newName) { twice = newName; x.textContent = isNew ? 'Add anyway' : 'Save anyway'; return dlgErr(d, `${on.text} If this is another child, add their M.I., or click “${x.textContent}”.`); }
+      const is = child ? { lid: child.id } : {};
       if (isNew) {
         if (s.rows.length >= MAX_ROWS) return dlgErr(d, `AHA's sheet holds ${MAX_ROWS} ${WHOS}${MEAL ? '' : ' in a class'}.`);
-        const row = { sur, first, mi, marks: '.'.repeat(s.dates.length), fut: '.'.repeat((s.futureDates || []).length), notes: {}, bl: 'No Assessment', ml: 'No Assessment', el: 'No Assessment', anec: '', ...(joined ? { joined } : {}), ...(s.classId ? { add: true } : {}) };
+        const row = { sur, first, mi, marks: '.'.repeat(s.dates.length), fut: '.'.repeat((s.futureDates || []).length), notes: {}, bl: 'No Assessment', ml: 'No Assessment', el: 'No Assessment', anec: '', ...(joined ? { joined } : {}), ...(s.classId ? { add: true, ...(who === 'new' ? { other: true } : {}) } : {}), ...is };
         change(`Added ${newName}`, s.name, () => { s.rows.push(row); }, { log: () => log(`Added ${newName} as No. ${s.rows.indexOf(row) + 1}${joined ? `, in the class from ${long(joined)}` : ''}`, s.name) });
         showRow(s.rows.indexOf(row));
         toast(`${newName} added as No. ${s.rows.indexOf(row) + 1}.`, true);
@@ -1740,9 +1850,10 @@
       if ((r.joined || '') !== joined) lines.push(joined ? `${newName}: in the class from ${long(joined)}` : `${newName}: in the class from the first class`);
       if (out && (!wasOut || (r.left || '') !== left || outOf(r) !== st || (r.why || '') !== why)) lines.push(`${newName} marked ${OUT_ALL[st]} from ${long(left)}: ${why}`);
       if (!out && wasOut) lines.push(`${newName} is back in the class`);
+      if (child && !r.lid) lines.push(`${newName}: ${child.database ? 'found in the Centralized Database' : 'found in Students'}`);
       if (!lines.length) { hideFloating(); return; }
       change(lines.length === 1 ? lines[0] : `${newName}: details changed`, s.name, () => {
-        Object.assign(r, { sur, first, mi });
+        Object.assign(r, { sur, first, mi, ...is });
         if (joined) r.joined = joined; else delete r.joined;
         // AHA's TaRL levels have Dropped (Midline and Endline). Withdrawn shows there by itself (lvOf); Inactive has no level.
         const lv = (from, to) => { if (KIND === 'tarl') for (const f of ['ml', 'el']) if (r[f] === from) r[f] = to; };
@@ -1969,6 +2080,7 @@
   document.addEventListener('click', (e) => {
     const t = e.target;
     if (t.closest('[data-grip]')) return; // the handle only drags
+    if (t.closest('td.ed input')) return; // a click in the box that is open (a double-click on the cell too) is its own
     if (floating.length && !t.closest('.menu, .pop, .dialog')) {
       if (t.closest('.scrim')) { hideFloating(); return; }
       const keep = t.closest('td.mk, td.ed, [data-pea], th.d, td.no, [data-act], [data-tab], [data-part], [data-go], [data-mvs]');

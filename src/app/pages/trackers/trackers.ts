@@ -7,6 +7,7 @@ import { AuthService } from '../../core/auth.service';
 import { Confirm } from '../../core/confirm';
 import { DataService } from '../../core/data.service';
 import { Move, MoveOptions, MoveSaved, RowPlace } from '../../core/literacy';
+import { aboutMatch, checkedAgainst, checkNames, sourceOf, TypedName } from '../../core/name-check';
 import { describeError, Processing, ProcessError } from '../../core/processing';
 import { TRACKER_TYPES, typeInfo, typeKeyOf } from '../../core/tracker-types';
 import { downloadBlob } from '../../core/xlsx';
@@ -496,6 +497,8 @@ export class Trackers implements OnInit, OnDestroy {
       void this.sendContacts(e.data.lids);
     } else if (e.data.type === 'move') {
       void this.openMove(e.data);
+    } else if (e.data.type === 'names') {
+      void this.checkName(e.data);
     } else if (e.data.type === 'moveRemove') {
       void this.takeBack(e.data);
     } else if (e.data.type === 'assess') {
@@ -658,6 +661,20 @@ export class Trackers implements OnInit, OnDestroy {
     } finally {
       this.finBusy.set(false);
     }
+  }
+
+  /**
+   * A name typed in the sheet, against AHA's Centralized Database and the children in Students (Plan 14, step 13). The
+   * sheet shows what was found; nothing found, or no answer, never stops the teacher.
+   */
+  private async checkName(d: { no: unknown; name?: Partial<TypedName> }): Promise<void> {
+    const r = await checkNames([{ sur: String(d.name?.sur ?? ''), first: String(d.name?.first ?? ''), mi: String(d.name?.mi ?? '') }], this.current()?.id);
+    const found = r && {
+      state: r.names[0].state,
+      text: checkedAgainst(r.center),
+      matches: r.names[0].matches.map((m) => ({ ...m, about: [sourceOf(m), aboutMatch(m)].filter(Boolean).join(' · ') })),
+    };
+    this.post({ type: 'names', no: d.no, found });
   }
 
   private post(message: object): void {

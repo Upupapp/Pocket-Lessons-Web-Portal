@@ -3,14 +3,15 @@ import { Component, computed, effect, inject, input, signal, untracked } from '@
 import { Confirm } from '../../core/confirm';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { fmtDate } from '../../core/admin-models';
+import { fmtDate, formalName } from '../../core/admin-models';
 import { NumLang, NumMarks, ROUND_NAME, Round } from '../../core/aha-cards';
 import { AlpMarks, AlpRound, pctText } from '../../core/alpabasa';
 import { api, apiMode } from '../../core/api';
 import { percent, rightLine, workScore } from '../../core/class-results';
 import { DataService } from '../../core/data.service';
 import { LITERACY, Move, MoveOptions, levelIn, levelText, levelWord, moveFrom, moveTo, moveWay, programOfCheck } from '../../core/literacy';
-import { Assessment, LEVELS, Learner, levelIndex, plural } from '../../core/models';
+import { Assessment, GRADES, LEVELS, Learner, gradeText, levelIndex, plural } from '../../core/models';
+import { TypedName } from '../../core/name-check';
 import { partTimeLine } from '../../core/part-timers';
 import { Processing, describeError } from '../../core/processing';
 import { LineChart, LinePoint } from '../../shared/charts/line-chart';
@@ -18,6 +19,7 @@ import { FormDialog } from '../../shared/form-dialog';
 import { GivenCardDialog, GivenTest } from '../../shared/given-card';
 import { LevelChips } from '../../shared/level-chips';
 import { MoveDialog } from '../../shared/move-dialog';
+import { NameCheckBox } from '../../shared/name-check';
 import { PaperCheck } from '../../shared/paper-check';
 import { SentWorkList } from '../../shared/sent-work-list';
 
@@ -63,7 +65,7 @@ interface CheckLine {
 /** Learner profile with the path of each literacy program, moves, reading speed and check history (WEB-03). */
 @Component({
   selector: 'pl-learner-detail',
-  imports: [RouterLink, DatePipe, FormsModule, LineChart, FormDialog, GivenCardDialog, LevelChips, MoveDialog, PaperCheck, SentWorkList],
+  imports: [RouterLink, DatePipe, FormsModule, LineChart, FormDialog, GivenCardDialog, LevelChips, MoveDialog, NameCheckBox, PaperCheck, SentWorkList],
   template: `
     @if (learner(); as l) {
       <a routerLink="/app/learners" class="back tap-area">← All learners</a>
@@ -71,8 +73,8 @@ interface CheckLine {
         <div class="who">
           <span class="avatar" aria-hidden="true">{{ l.name.charAt(0) }}</span>
           <div>
-            <h1>{{ l.name }}</h1>
-            <p>Grade {{ l.grade }} · {{ l.caregiver || 'No caregiver recorded' }}</p>
+            <h1>{{ full(l) }}</h1>
+            <p>{{ gradeText(l.grade) }} · {{ l.caregiver || 'No caregiver recorded' }}</p>
           </div>
         </div>
         <div class="row">
@@ -82,12 +84,20 @@ interface CheckLine {
       </div>
 
       @if (editing(); as e) {
-        <pl-form-dialog #fd [title]="'Change ' + l.name" lead="Their levels change with each TaRL Literacy Assessment and each recorded move." (closed)="editing.set(null)">
+        <pl-form-dialog #fd [title]="'Change ' + full(l)" lead="Their levels change with each TaRL Literacy Assessment and each recorded move." (closed)="editing.set(null)">
           <form (ngSubmit)="saveEdit($event)" novalidate>
             <div class="dlg-grid">
-              <label class="field span"><span>Name</span><input class="input" name="n" [(ngModel)]="e.name" maxlength="60" autocomplete="off" /></label>
+              <div class="name3 span">
+                <label class="field"><span>Surname</span><input class="input" name="sn" [(ngModel)]="e.surname" (ngModelChange)="retype(e)" maxlength="80" autocomplete="off" /></label>
+                <label class="field"><span>First name</span><input class="input" name="n" [(ngModel)]="e.name" (ngModelChange)="retype(e)" maxlength="60" autocomplete="off" /></label>
+                <label class="field"><span>M.I.</span><input class="input" name="mi" [(ngModel)]="e.middleInitial" (ngModelChange)="retype(e)" maxlength="10" autocomplete="off" /></label>
+              </div>
+              @if (renamed(); as n) { <pl-name-check [name]="n" [except]="l.id" /> }
               <label class="field"><span>Grade</span>
-                <select class="select" name="g" [(ngModel)]="e.grade">@for (g of [1, 2, 3, 4]; track g) { <option [ngValue]="g">Grade {{ g }}</option> }</select>
+                <select class="select" name="g" [(ngModel)]="e.grade">
+                  <option [ngValue]="0">Not set yet</option>
+                  @for (g of grades; track g) { <option [ngValue]="g">Grade {{ g }}</option> }
+                </select>
               </label>
               <label class="field"><span>Caregiver who holds the phone</span><input class="input" name="c" [(ngModel)]="e.caregiver" maxlength="80" /></label>
             </div>
@@ -265,6 +275,8 @@ interface CheckLine {
   styles: `
     .back { font-weight: 700; text-decoration: none; font-size: 14px; display: inline-block; margin-bottom: 10px; }
     .who { display: flex; gap: 14px; align-items: center; }
+    .name3 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 84px; gap: 14px; }
+    @media (max-width: 599px) { .name3 { grid-template-columns: minmax(0, 1fr) 84px; } .name3 .field:first-child { grid-column: 1 / -1; } }
     .avatar { width: 60px; height: 60px; border-radius: 50%; background: var(--accent-tint); border: 1px solid var(--accent-tint-2); color: var(--title); display: grid; place-items: center; font: 700 26px var(--serif); }
     .row { display: flex; gap: 10px; flex-wrap: wrap; }
     .table-scroll { overflow-x: auto; margin: 0 -4px; padding: 0 4px; }
@@ -330,7 +342,8 @@ export class LearnerDetail {
   private readonly alpabasa = signal<AlpTest[]>([]);
   /** Every check of the child, newest first. One given on AHA's card opens that card as it was, with the teacher's marks. */
   readonly checks = computed<CheckLine[]>(() => {
-    const who = this.learner()?.name ?? '';
+    const l = this.learner();
+    const who = l ? formalName(l) : '';
     const sub = (x: { date: string; by: string }, level: string) =>
       [who, fmtDate(x.date), x.by ? `by ${x.by}` : '', level].filter(Boolean).join(' · ');
     const reading = this.history().map((a): CheckLine => {
@@ -462,6 +475,11 @@ export class LearnerDetail {
     }
   }
   readonly editing = signal<Learner | null>(null);
+  /** The name typed in "Edit", once it was changed. */
+  readonly renamed = signal<TypedName | null>(null);
+  readonly grades = GRADES;
+  readonly gradeText = gradeText;
+  readonly full = formalName;
   readonly formError = signal('');
 
   /** This child's timed readings, oldest first. */
@@ -497,28 +515,35 @@ export class LearnerDetail {
 
   startEdit(l: Learner): void {
     this.formError.set('');
-    this.editing.set({ ...l });
+    this.renamed.set(null);
+    this.editing.set({ surname: '', middleInitial: '', ...l });
+  }
+
+  /** Another name typed: it is checked like a new child's. */
+  retype(e: Learner): void {
+    this.renamed.set({ sur: e.surname ?? '', first: e.name, mi: e.middleInitial ?? '' });
   }
 
   async saveEdit(event?: Event): Promise<void> {
     const e = this.editing();
     if (!e) return;
     const name = e.name.trim();
-    if (!name) return this.formError.set('Enter the child’s name.');
+    if (!name) return this.formError.set('Enter the child’s first name.');
     this.formError.set('');
+    const child = { ...e, name, surname: (e.surname ?? '').trim(), middleInitial: (e.middleInitial ?? '').trim().replace(/\.$/, ''), caregiver: e.caregiver.trim() };
     let saved = false;
     await this.processing.run({
       title: `Saving ${name}'s details`,
-      detail: `Grade ${e.grade}${e.caregiver.trim() ? ' · ' + e.caregiver.trim() : ''}`,
+      detail: `${gradeText(child.grade)}${child.caregiver ? ' · ' + child.caregiver : ''}`,
       from: event,
       run: async () => {
         // Saved in this browser first; the pop-up closes under the loader while it is sent on.
-        if (!saved) this.data.updateLearner({ ...e, name, caregiver: e.caregiver.trim() });
+        if (!saved) this.data.updateLearner(child);
         saved = true;
         this.editing.set(null);
         await this.data.flush();
       },
-      done: { title: 'Details saved', detail: name },
+      done: { title: 'Details saved', detail: formalName(child) },
     });
   }
 
@@ -533,7 +558,7 @@ export class LearnerDetail {
 
   async remove(l: Learner, event?: Event): Promise<void> {
     const ok = await this.confirm.ask({
-      title: `Remove ${l.name}?`,
+      title: `Remove ${formalName(l)}?`,
       detail: 'All their reading checks and moves are removed with them.',
       warning: 'This cannot be undone.',
       action: 'Remove child',
@@ -541,7 +566,7 @@ export class LearnerDetail {
     if (!ok) return;
     let removed = false;
     await this.processing.run({
-      title: `Removing ${l.name}`,
+      title: `Removing ${formalName(l)}`,
       detail: 'With their reading checks',
       from: event,
       steps: [
@@ -556,7 +581,7 @@ export class LearnerDetail {
         { label: apiMode ? 'Saving to the Pocket Lessons server' : 'Saving in this browser', run: () => this.data.flush() },
         { label: 'Back to your learners', run: () => this.router.navigateByUrl('/app/learners') },
       ],
-      done: { title: `${l.name} removed`, detail: 'Their reading checks were removed too' },
+      done: { title: `${formalName(l)} removed`, detail: 'Their reading checks were removed too' },
     });
   }
 }

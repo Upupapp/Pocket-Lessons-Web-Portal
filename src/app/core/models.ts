@@ -131,8 +131,12 @@ export interface User {
 
 export interface Learner {
   id: string;
+  /** The first name (formalName in admin-models.ts gives "Halimbawa, Rosa M."); older records can have the whole name here. */
   name: string;
-  grade: 1 | 2 | 3 | 4;
+  surname?: string;
+  middleInitial?: string;
+  /** 1 to 12; 0: not set (AHA's list has Daycare, Kinder, ALS and college too). */
+  grade: number;
   /** The level set last, in either program (the one older phones read). */
   level: Level;
   /** The level in each of AHA's literacy programs (core/literacy.ts); none: not assessed in it yet. */
@@ -141,6 +145,9 @@ export interface Learner {
   caregiver: string;
   createdAt: string;
 }
+
+export const GRADES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
+export const gradeText = (grade: number) => (grade ? `Grade ${grade}` : 'Grade not set');
 
 /** A word card on the phone: "Number Form" · "Symbol of a number." */
 export interface TermItem {

@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { paperOf } from '../core/class-results';
 import { Confirm } from '../core/confirm';
 import { DataService } from '../core/data.service';
+import { formalName } from '../core/admin-models';
 import { SentWork } from '../core/models';
 import { clock } from '../core/part-timers';
 import { Processing } from '../core/processing';
@@ -121,7 +122,7 @@ export class SentWorkList {
 
   readonly rows = computed(() => {
     const lessons = new Map(this.data.lessons().map((l) => [l.id, l]));
-    const names = new Map(this.data.learners().map((l) => [l.id, l.name]));
+    const names = new Map(this.data.learners().map((l) => [l.id, formalName(l)]));
     return this.items().map((w) => {
       const lesson = lessons.get(w.lessonId);
       const page = lesson?.pages.findIndex((p) => p.id === w.page) ?? -1;

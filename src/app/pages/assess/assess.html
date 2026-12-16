@@ -260,7 +260,7 @@
                               } @else if (!x.r.lid) {
                                 <small class="pill pill-sun tag">Not in Students yet</small>
                               } @else if (x.kid; as kid) {
-                                <small>Grade {{ kid.grade }} · {{ levelsText(kid) }}</small>
+                                <small>{{ gradeText(kid.grade) }} · {{ levelsText(kid) }}</small>
                               } @else {
                                 <small>In Students</small>
                               }
@@ -312,8 +312,8 @@
                         <span class="kid">
                           <span class="avatar" aria-hidden="true">{{ r.l.name.charAt(0) }}</span>
                           <span class="kid-text">
-                            <strong>{{ r.l.name }}</strong>
-                            <small>Grade {{ r.l.grade }} · {{ levelsText(r.l) }}</small>
+                            <strong>{{ r.full }}</strong>
+                            <small>{{ gradeText(r.l.grade) }} · {{ levelsText(r.l) }}</small>
                           </span>
                         </span>
                       </th>
@@ -326,12 +326,12 @@
                           @if (m.key === 'alpabasa' && regRound() === 'ml') {
                             <span class="na" title="AHA’s Alpabasa has Baseline and Endline only">—</span>
                           } @else if (res) {
-                            <button type="button" class="result" [class]="'result tone-' + resultTone(m.mode, res.level)" (click)="start(r.l.id, m.mode, m.key)" [attr.aria-label]="r.l.name + ', ' + m.name + ': ' + inColumn(m.key, res.level) + '. Assess again'">
+                            <button type="button" class="result" [class]="'result tone-' + resultTone(m.mode, res.level)" (click)="start(r.l.id, m.mode, m.key)" [attr.aria-label]="r.full + ', ' + m.name + ': ' + inColumn(m.key, res.level) + '. Assess again'">
                               <span class="res-level">{{ inColumn(m.key, res.level) }}</span>
                               <small>{{ shortDate(res.date) }}</small>
                             </button>
                           } @else {
-                            <button type="button" class="assess-btn" (click)="start(r.l.id, m.mode, m.key)" [attr.aria-label]="'Assess ' + r.l.name + ', ' + m.name">
+                            <button type="button" class="assess-btn" (click)="start(r.l.id, m.mode, m.key)" [attr.aria-label]="'Assess ' + r.full + ', ' + m.name">
                               Assess
                               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
                             </button>
@@ -360,7 +360,7 @@
                   <span>Timed reading of a lesson</span>
                   <select class="select" (change)="startTimed($any($event.target).value, $any($event.target))">
                     <option value="">Choose the child…</option>
-                    @for (l of data.learners(); track l.id) { <option [value]="l.id">{{ l.name }}</option> }
+                    @for (l of data.learners(); track l.id) { <option [value]="l.id">{{ full(l) }}</option> }
                   </select>
                 </label>
               }

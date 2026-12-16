@@ -162,7 +162,11 @@ export interface ImportRow {
   parentName: string;
   phone: string;
   address: string;
+  /** AHA's Membership Status, as the cell has it ("A.Y. 2025 - 2026 - Active"). */
+  status: string;
   skip?: boolean;
+  /** The child in Students who this row is, chosen because the names are similar. */
+  sameAs?: string;
 }
 /** What the server says each row would become. */
 export interface ImportPreviewRow {
@@ -175,7 +179,12 @@ export interface ImportPreviewRow {
   classId: string | null;
   teacher: string;
   parentName: string;
+  /** The latest membership status ("A.Y. 2025–2026 · Active"). */
+  status: string;
+  /** The child is in Students already: no second one is made. */
   duplicateOf: { id: string; name: string } | null;
+  /** Children in Students with a similar name: the administrator chooses. */
+  similar: { id: string; name: string; grade: number }[];
   sameAsRow: number | null;
   familyId: string | null;
   problems: string[];
@@ -183,10 +192,38 @@ export interface ImportPreviewRow {
 }
 export interface ImportResult {
   children: number;
+  /** Children who were in Students already, now marked as in the Centralized Database. */
+  matched: number;
   families: number;
   classes: number;
   enrollments: number;
   skipped: number;
+}
+
+/** The state of a center's Centralized Database (Plan 14, step 14). */
+export interface DatabaseInfo {
+  /** waiting: not loaded yet; unbuilt: AHA's file cannot be opened yet; none: AHA keeps no list for this center. */
+  state: 'loaded' | 'waiting' | 'unbuilt' | 'none';
+  at: string | null;
+  learners: number;
+}
+/** One of AHA's masterlists, or (others) a center AHA keeps none for. */
+export interface DatabaseList extends DatabaseInfo {
+  key: string;
+  name: string;
+  code: string;
+  centerId: string | null;
+}
+export interface DatabaseState {
+  lists: DatabaseList[];
+  others: DatabaseList[];
+}
+export const DATABASE_LABEL: Record<DatabaseInfo['state'], string> = { loaded: 'Loaded', waiting: 'Not loaded yet', unbuilt: 'Not built yet', none: 'No list' };
+/** "16 Dec 2026 · 364 learners", or why there is nothing to check against yet. */
+export function describeDatabase(d: DatabaseInfo): string {
+  if (d.state === 'loaded') return `${fmtDate(d.at)} · ${d.learners.toLocaleString('en-US')} ${d.learners === 1 ? 'learner' : 'learners'}`;
+  if (d.state === 'unbuilt') return "AHA's file for this center cannot be opened yet.";
+  return d.state === 'waiting' ? 'Its Excel export has not been brought in yet.' : 'AHA keeps no Centralized Database for this center.';
 }
 
 export interface FamilyChild {
@@ -401,6 +438,8 @@ export function describeAudit(e: Pick<AuditEntry, 'action' | 'entity'>): string 
       return 'Marked a child as inactive in a class';
     case 'import':
       return `Imported ${what} from the Centralized Database`;
+    case 'database-load':
+      return "Loaded a center's Centralized Database";
     case 'set-current':
       return 'Made a school year the current one';
     case 'round-months':

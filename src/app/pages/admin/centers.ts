@@ -2,16 +2,17 @@ import { Component, inject, signal } from '@angular/core';
 import { Confirm } from '../../core/confirm';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { AdminCenter } from '../../core/admin-models';
+import { AdminCenter, DatabaseList } from '../../core/admin-models';
 import { AdminService, adminError } from '../../core/admin.service';
 import { Processing } from '../../core/processing';
 import { CopyButton } from '../../shared/copy-button';
+import { DatabaseStateTag } from '../../shared/database-state';
 import { FormDialog } from '../../shared/form-dialog';
 
 /** A-03/A-04 Centers and each center's teacher invitation code (copy, new code, turn on or off). */
 @Component({
   selector: 'pl-admin-centers',
-  imports: [FormsModule, RouterLink, CopyButton, FormDialog],
+  imports: [FormsModule, RouterLink, CopyButton, DatabaseStateTag, FormDialog],
   template: `
     <div class="page-head">
       <div>
@@ -46,6 +47,13 @@ import { FormDialog } from '../../shared/form-dialog';
             <a [routerLink]="['/admin/families']" [queryParams]="{ center: c.id }"><strong>{{ c.families }}</strong> families</a>
             <a [routerLink]="['/admin/students']" [queryParams]="{ center: c.id }"><strong>{{ c.children }}</strong> children</a>
           </div>
+          @if (databases()[c.id]; as d) {
+            <div class="db">
+              <span class="label">Centralized Database</span>
+              <pl-database-state [of]="d" />
+              @if (d.state === 'waiting') { <a class="small" routerLink="/admin/import">Import learners</a> }
+            </div>
+          }
           <div class="invite" [class.off]="!c.invitationActive">
             <div class="invite-head">
               <span class="label">Teacher invitation code</span>
@@ -100,6 +108,7 @@ import { FormDialog } from '../../shared/form-dialog';
     .counts { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0 16px; font-size: 14px; }
     .counts a { text-decoration: none; color: var(--muted); }
     .counts strong { color: var(--ink); }
+    .db { display: grid; gap: 6px; justify-items: start; margin: 0 0 14px; }
     .invite { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-md); padding: 14px; display: grid; gap: 6px; }
     .invite.off { background: var(--cream-2); }
     .invite-head { display: flex; align-items: center; justify-content: space-between; }
@@ -114,6 +123,8 @@ export class AdminCentersPage {
   private readonly processing = inject(Processing);
   private readonly confirm = inject(Confirm);
   readonly centers = signal<AdminCenter[]>([]);
+  /** The state of each center's Centralized Database (Plan 14, step 14), by center id. */
+  readonly databases = signal<Record<string, DatabaseList>>({});
   readonly error = signal('');
   readonly busy = signal(false);
   readonly adding = signal(false);
@@ -122,6 +133,10 @@ export class AdminCentersPage {
 
   constructor() {
     void this.load();
+    this.admin.databaseState().then(
+      (s) => this.databases.set(Object.fromEntries([...s.lists, ...s.others].flatMap((d) => (d.centerId ? [[d.centerId, d]] : [])))),
+      () => undefined,
+    );
   }
 
   async load(): Promise<void> {

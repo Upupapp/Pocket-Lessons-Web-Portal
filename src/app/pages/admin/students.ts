@@ -7,6 +7,7 @@ import { KidAvatar } from '../../shared/kid-avatar';
 import { FormDialog } from '../../shared/form-dialog';
 import { LevelChips } from '../../shared/level-chips';
 import { AdminService, adminError } from '../../core/admin.service';
+import { GRADES } from '../../core/models';
 import { Processing } from '../../core/processing';
 
 /**
@@ -41,7 +42,7 @@ import { Processing } from '../../core/processing';
             <label class="field"><span>Grade</span>
               <select class="select" name="g" [(ngModel)]="form.grade">
                 @if (form.grade === 0) { <option [ngValue]="0">Not set yet</option> }
-                @for (g of [1, 2, 3, 4]; track g) { <option [ngValue]="g">Grade {{ g }}</option> }
+                @for (g of grades; track g) { <option [ngValue]="g">Grade {{ g }}</option> }
               </select>
             </label>
             <label class="field"><span>Learning Center</span>
@@ -214,6 +215,7 @@ import { Processing } from '../../core/processing';
   `,
 })
 export class AdminStudentsPage {
+  readonly grades = GRADES;
   private readonly admin = inject(AdminService);
   private readonly processing = inject(Processing);
   private readonly confirm = inject(Confirm);

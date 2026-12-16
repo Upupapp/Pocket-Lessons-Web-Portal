@@ -23,6 +23,16 @@ function colIndex(ref: string): number {
   return n - 1;
 }
 
+/**
+ * A number cell as it was typed: Google Sheets writes 1 as "1.0" and a phone number as "9.170000001E9" in its Excel
+ * exports.
+ */
+export function numberText(raw: string): string {
+  if (!/^-?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(raw)) return raw;
+  const n = Number(raw);
+  return Number.isSafeInteger(n) ? String(n) : raw;
+}
+
 async function readXlsx(buf: ArrayBuffer): Promise<ReadSheet[]> {
   const entries = zipEntries(buf, 'an Excel (.xlsx) file');
   const get = async (name: string) => {
@@ -55,7 +65,7 @@ async function readXlsx(buf: ArrayBuffer): Promise<ReadSheet[]> {
         if (t === 'inlineStr') val = byTag(c, 't').map((x) => x.textContent ?? '').join('');
         else {
           const raw = byTag(c, 'v')[0]?.textContent ?? '';
-          val = t === 's' ? (shared[Number(raw)] ?? '') : raw;
+          val = t === 's' ? (shared[Number(raw)] ?? '') : !t || t === 'n' ? numberText(raw) : raw;
         }
         if (i >= 0) cells[i] = val.trim();
       }

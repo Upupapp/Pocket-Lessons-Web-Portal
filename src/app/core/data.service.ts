@@ -1,4 +1,5 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { formalName } from './admin-models';
 import { ApiError, api, apiMode } from './api';
 import { AuthService } from './auth.service';
 import { LITERACY, Literacy, Move, MoveInput, MoveOptions, MoveRemoved, MoveSaved, Mover, lastLevel, levelIn, programOfCheck, withLevel } from './literacy';
@@ -614,7 +615,7 @@ export class DataService {
     const classes = this.classes();
     return {
       learnerId: l.id,
-      name: l.name,
+      name: formalName(l),
       programs: [...LITERACY],
       levels: { Pagbasa: levelIn(l, 'Pagbasa'), Reading: levelIn(l, 'Reading') },
       places: classes.filter((c) => c.mine && c.learnerIds?.includes(l.id)).map((c) => ({ ...c, from: l.createdAt.slice(0, 10) })),

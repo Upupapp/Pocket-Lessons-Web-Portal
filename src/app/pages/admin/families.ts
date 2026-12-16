@@ -6,7 +6,7 @@ import { ActivatedRoute } from '@angular/router';
 import { ActivationCodeInfo, AdminCenter, AdminClass, AdminFamily, fmtDate, formalName } from '../../core/admin-models';
 import { KidAvatar } from '../../shared/kid-avatar';
 import { AdminService, adminError } from '../../core/admin.service';
-import { plural } from '../../core/models';
+import { GRADES, plural } from '../../core/models';
 import { Processing } from '../../core/processing';
 import { CopyButton } from '../../shared/copy-button';
 import { FormDialog } from '../../shared/form-dialog';
@@ -111,7 +111,7 @@ const todayPh = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0,
               <label class="field"><span>M.I. (optional)</span><input class="input" [name]="'kmi' + i" [(ngModel)]="k.middleInitial" maxlength="10" /></label>
               <label class="field"><span>Grade</span>
                 <select class="select" [name]="'kg' + i" [(ngModel)]="k.grade">
-                  @for (g of [1, 2, 3, 4]; track g) { <option [ngValue]="g">Grade {{ g }}</option> }
+                  @for (g of grades; track g) { <option [ngValue]="g">Grade {{ g }}</option> }
                 </select>
               </label>
               <label class="field"><span>Class</span>
@@ -285,6 +285,7 @@ const todayPh = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0,
   `,
 })
 export class AdminFamiliesPage {
+  readonly grades = GRADES;
   private readonly admin = inject(AdminService);
   private readonly processing = inject(Processing);
   private readonly confirm = inject(Confirm);

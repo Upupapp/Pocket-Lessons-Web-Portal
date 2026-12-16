@@ -3,6 +3,7 @@ import { Component, computed, inject, input } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { classLessons, classRows, percent, rightLine, sentLine, workScore } from '../../core/class-results';
 import { DataService } from '../../core/data.service';
+import { formalName } from '../../core/admin-models';
 import { plural } from '../../core/models';
 import { SentWorkList } from '../../shared/sent-work-list';
 
@@ -68,7 +69,7 @@ import { SentWorkList } from '../../shared/sent-work-list';
               <tbody>
                 @for (r of rows(); track r.learner.id) {
                   <tr [class.none]="!r.score.lessons">
-                    <td><a class="name tap-area" [routerLink]="['/app/learners', r.learner.id]">{{ r.learner.name }}</a></td>
+                    <td><a class="name tap-area" [routerLink]="['/app/learners', r.learner.id]">{{ full(r.learner) }}</a></td>
                     @if (!lessonId()) { <td data-label="Lessons finished">{{ r.score.lessons || '—' }}</td> }
                     <td data-label="On the phone">
                       @if (r.score.phone.asked) {
@@ -142,6 +143,7 @@ export class Results {
   readonly sentLine = sentLine;
 
   /** The teacher's own classes first. */
+  readonly full = formalName;
   readonly classes = computed(() => [...this.data.classes()].sort((a, b) => Number(b.mine) - Number(a.mine) || a.name.localeCompare(b.name)));
   readonly cls = computed(() => this.classes().find((c) => c.id === this.class()) ?? this.classes()[0]);
   readonly lessons = computed(() => (this.cls() ? classLessons(this.cls()!, this.data.lessons(), this.data.results(), this.data.sentWork()) : []));

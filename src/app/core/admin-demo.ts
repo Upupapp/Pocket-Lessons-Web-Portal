@@ -699,7 +699,7 @@ export class AdminDemoStore {
     const s = this.state.students.find((x) => x.id === studentId);
     if (!s) throw new AdminDemoError('That child was not found.');
     if (patch.name !== undefined && !patch.name.trim()) throw new AdminDemoError("Enter the child's first name.");
-    if (patch.grade !== undefined && ![1, 2, 3, 4].includes(patch.grade)) throw new AdminDemoError('Choose a grade from 1 to 4.');
+    if (patch.grade !== undefined && !(patch.grade >= 0 && patch.grade <= 12)) throw new AdminDemoError('Choose a grade from 1 to 12.');
     if (patch.name) s.name = patch.name.trim();
     if (patch.grade !== undefined) s.grade = patch.grade;
     if (patch.avatar !== undefined) s.avatar = patch.avatar || null;

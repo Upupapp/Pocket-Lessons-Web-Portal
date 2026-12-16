@@ -522,6 +522,17 @@ table.st { border-collapse: collapse; width: 100%; font-size: 13.5px; }
 .dialog .row3 { display: grid; grid-template-columns: 1fr 1fr 90px; gap: 0 14px; }
 .dialog .radios { display: grid; gap: 8px; margin-top: 8px; font-size: 14px; }
 .dialog .radios label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* The name check under the name boxes (Plan 14, step 13): who this is, when the name is there already or is close. */
+.nck { display: grid; gap: 8px; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); font-size: 14px; }
+.nck.ask { border-color: #ecd9a4; background: var(--warn-bg); }
+.nck .t { color: var(--ink); }
+.nck .radios { margin-top: 0; }
+.nck .radios label { align-items: flex-start; flex-wrap: nowrap; cursor: pointer; }
+.nck .radios input { flex: none; margin-top: 1px; }
+.nck .radios span { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.nck small { font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+.nck .on { display: flex; gap: 8px; font-weight: 700; color: var(--warn); }
+.nck .on svg.i { width: 17px; height: 17px; margin-top: 1px; }
 .dialog input[type=radio] { accent-color: var(--accent); width: 18px; height: 18px; }
 .dialog .chips { margin-top: 8px; }
 .dialog .ft {

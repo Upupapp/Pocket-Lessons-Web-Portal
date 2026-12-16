@@ -1,9 +1,10 @@
-import { Component, computed, HostListener, inject, input, OnInit, output, signal } from '@angular/core';
+import { Component, computed, effect, HostListener, inject, input, OnInit, output, signal, untracked } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { api, ApiError, OFFLINE_MESSAGE } from '../../core/api';
+import { api, ApiError, apiMode, OFFLINE_MESSAGE } from '../../core/api';
 import { AuthService } from '../../core/auth.service';
+import { aboutMatch, checkedAgainst, checkNames, NameCheck, nameId, NameMatch, NameResult, repeatOf, sourceOf } from '../../core/name-check';
 import { readRoster, ROSTER_ACCEPT } from '../../core/roster-read';
 import { FOLDERS, Folder, TrackerMeta, typeInfo, typesWith } from '../../core/tracker-types';
 import { WaveBand } from '../../shared/wave-band';
@@ -263,12 +264,39 @@ export function classDays(first: string, last: string, days: ReadonlySet<number>
             </label>
             <p class="hint">The uploaded names land here; they can also be typed, or pasted as three columns from Excel. {{ typeInfo(type()).key.startsWith('tarl') || type() === 'alpabasa' ? 'Baseline levels' : type() === 'digital-lipad' ? 'Anecdotes' : 'Scores' }} go in the sheet.</p>
             @if (achievers().length) {
-              <div class="tbl">
+              <!-- Each name against AHA's Centralized Database and the children in Students (Plan 14, step 13). -->
+              @if (checkedWith(); as c) { <p class="hint" role="status">{{ against(c) }}@if (toCheck()) { <b class="tocheck"> {{ toCheck() }} to check below.</b> }</p> }
+              @else if (checkFailed()) { <p class="hint" role="status">The names could not be checked against the Centralized Database just now. They can still be added.</p> }
+              <div class="tbl names" [class.ck]="checkedWith()">
                 <table>
-                  <thead><tr><th>No.</th><th>Surname</th><th>First Name</th><th>M.I.</th></tr></thead>
+                  <thead><tr><th>No.</th><th>Surname</th><th>First Name</th><th>M.I.</th>@if (checkedWith()) { <th>Name check</th> }</tr></thead>
                   <tbody>
-                    @for (a of achievers(); track $index) {
-                      <tr><td class="no">{{ $index + 1 }}</td><td>{{ a.sur }}</td><td>{{ a.first }}</td><td>{{ a.mi }}</td></tr>
+                    @for (a of achievers(); track $index; let i = $index) {
+                      <tr>
+                        <td class="no">{{ i + 1 }}</td><td>{{ a.sur }}</td><td>{{ a.first }}</td><td>{{ a.mi }}</td>
+                        @if (checkedWith()) {
+                          @let k = nameRows()[i];
+                          <td class="who">
+                            @if (k.repeat) {
+                              <span class="dup">On this list already (No. {{ k.repeat }})</span>
+                            } @else if (k.child) {
+                              <span class="yes"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 6.5 9.5 16.5 4.5 11.5" /></svg>{{ source(k.child) }}</span>
+                              <small>{{ about(k.child) }}</small>
+                            } @else if (k.ask) {
+                              <select [ngModel]="''" (ngModelChange)="pickChild(i, $event)" [attr.aria-label]="'Who is ' + a.first + ' ' + a.sur + '?'" [name]="'who' + i">
+                                <option value="" disabled>{{ k.ask.state === 'several' ? k.ask.matches.length + ' children have this name: choose' : 'A similar name is there: choose' }}</option>
+                                @for (m of k.ask.matches; track m.id) { <option [value]="m.id">This is {{ m.name }}{{ about(m) ? ' · ' + about(m) : '' }}</option> }
+                                <option value="keep">Another child: keep the name as typed</option>
+                              </select>
+                            } @else if (k.kept) {
+                              <span class="new">Another child, as typed</span>
+                              <button type="button" class="again" (click)="pickChild(i, '')">Change</button>
+                            } @else {
+                              <span class="new">{{ k.waiting ? 'Checking…' : 'Not found' }}</span>
+                            }
+                          </td>
+                        }
+                      </tr>
                     }
                   </tbody>
                 </table>
@@ -422,6 +450,18 @@ export function classDays(first: string, last: string, days: ReadonlySet<number>
     td { padding: 5px 10px; border-bottom: 1px dotted #777; font-weight: 600; }
     td.no { background: #d9d9d9; text-align: center; width: 44px; }
     .err { margin: 0; color: var(--bad); font-weight: 700; }
+    /* The name check beside each name: found, on the list twice, or a choice when a name is similar. */
+    .tbl.names { max-height: 320px; }
+    .tocheck { color: var(--warn); }
+    .who { min-width: 230px; }
+    .who span { display: inline-flex; align-items: center; gap: 5px; }
+    .who .yes { color: var(--good); font-weight: 700; }
+    .who .yes svg.i { width: 15px; height: 15px; stroke-width: 2.6; }
+    .who .dup { color: var(--bad); font-weight: 700; }
+    .who .new { color: var(--muted); }
+    .who small { display: block; color: var(--muted); font-size: 12.5px; font-weight: 400; }
+    .who select { width: 100%; padding: 6px 8px; font-size: 13.5px; border-color: var(--warn); background: var(--warn-bg); }
+    .again { margin-left: 8px; padding: 4px 6px; border: 0; background: none; color: var(--accent); font: 700 13px var(--font); text-decoration: underline; cursor: pointer; }
     .opt { font-weight: 600; color: var(--muted); }
     /* ABKS and Suporta Eskwela Club: the family records to pick Super Parents from. */
     .fam-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -471,6 +511,13 @@ export function classDays(first: string, last: string, days: ReadonlySet<number>
       .fpanel { padding: 12px 12px 14px; }
       .prog { grid-template-columns: 22px minmax(0, 1fr); padding: 12px 14px; }
       .prog .pill { grid-column: 2; justify-self: start; }
+      /* Phones: what the name check says goes under the name. */
+      .names.ck th:last-child { display: none; }
+      .names.ck tr { display: grid; grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr) 44px; }
+      .names.ck td { overflow-wrap: anywhere; }
+      .names.ck td:not(.who) { border-bottom: 0; }
+      .names.ck .who { grid-column: 2 / -1; min-width: 0; }
+      .who select { min-height: 44px; }
       /* Phones: where the person is on its own line, the two buttons below it. */
       .ft { padding: 10px 16px 12px; grid-template-columns: auto 1fr; grid-template-areas: 'sum sum' 'back next'; row-gap: 8px; }
       .ft .quiet { grid-area: back; }
@@ -553,6 +600,46 @@ export class NewTracker implements OnInit {
     return [...fams, ...typed].slice(0, 50);
   });
   readonly achievers = this.rows;
+
+  /** The name check: what the server said of each name, so a name is asked about once (by nameId). */
+  private readonly checked = signal<Record<string, NameResult>>({});
+  /** The center, with the state of its Centralized Database, once the server has answered. */
+  readonly checkedWith = signal<NameCheck['center'] | null>(null);
+  readonly checkFailed = signal(false);
+  /** Who a name with several or similar children is: the child's id, or "keep" for another child. */
+  private readonly picks = signal<Record<string, string>>({});
+  readonly against = checkedAgainst;
+  readonly about = aboutMatch;
+  readonly source = sourceOf;
+  /** For each achiever: on the list twice, the child they are, the choice to make, or not found. */
+  readonly nameRows = computed(() => {
+    const names = this.achievers(), results = this.checked(), picks = this.picks();
+    const taken = new Map<string, number>();
+    return names.map((n, i) => {
+      const id = nameId(n), r = results[id] as NameResult | undefined, pick = picks[id] ?? '';
+      const child: NameMatch | null = r?.matches.find((m) => m.id === pick) ?? (r?.state === 'found' && pick !== 'keep' ? r.matches[0] : null);
+      const repeat = repeatOf(names, i) || (child ? (taken.get(child.id) ?? 0) : 0);
+      if (child && !repeat) taken.set(child.id, i + 1);
+      const open = !repeat && !child && pick !== 'keep' && !!r && r.state !== 'new';
+      return { repeat, child: repeat ? null : child, ask: open ? r : null, kept: !repeat && pick === 'keep', waiting: !r };
+    });
+  });
+  readonly toCheck = computed(() => (this.checkedWith() ? this.nameRows().filter((k) => k.repeat || k.ask).length : 0));
+  private readonly askNames = effect((onCleanup) => {
+    if (this.step() !== 3 || this.parents()) return;
+    const known = untracked(this.checked);
+    const ask = this.achievers().filter((n) => !known[nameId(n)]);
+    if (!ask.length) return;
+    const timer = setTimeout(async () => {
+      const r = await checkNames(ask);
+      this.checkFailed.set(!r && apiMode);
+      if (!r) return;
+      this.checked.update((c) => ({ ...c, ...Object.fromEntries(ask.map((n, i) => [nameId(n), r.names[i]])) }));
+      this.checkedWith.set(r.center);
+    }, 450);
+    onCleanup(() => clearTimeout(timer));
+  });
+
   readonly overRows = computed(() => this.parents() && (this.families() ?? []).filter((f) => this.picked().has(f.id)).length + parseAchievers(this.namesText()).length > 50);
   readonly canNext = computed(() => {
     if (this.step() === 1) return this.inFolder().some((t) => t.key === this.type() && t.ready);
@@ -563,8 +650,8 @@ export class NewTracker implements OnInit {
     if (this.step() === 1) return 'Step 1 of 3';
     const word = this.parents() ? 'session' : 'class day';
     if (this.step() === 2) return `Step 2 of 3 · ${this.sessions().length ? `${this.sessions().length} ${word}s` : this.parents() ? 'sessions can be added later' : 'pick the class days'}`;
-    const n = this.achievers().length, who = this.parents() ? 'Super Parent' : 'achiever';
-    return `Step 3 of 3 · ${n ? `${n} ${who}${n > 1 ? 's' : ''}` : `add at least one ${who}`}`;
+    const n = this.achievers().length, who = this.parents() ? 'Super Parent' : 'achiever', check = this.parents() ? 0 : this.toCheck();
+    return `Step 3 of 3 · ${n ? `${n} ${who}${n > 1 ? 's' : ''}` : `add at least one ${who}`}${check ? ` · ${check} to check` : ''}`;
   });
 
   pickFile(e: Event): void {
@@ -600,6 +687,29 @@ export class NewTracker implements OnInit {
     } finally {
       this.reading.set(false);
     }
+  }
+
+  /**
+   * The teacher's choice for a name with several or similar children: one of them (the row takes the name as the
+   * Centralized Database has it), "keep" for another child, or '' to choose again.
+   */
+  pickChild(i: number, who: string): void {
+    const typed = this.achievers()[i], id = nameId(typed);
+    const child = this.checked()[id]?.matches.find((m) => m.id === who);
+    this.picks.update((p) => ({ ...p, [id]: who }));
+    if (!child?.sur) return;
+    const name = { sur: child.sur, first: child.first, mi: child.mi ? `${child.mi.replace(/\.$/, '')}.` : typed.mi };
+    if (nameId(name) === id) return;
+    this.checked.update((c) => ({ ...c, [nameId(name)]: { state: 'found', matches: [child] } }));
+    this.picks.update((p) => ({ ...p, [nameId(name)]: who }));
+    let at = -1;
+    const line = [name.sur, name.first, name.mi].filter(Boolean).join(', ');
+    this.namesText.update((text) =>
+      text
+        .split(/\r?\n/)
+        .map((l) => (l.trim() && ++at === i ? line : l))
+        .join('\n'),
+    );
   }
 
   ngOnInit(): void {
@@ -696,7 +806,8 @@ export class NewTracker implements OnInit {
           teacher: this.teacher().trim(),
           dates,
           days: [...this.days()].sort((a, b) => a - b),
-          rows: this.achievers().map((a) => ({ ...a, marks: '.'.repeat(dates.length), notes: {}, bl: 'No Assessment', ml: 'No Assessment', el: 'No Assessment', anec: '' })),
+          // A name found in the Centralized Database or in Students keeps its child (lid), so no second one is made later.
+          rows: this.achievers().map((a, i) => ({ ...a, ...(!this.parents() && this.nameRows()[i].child ? { lid: this.nameRows()[i].child!.id } : {}), marks: '.'.repeat(dates.length), notes: {}, bl: 'No Assessment', ml: 'No Assessment', el: 'No Assessment', anec: '' })),
         },
       },
       cdt: [],

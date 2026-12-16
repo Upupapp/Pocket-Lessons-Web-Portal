@@ -1,3 +1,4 @@
+import { formalName } from './admin-models';
 import { ClassInfo, Learner, Lesson, LessonResult, SentWork } from './models';
 
 /**
@@ -62,7 +63,7 @@ export function classRows(cls: ClassInfo, learners: Learner[], results: LessonRe
   const inClass = new Set(cls.learnerIds ?? []);
   return learners
     .filter((l) => inClass.has(l.id))
-    .sort((a, b) => a.name.localeCompare(b.name))
+    .sort((a, b) => formalName(a).localeCompare(formalName(b)))
     .map((learner) => {
       const mine = results.filter((r) => r.learnerId === learner.id && (!lessonId || r.lessonId === lessonId));
       const work = sent.filter((w) => w.learnerId === learner.id && (!lessonId || w.lessonId === lessonId));

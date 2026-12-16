@@ -12,6 +12,7 @@ import {
   ClassInput,
   Enrollment,
   EnrollStatus,
+  DatabaseState,
   ImportPreviewRow,
   ImportResult,
   ImportRow,
@@ -203,6 +204,11 @@ export class AdminService {
 
   updateEnrollment(id: string, patch: { status?: EnrollStatus; startedOn?: string; endedOn?: string | null; reason?: string }): Promise<Enrollment[]> {
     return this.run(() => api.patch<Enrollment[]>(`/admin/enrollments/${id}`, patch), needsServer);
+  }
+
+  /** AHA's four Centralized Databases and the state of each (Plan 14, step 14). */
+  databaseState(): Promise<DatabaseState> {
+    return this.run(() => api.get<DatabaseState>('/admin/database'), () => ({ lists: [], others: [] }));
   }
 
   importPreview(rows: ImportRow[], centerId?: string): Promise<ImportPreviewRow[]> {
