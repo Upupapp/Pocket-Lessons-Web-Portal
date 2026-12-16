@@ -41,6 +41,7 @@ import {
   plural,
   trueFalseWords,
   uid,
+  ChoiceMedia,
 } from '../../core/models';
 import {
   RoutineTime,
@@ -69,7 +70,10 @@ import { isActivityPage, styleLabel } from '../../core/play-order';
 import { Processing } from '../../core/processing';
 import { media } from '../../core/storage';
 import { MediaImage } from '../../shared/media-image';
-import { shrinkPicture } from '../../shared/picture';
+import { shrinkPicture, turnPicture } from '../../shared/picture';
+import { choiceFilled, choiceMediaIds, choiceMediaOf, withChoiceMedia, withoutChoice } from '../../core/choices';
+import { PICTURE_SHAPES, PICTURE_SIZES, withLook } from '../../core/picture-look';
+import { VoiceKey, keepVoice, savedVoice, voiceLabel } from '../../core/voices';
 import { Recording, VoiceRecorder } from '../../shared/voice-recorder';
 import { LessonPreview, PreviewScope } from './lesson-preview';
 import { BlockEditor, blockHasContent } from './block-editor';
@@ -393,7 +397,10 @@ export class LessonEditor {
       publishLabel: this.publishLabel(),
       publishDisabled: this.publishState() === 'published',
       checkpoint: this.isCheckpoint(),
-      math: l?.subject === 'math',
+      subject: l?.subject,
+      computerVoice: this.settings().computerVoice,
+      voice: this.voiceKey(),
+      unvoiced: this.unvoicedPages().length,
     };
   });
   readonly publishLabel = computed(() => {
@@ -453,6 +460,16 @@ export class LessonEditor {
       case 'timing':
         if (this.ribbonState().reading && this.current()?.text.trim()) this.timingFor.set(this.curIndex());
         else this.say('Type the words of this reading page first, then set the word timing.');
+        return;
+      case 'voice':
+        this.chosenVoice.set(a.voice);
+        keepVoice(a.voice);
+        return;
+      case 'speak':
+        void this.speakCurrent(event);
+        return;
+      case 'speak-all':
+        void this.speakPages(this.unvoicedPages(), event);
         return;
       case 'details':
         this.detailsOpen.set(true);
@@ -1491,8 +1508,30 @@ export class LessonEditor {
   }
 
   async computerVoiceAll(event?: Event): Promise<void> {
-    const idx = this.lesson()!.pages.map((p, i) => (needsVoice(p) && !p.audioId && p.text.trim() ? i : -1)).filter((i) => i >= 0);
-    await this.speakPages(idx, event);
+    await this.speakPages(this.unvoicedPages(), event);
+  }
+
+  /** Reading pages with words and no recording yet, by their place in the lesson. */
+  readonly unvoicedPages = computed(() => (this.lesson()?.pages ?? []).map((p, i) => (needsVoice(p) && !p.audioId && p.text.trim() ? i : -1)).filter((i) => i >= 0));
+
+  /** The computer voice picked on the Voice tab; until then the one used last, in the lesson's language. */
+  private readonly chosenVoice = signal<VoiceKey | null>(null);
+  readonly voiceKey = computed<VoiceKey>(() => this.chosenVoice() ?? savedVoice(this.lesson()?.language));
+  readonly voiceLabel = voiceLabel;
+
+  /** "Read this Page": asks first when the page has the teacher's own recording, which the computer voice replaces. */
+  private async speakCurrent(event?: Event): Promise<void> {
+    const p = this.current();
+    if (!p) return;
+    if (p.audioId && p.voice !== 'computer') {
+      const ok = await this.confirm.ask({
+        title: 'Replace your recording with the computer voice?',
+        detail: 'This page already has your own voice. Right after, Undo (Ctrl+Z) can bring it back.',
+        action: 'Use the computer voice',
+      });
+      if (!ok) return;
+    }
+    await this.speakPages([this.curIndex()], event);
   }
 
   private async speakPages(indexes: number[], event?: Event): Promise<void> {
@@ -1509,8 +1548,10 @@ export class LessonEditor {
         from: event,
         run: async () => {
           for (const i of todo) {
-            const rec = await this.data.computerVoice(this.lesson()!.pages[i].text);
-            this.patchPage(i, rec);
+            const before = this.lesson()!.pages[i];
+            const rec = await this.data.computerVoice(before.text, this.voiceKey());
+            this.patchPage(i, { ...rec, timings: undefined });
+            void this.trash.drop(before.audioId);
           }
         },
         done: { title: 'Computer voice added', detail: 'Record your own voice any time: it replaces the computer voice.' },
@@ -1606,12 +1647,12 @@ export class LessonEditor {
 
   onRecorded(index: number, rec: Recording): void {
     // The teacher's own voice replaces a computer voice; a new recording needs its word timing made again.
-    this.patchPage(index, { ...rec, voice: undefined, timings: undefined });
+    this.patchPage(index, { ...rec, voice: undefined, narrator: undefined, timings: undefined });
   }
 
   /** The recorder asked first and keeps the file for Undo. */
   onRecordingRemoved(index: number): void {
-    this.patchPage(index, { audioId: undefined, audioBytes: undefined, audioSeconds: undefined, timings: undefined });
+    this.patchPage(index, { audioId: undefined, audioBytes: undefined, audioSeconds: undefined, voice: undefined, narrator: undefined, timings: undefined });
     this.say('Recording deleted.', true);
   }
 
@@ -1626,7 +1667,7 @@ export class LessonEditor {
 
   /** The word timing, with the new recording when one was made with it (it replaces the old one). */
   onTimingSaved(index: number, e: { timings: number[]; recording?: Recording }): void {
-    this.patchPage(index, e.recording ? { ...e.recording, voice: undefined, timings: e.timings } : { timings: e.timings });
+    this.patchPage(index, e.recording ? { ...e.recording, voice: undefined, narrator: undefined, timings: e.timings } : { timings: e.timings });
   }
 
   /** Picture Reading: the page needs the picture the child looks at. */
@@ -1664,9 +1705,101 @@ export class LessonEditor {
   /** A small edit: no question first, Undo right after. */
   removePicture(index: number): void {
     const id = this.lesson()!.pages[index].pictureId;
-    this.patchPage(index, { pictureId: undefined, pictureBytes: undefined });
+    this.patchPage(index, { pictureId: undefined, pictureBytes: undefined, pictureLook: undefined });
     void this.trash.drop(id);
     this.say('Picture removed.', true);
+  }
+
+  // ---------- The photo's size and shape on the child's phone ----------
+  readonly pictureSizes = PICTURE_SIZES;
+  readonly pictureShapes = PICTURE_SHAPES;
+
+  setLook(index: number, change: { size?: string; shape?: string }): void {
+    this.patchPage(index, { pictureLook: withLook(this.lesson()!.pages[index].pictureLook, change) });
+  }
+
+  /** "Turn": the photo a quarter to the right, for one taken sideways. */
+  async turnPagePicture(index: number, event: Event): Promise<void> {
+    this.pictureError.set('');
+    const old = this.lesson()!.pages[index].pictureId;
+    if (!old) return;
+    const r = await this.processing.run({
+      title: 'Turning the picture',
+      detail: `Page ${index + 1}`,
+      from: event.currentTarget as HTMLElement,
+      quick: true,
+      errors: 'inline',
+      run: async () => {
+        const blob = await media.get(old);
+        if (!blob) throw new Error('The picture is not here');
+        const turned = await turnPicture(blob);
+        const id = uid('img');
+        await media.put(id, turned);
+        const at = this.lesson()!.pages.findIndex((p) => p.pictureId === old);
+        if (at < 0) return;
+        this.patchPage(at, { pictureId: id, pictureBytes: turned.size });
+        void this.trash.drop(old);
+      },
+      errorText: (err) => (err instanceof ApiError ? `The picture was not turned. ${err.message}` : 'The picture could not be turned. Try again.'),
+    });
+    if (!r.ok) this.pictureError.set(r.error);
+  }
+
+  // ---------- Pictures and sounds on the choices of a question ----------
+  readonly choiceMediaOf = choiceMediaOf;
+  /** The choice whose sound is about to be recorded ("question id:choice"). */
+  readonly soundOpen = signal('');
+  /** A choice's picture could not be used: which question, and why. */
+  readonly choiceError = signal<{ id: string; text: string } | null>(null);
+
+  private setChoiceMedia(id: string, choice: number, change: ChoiceMedia): void {
+    const index = this.lesson()!.activities.findIndex((a) => a.id === id);
+    if (index < 0) return;
+    const a = this.lesson()!.activities[index];
+    const before = choiceMediaOf(a, choice);
+    this.patchActivity(index, { choiceMedia: withChoiceMedia(a, choice, change), auto: false });
+    // What it replaces is kept until the editor closes, so Undo can bring it back.
+    if ('pictureId' in change) void this.trash.drop(before.pictureId);
+    if ('audioId' in change && change.audioId === undefined) void this.trash.drop(before.audioId);
+  }
+
+  async onChoicePicture(id: string, choice: number, event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    this.choiceError.set(null);
+    const r = await this.processing.run({
+      title: 'Adding the picture',
+      detail: `Choice ${this.letters[choice]} · ${file.name}`,
+      from: input.closest('label'),
+      quick: true,
+      errors: 'inline',
+      run: async () => {
+        // Small on the phone (half a screen at most), so small in the lesson too.
+        const blob = await shrinkPicture(file, 320);
+        const pic = uid('img');
+        await media.put(pic, blob);
+        this.setChoiceMedia(id, choice, { pictureId: pic, pictureBytes: blob.size });
+      },
+      errorText: (err) => (err instanceof ApiError ? `The picture was not saved. ${err.message}` : 'That file could not be used as a picture. Try a JPG or PNG.'),
+    });
+    if (!r.ok) this.choiceError.set({ id, text: r.error });
+  }
+
+  removeChoicePicture(id: string, choice: number): void {
+    this.setChoiceMedia(id, choice, { pictureId: undefined, pictureBytes: undefined });
+    this.say(`Picture of choice ${this.letters[choice]} removed.`, true);
+  }
+
+  onChoiceRecorded(id: string, choice: number, rec: Recording): void {
+    this.setChoiceMedia(id, choice, rec);
+    this.soundOpen.set('');
+  }
+
+  onChoiceRecordingRemoved(id: string, choice: number): void {
+    this.setChoiceMedia(id, choice, { audioId: undefined, audioBytes: undefined, audioSeconds: undefined });
+    this.say('Recording deleted.', true);
   }
 
   addActivity(): void {
@@ -1678,14 +1811,17 @@ export class LessonEditor {
   addChoice(index: number): void {
     const a = this.lesson()!.activities[index];
     if (a.choices.length >= MAX_CHOICES) return;
-    this.patchActivity(index, { choices: [...a.choices, ''] });
+    this.patchActivity(index, { choices: [...a.choices, ''], ...(a.choiceMedia ? { choiceMedia: [...a.choiceMedia, {}] } : {}) });
   }
 
   removeChoice(index: number, choice: number): void {
     const a = this.lesson()!.activities[index];
     if (a.choices.length <= MIN_CHOICES) return;
     const answer = choice === a.answer ? 0 : choice < a.answer ? a.answer - 1 : a.answer;
-    this.patchActivity(index, { choices: a.choices.filter((_, i) => i !== choice), answer });
+    const gone = choiceMediaOf(a, choice);
+    this.patchActivity(index, { choices: a.choices.filter((_, i) => i !== choice), answer, choiceMedia: withoutChoice(a, choice) });
+    this.soundOpen.set('');
+    for (const id of [gone.pictureId, gone.audioId]) void this.trash.drop(id);
     this.say(`Choice ${this.letters[choice]} removed.`, true);
   }
 
@@ -1730,8 +1866,10 @@ export class LessonEditor {
   setActivityKind(index: number, kind: ActivityKind): void {
     const a = this.lesson()!.activities[index];
     if ((a.kind ?? 'choice') === kind) return;
+    // Only choices can be pictures or sounds (Undo brings them back).
+    const files = choiceMediaIds([a]);
     if (kind === 'truefalse') {
-      this.patchActivity(index, { kind, choices: trueFalseWords(this.lesson()!.language), answer: 0, pairs: undefined });
+      this.patchActivity(index, { kind, choices: trueFalseWords(this.lesson()!.language), answer: 0, pairs: undefined, choiceMedia: undefined });
     } else if (kind === 'match') {
       const pairs: MatchPair[] = a.pairs?.length
         ? a.pairs
@@ -1739,11 +1877,12 @@ export class LessonEditor {
             left: '',
             right: a.kind === 'truefalse' ? '' : (a.choices[j] ?? ''),
           }));
-      this.patchActivity(index, { kind, pairs, choices: pairs.map((p) => p.right), answer: 0 });
+      this.patchActivity(index, { kind, pairs, choices: pairs.map((p) => p.right), answer: 0, choiceMedia: undefined });
     } else {
       const choices = a.kind === 'match' ? (a.pairs ?? []).map((p) => p.right).slice(0, MAX_CHOICES) : ['', '', ''];
       this.patchActivity(index, { kind: undefined, pairs: undefined, choices: choices.length >= MIN_CHOICES ? choices : ['', '', ''], answer: 0 });
     }
+    for (const id of files) void this.trash.drop(id);
     this.say(`Question ${index + 1} is now ${kind === 'truefalse' ? 'true or false' : kind === 'match' ? 'matching' : 'choices'}.`, true);
   }
 
@@ -1777,7 +1916,7 @@ export class LessonEditor {
   async removeActivity(index: number): Promise<void> {
     const a = this.lesson()?.activities[index];
     if (!a) return;
-    if (a.prompt.trim() || a.audioId || a.choices.some((c) => c.trim())) {
+    if (a.prompt.trim() || a.audioId || a.choices.some((_, i) => choiceFilled(a, i))) {
       const ok = await this.confirm.ask({
         title: `Remove question ${index + 1}?`,
         detail: `The question${a.prompt.trim() ? ' “' + snip(a.prompt) + '”' : ''} is removed with its choices${a.audioId ? ' and recording' : ''}. Right after, Undo (Ctrl+Z) can bring it back.`,
@@ -1789,7 +1928,7 @@ export class LessonEditor {
     const at = cur.activities.findIndex((x) => x.id === a.id);
     if (at < 0) return;
     this.patch({ activities: cur.activities.filter((x) => x.id !== a.id) });
-    void this.trash.drop(a.audioId);
+    for (const id of [a.audioId, ...choiceMediaIds([a])]) void this.trash.drop(id);
     this.say(`Question ${at + 1} removed.`, true);
   }
 

@@ -111,6 +111,8 @@ describe('display styles', () => {
       expect(screens.flat(), style).toEqual(long.split(/\s+/).map((_, i) => i));
     }
     // Measured words (as the preview measures the lesson font): wider words take more screens.
+    // A larger photo leaves less room for the words, a small one more.
+    expect(pageScreens(long, 'pad', 30, undefined, 1.55).length).toBeGreaterThan(pageScreens(long, 'pad', 30, undefined, 0.65).length);
     const narrow = pageScreens(long, 'pad', 30, (w, size) => (w === ' ' ? size * 0.25 : w.length * size * 0.4));
     const wide = pageScreens(long, 'pad', 30, (w, size) => (w === ' ' ? size * 0.25 : w.length * size * 0.8));
     expect(wide.length).toBeGreaterThan(narrow.length);

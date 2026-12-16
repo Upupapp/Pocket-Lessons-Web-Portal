@@ -6,6 +6,7 @@ import { MediaTrash } from '../core/media-trash';
 import { uid } from '../core/models';
 import { Processing } from '../core/processing';
 import { media, sending } from '../core/storage';
+import { SoundFileError, lightSound } from '../core/audio-file';
 
 export interface Recording {
   audioId: string;
@@ -49,6 +50,7 @@ export function pickMime(): string {
             <audio [src]="url()" controls preload="metadata"></audio>
             <button type="button" class="btn btn-ghost btn-sm" (click)="start()">Record again</button>
             <button type="button" class="btn btn-ghost btn-sm" (click)="remove()" aria-label="Delete recording">Delete</button>
+            <label class="file"><input type="file" accept="audio/*,.m4a,.mp3,.wav,.ogg" class="sr-only" (change)="choose($event)" />Use a sound file</label>
             @switch (upload()) {
               @case ('sending') { <span class="muted small" role="status">Saving… you can play it already.</span> }
               @case ('failed') {
@@ -67,7 +69,9 @@ export function pickMime(): string {
               <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3" fill="currentColor" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" /></svg>
               {{ label() }}
             </button>
-            <span class="muted small">{{ hint() }}</span>
+            <!-- Another voice: a sound file, for example a colleague or a parent reading. -->
+            <label class="file"><input type="file" accept="audio/*,.m4a,.mp3,.wav,.ogg" class="sr-only" (change)="choose($event)" />or choose a sound file</label>
+            @if (hint()) { <span class="muted small">{{ hint() }}</span> }
           }
         }
       }
@@ -82,6 +86,9 @@ export function pickMime(): string {
     .sq { width: 14px; height: 14px; border-radius: 3px; background: #fff; }
     .meter { display: flex; align-items: center; gap: 3px; height: 32px; flex: 1; min-width: 120px; max-width: 260px; }
     .meter span { flex: 1; min-height: 8%; background: var(--teal); border-radius: 3px; transition: height .08s; }
+    .file { color: var(--accent); font-weight: 700; font-size: 13.5px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; padding: 6px 2px; border-radius: 6px; }
+    .file:hover { color: var(--title); }
+    .file:focus-within { outline: 3px solid var(--accent); outline-offset: 1px; }
     .late { font-size: 13px; font-weight: 600; color: var(--red); }
     .time { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--red); }
     @keyframes pulse { 50% { box-shadow: 0 0 0 10px rgba(180, 71, 58, .08); } }
@@ -225,12 +232,43 @@ export class VoiceRecorder {
       this.error.set('Nothing was recorded. Check that the microphone is not muted. Your earlier take is kept.');
       return;
     }
+    await this.keep(blob, seconds);
+  }
+
+  /**
+   * A sound file instead of a recording: another person reading, with their permission. It is checked and made as light
+   * as a recording first. The song page says which songs may be used.
+   */
+  async choose(e: Event): Promise<void> {
+    const input = e.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    this.error.set('');
+    let sound: { blob: Blob; seconds: number } | undefined;
+    const r = await this.processing.run({
+      title: 'Reading the sound file',
+      detail: file.name,
+      from: this.host.nativeElement,
+      quick: true,
+      errors: 'inline',
+      run: async () => {
+        sound = await lightSound(file);
+      },
+      errorText: (err) => (err instanceof SoundFileError ? err.message : 'That file could not be used as a sound. Try an MP3, M4A or WAV file.'),
+    });
+    if (!r.ok) return this.error.set(r.error);
+    if (sound && !this.gone) await this.keep(sound.blob, sound.seconds);
+  }
+
+  /** The new sound takes the place of the one before it. */
+  private async keep(blob: Blob, seconds: number): Promise<void> {
     const previous = this.audioId();
     const id = uid('aud');
     // Kept in this browser at once; the upload goes on in the background (the loader shows only without room here).
     const r = await this.processing.run({
       title: 'Saving your recording',
-      detail: `${seconds} s of your voice`,
+      detail: `${seconds} s of sound`,
       from: this.host.nativeElement,
       quick: true,
       errors: 'inline',

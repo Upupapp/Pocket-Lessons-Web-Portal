@@ -250,18 +250,34 @@
               </fieldset>
               } @else {
               <fieldset class="choices">
-                <legend class="label">Choices · tick the right one</legend>
+                <legend class="label">Choices · tick the right one. A choice can be words, a picture, a sound, or all of them.</legend>
                 @for (c of a.choices; track $index; let j = $index) {
+                  @let cm = choiceMediaOf(a, j);
                   <div class="choice" [class.right]="a.answer === j">
                     <span class="letter">{{ letters[j] }}</span>
                     <input type="radio" [name]="'ans-' + a.id" [checked]="a.answer === j" (change)="patchActivity(i, { answer: j })" [attr.aria-label]="'Choice ' + letters[j] + ' is correct'" />
-                    <input class="input" [ngModel]="c" (ngModelChange)="setChoice(i, j, $event)" [placeholder]="'Choice ' + letters[j] + ', e.g. ' + ['pusa', 'aso', 'ibon', 'isda'][j]" maxlength="80" />
+                    @if (cm.pictureId) {
+                      <span class="c-pic"><pl-media-image [mediaId]="cm.pictureId" [alt]="'Picture of choice ' + letters[j]" /><button type="button" (click)="removeChoicePicture(a.id, j)" [attr.aria-label]="'Remove the picture of choice ' + letters[j]">✕</button></span>
+                    }
+                    <input class="input" [ngModel]="c" (ngModelChange)="setChoice(i, j, $event)" [placeholder]="cm.pictureId || cm.audioId ? 'Words (optional)' : 'Choice ' + letters[j] + ', e.g. ' + ['pusa', 'aso', 'ibon', 'isda'][j]" maxlength="80" [attr.aria-label]="'Words of choice ' + letters[j]" />
+                    @if (!cm.pictureId) {
+                      <label class="icon add-file" [title]="'Add a picture to choice ' + letters[j]"><input type="file" accept="image/*" class="sr-only" (change)="onChoicePicture(a.id, j, $event)" [attr.aria-label]="'Add a picture to choice ' + letters[j]" /><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5.5h17v13h-17zM4 16.5l4.5-4 4 3.5 3-2.5 4.5 3.5M9 10.2a1.4 1.4 0 1 1-2.8 0 1.4 1.4 0 0 1 2.8 0z" /></svg></label>
+                    }
+                    @if (!cm.audioId) {
+                      <button type="button" class="icon" (click)="soundOpen.set(soundOpen() === a.id + ':' + j ? '' : a.id + ':' + j)" [attr.aria-expanded]="soundOpen() === a.id + ':' + j" [title]="'Add a sound to choice ' + letters[j]" [attr.aria-label]="'Add a sound to choice ' + letters[j]"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" /></svg></button>
+                    }
                     <button type="button" class="icon" (click)="removeChoice(i, j)" [disabled]="a.choices.length <= minChoices" [attr.aria-label]="'Remove choice ' + letters[j]">✕</button>
                   </div>
+                  @if (cm.audioId || soundOpen() === a.id + ':' + j) {
+                    <div class="choice-sound">
+                      <pl-voice-recorder [audioId]="cm.audioId" [label]="'Record choice ' + letters[j]" hint="The child taps the choice to hear it." (recorded)="onChoiceRecorded(a.id, j, $event)" (removed)="onChoiceRecordingRemoved(a.id, j)" />
+                    </div>
+                  }
                 }
                 @if (a.choices.length < maxChoices) {
                   <button type="button" class="link add-choice" (click)="addChoice(i)">+ Add choice {{ letters[a.choices.length] }}</button>
                 }
+                @if (choiceError(); as ce) { @if (ce.id === a.id) { <p class="error-text" role="alert">{{ ce.text }}</p> } }
               </fieldset>
               }
             </div>
@@ -348,6 +364,7 @@
                       </label>
                     }
                   </div>
+                  @if (p.pictureId) { <button type="button" class="btn btn-ghost btn-sm turn" (click)="turnPagePicture(i, $event)"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4.5v4h-4" /></svg>Turn the picture</button> }
                   <span class="small muted">A picture with many things to see works best: people, objects, something happening.</span>
                 </div>
               }
@@ -358,7 +375,8 @@
           } @else {
             <!-- A reading page: its words, its picture and the teacher's voice, with the words lighting up on the phone. -->
             <div class="page-body">
-              <div class="pic">
+              <div class="pic-col">
+              <div class="pic" [class.whole]="!p.pictureLook?.shape">
                 @if (p.pictureId) {
                   <pl-media-image [mediaId]="p.pictureId" alt="Page picture" />
                   <button type="button" class="pic-remove" (click)="removePicture(i)" aria-label="Remove picture">✕</button>
@@ -369,6 +387,23 @@
                     Add picture
                   </label>
                 }
+              </div>
+              @if (p.pictureId) {
+                <!-- The photo on the child's phone (the phone beside shows it at once). -->
+                <div class="pic-look" role="group" aria-label="The photo on the child’s phone">
+                  <label><span>Size</span>
+                    <select class="select" (change)="setLook(i, { size: $any($event.target).value })">
+                      @for (o of pictureSizes; track o.key) { <option [value]="o.key" [selected]="o.key === (p.pictureLook?.size ?? '')">{{ o.label }}</option> }
+                    </select>
+                  </label>
+                  <label><span>Shape</span>
+                    <select class="select" (change)="setLook(i, { shape: $any($event.target).value })">
+                      @for (o of pictureShapes; track o.key) { <option [value]="o.key" [selected]="o.key === (p.pictureLook?.shape ?? '')">{{ o.label }}</option> }
+                    </select>
+                  </label>
+                  <button type="button" class="btn btn-ghost btn-sm turn" (click)="turnPagePicture(i, $event)" title="A quarter turn to the right"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4.5v4h-4" /></svg>Turn</button>
+                </div>
+              }
               </div>
               <div class="page-main">
                 @if (p.song) {
@@ -387,7 +422,7 @@
                   ></textarea>
                 }
                 @if (p.voice === 'computer') {
-                  <span class="pill pill-sun cv-pill">Computer voice · record yours to replace it</span>
+                  <span class="pill pill-sun cv-pill">Computer voice{{ voiceLabel(p.narrator) ? ' · ' + voiceLabel(p.narrator) : '' }} · record yours to replace it</span>
                 }
                 <div class="rec-row">
                   <pl-voice-recorder

@@ -20,3 +20,18 @@ export async function shrinkPicture(file: File, maxSide = 640, quality = 0.72): 
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not compress the picture'))), 'image/jpeg', quality),
   );
 }
+
+/** The same picture turned a quarter to the right (a photo taken sideways). */
+export async function turnPicture(picture: Blob): Promise<Blob> {
+  const bitmap = await createImageBitmap(picture);
+  const canvas = document.createElement('canvas');
+  canvas.width = bitmap.height;
+  canvas.height = bitmap.width;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas is not available');
+  ctx.translate(canvas.width, 0);
+  ctx.rotate(Math.PI / 2);
+  ctx.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not turn the picture'))), 'image/jpeg', 0.82));
+}

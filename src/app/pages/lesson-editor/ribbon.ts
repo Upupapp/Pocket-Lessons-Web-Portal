@@ -2,8 +2,10 @@ import { Component, ElementRef, afterNextRender, afterRenderEffect, computed, in
 import { BlockType, DisplayStyle, SetKind } from '../../core/models';
 import { AHA_GUIDES, KindInfo, OTHER_KINDS } from '../../core/number-activities';
 import { DISPLAY_STYLES } from '../../core/play-order';
-import { subjectIcon } from '../../core/subjects';
+import { Guide, subjectTools } from '../../core/subject-ribbon';
+import { SubjectKey, subjectIcon } from '../../core/subjects';
 import { minutesLabel } from '../../core/tarl-activities';
+import { VOICES, VoiceKey, isVoice } from '../../core/voices';
 import { ScrollEdges } from '../../shared/scroll-edges';
 import { WaveBand } from '../../shared/wave-band';
 
@@ -24,6 +26,9 @@ export type RibbonAction =
   | { kind: 'record' }
   | { kind: 'record-all' }
   | { kind: 'timing' }
+  | { kind: 'voice'; voice: VoiceKey }
+  | { kind: 'speak' }
+  | { kind: 'speak-all' }
   | { kind: 'details' }
   | { kind: 'style'; style: DisplayStyle }
   | { kind: 'text-size'; step: -1 | 1 }
@@ -67,8 +72,13 @@ export interface RibbonState {
   publishLabel: string;
   publishDisabled: boolean;
   checkpoint: boolean;
-  /** A Math lesson: the Activities tab opens on the numeracy guide, any other lesson on the literacy guide. */
-  math: boolean;
+  /** The lesson's subject: the ribbon shows the tools it needs (core/subject-ribbon.ts). */
+  subject: SubjectKey | undefined;
+  /** The computer voice can be used (the administrator allows it and a speech service is set up). */
+  computerVoice: boolean;
+  voice: VoiceKey;
+  /** Reading pages with words that have no recording yet. */
+  unvoiced: number;
 }
 
 /** Line icons, 24 × 24, drawn with a 1.8 stroke (no fills). */
@@ -174,8 +184,12 @@ const I = {
       <!-- AHA's activities as its two TaRL Activity Guides sort them: the teacher picks the guide, then sees its learning
            levels. About 40 activities in one row would be too many to look through. -->
       <div class="pick" role="group" aria-label="Which activities">
-        @for (g of sections; track g.name; let n = $index) {
-          <button type="button" [class.on]="section() === n" [attr.aria-pressed]="section() === n" [attr.aria-label]="g.name" (click)="show(n)" [title]="n < 2 ? 'From AHA’s ' + g.name + ' Activity Guide' : 'More practice from Pocket Lessons'"><b>{{ g.name }}</b><b class="short">{{ g.short }}</b></button>
+        @for (g of sections(); track g.key) {
+          <button type="button" [class.on]="section() === g.key" [attr.aria-pressed]="section() === g.key" [attr.aria-label]="g.name" (click)="show(g.key)" [title]="g.key !== 'other' ? 'From AHA’s ' + g.name + ' Activity Guide' : 'More practice from Pocket Lessons'"><b>{{ g.name }}</b><b class="short">{{ g.short }}</b></button>
+        }
+        @if (tools().hidden; as h) {
+          <!-- The subject's own ribbon leaves these out; one tap brings them back. -->
+          <button type="button" class="extra" [attr.aria-pressed]="showAll()" (click)="flipAll()" [title]="showAll() ? 'Hide the ' + h + ' tools again' : 'This subject’s ribbon leaves the ' + h + ' tools out. Show them too.'"><b>{{ (showAll() ? 'Hide ' : '+ ') + h }} tools</b><b class="short">{{ (showAll() ? '– ' : '+ ') + h }}</b></button>
         }
       </div>
     }
@@ -206,7 +220,7 @@ const I = {
           </div>
           <div class="grp">
             <div class="btns">
-              @for (b of blocks; track b.type) {
+              @for (b of blocks(); track b.type) {
                 <button type="button" class="rb big" (click)="act.emit({ kind: 'block', type: b.type })" [title]="b.hint">
                   <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="b.icon" /></svg><span>{{ b.label }}</span>
                 </button>
@@ -222,10 +236,16 @@ const I = {
             </div>
             <span class="cap">Encourage · its own page</span>
           </div>
+          @if (tools().hidden === 'Math') {
+            <div class="grp">
+              <div class="btns"><button type="button" class="rb small" [attr.aria-pressed]="showAll()" (click)="flipAll()" title="Number Cards, Worked Examples and the number activities"><span>{{ showAll() ? 'Hide Math tools' : '+ Math tools' }}</span></button></div>
+              <span class="cap">This subject</span>
+            </div>
+          }
         }
         @case ('activities') {
           <!-- One of AHA's guides (chosen on the left) by learning level, or the other practice. -->
-          @if (guides[section()]; as g) {
+          @if (guide(); as g) {
             <div class="sec" role="group" [attr.aria-label]="g.name + ', from AHA’s Activity Guide'">
               @for (l of g.levels; track l.level) {
                 <div class="grp rb-level" role="group" [attr.aria-label]="l.level">
@@ -242,6 +262,7 @@ const I = {
             </div>
           } @else {
           <div class="sec" role="group" aria-label="Other practice">
+            @if (tools().numbers) {
             <div class="grp rb-level" role="group" aria-label="Numbers">
               <div class="btns">
                 @for (k of otherKinds; track k.key) {
@@ -252,6 +273,7 @@ const I = {
               </div>
               <span class="cap">Numbers</span>
             </div>
+            }
             <div class="grp rb-level" role="group" aria-label="Any subject">
               <div class="btns">
                 <button type="button" class="rb big pic" (click)="act.emit({ kind: 'activity', set: 'practice' })" title="Type pad, word tiles or choices, checked against your answer key">
@@ -278,12 +300,28 @@ const I = {
             </div>
             <span class="cap">Highlight</span>
           </div>
+          @if (s.computerVoice) {
+          <div class="grp">
+            <div class="btns">
+              <label class="voice-pick">
+                <span>Computer voice</span>
+                <select class="select" (change)="pickVoice($any($event.target).value)" aria-label="Which computer voice">
+                  @for (v of voices; track v.key) { <option [value]="v.key" [selected]="v.key === s.voice">{{ v.label }}</option> }
+                </select>
+              </label>
+              <button type="button" class="rb big" (click)="act.emit({ kind: 'speak' })" [disabled]="!s.reading" title="The computer voice reads this page, until you record your own"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="ic.voice" /></svg><span>Read this Page</span></button>
+              <button type="button" class="rb big" (click)="act.emit({ kind: 'speak-all' })" [disabled]="s.unvoiced < 1" title="Every reading page without a recording"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="ic.recordAll" /></svg><span>Unrecorded Pages</span>@if (s.unvoiced) { <em class="n">{{ s.unvoiced }}</em> }</button>
+            </div>
+            <span class="cap">Computer voice · labelled, until you record yours</span>
+          </div>
+          } @else {
           <div class="grp">
             <div class="btns">
               <button type="button" class="rb big soon" disabled aria-describedby="cv-soon-r"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="ic.voice" /></svg><span>Computer Voice</span><em>Coming soon</em></button>
             </div>
-            <span class="cap" id="cv-soon-r">Not built yet</span>
+            <span class="cap" id="cv-soon-r">Not turned on yet</span>
           </div>
+          }
         }
         @case ('lesson') {
           <div class="grp">
@@ -425,16 +463,19 @@ const I = {
     .sec { display: flex; align-items: stretch; flex: none; animation: sec-in .22s ease-out; }
     @keyframes sec-in { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: none; } }
     @media (prefers-reduced-motion: reduce) { .sec { animation: none; } }
-    .pick { flex: none; display: grid; gap: 3px; align-content: center; padding: 2px 10px 4px 12px; border-top: 1px solid var(--line); border-right: 1px solid var(--line); }
+    .pick { flex: none; display: grid; grid-template-rows: repeat(3, auto); grid-auto-flow: column; gap: 3px; align-content: center; padding: 2px 10px 4px 12px; border-top: 1px solid var(--line); border-right: 1px solid var(--line); }
     .pick .short { display: none; }
     .pick button {
       min-height: 26px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink-2); cursor: pointer; text-align: left; white-space: nowrap;
     }
     .pick b { font: 700 12.5px/1 var(--font); }
     .pick button:hover { border-color: var(--accent); color: var(--title); }
+    .pick .extra { border-style: dashed; background: none; color: var(--accent); }
     .pick .on { background: var(--accent); border-color: var(--accent); color: #fff; }
     .pick .on:hover { color: #fff; }
     .pick button:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+    .voice-pick { display: grid; align-content: center; gap: 4px; padding: 0 8px 0 4px; font: 600 12px var(--font); color: var(--ink-2); }
+    .voice-pick .select { min-height: 34px; padding: 2px 8px; font-size: 13px; width: auto; }
     .rb-level .cap { font-weight: 700; color: var(--title); }
     .rb-level .rb.big { padding-bottom: 0; }
     .rb {
@@ -453,7 +494,7 @@ const I = {
     .rb.soon:disabled { opacity: 1; color: var(--muted); }
     .rb.soon svg { color: var(--muted); }
     .rb em { font-style: normal; }
-    .rb.soon em { font-size: 10px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--warn, #8a5a00); background: var(--warn-bg, #fbf3dc); padding: 1px 6px; border-radius: 999px; }
+    .rb.soon em { font-size: 10px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; color: var(--warn, #8a5a00); background: var(--warn-bg, #fbf3dc); padding: 1px 5px; border-radius: 999px; }
     .rb .n { position: absolute; top: 2px; right: 6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; }
     .rb .n.warn { background: #d6453b; }
     .rb.primary { background: var(--accent); color: #fff; }
@@ -609,15 +650,36 @@ export class Ribbon {
   readonly styles = DISPLAY_STYLES;
   readonly styleIcon: Record<DisplayStyle, string> = { pad: I.pad, storybook: I.storybook, focus: I.focus };
   /** AHA's activities by guide and learning level, and the ones that are not in AHA's guides. */
-  readonly guides = AHA_GUIDES;
-  readonly sections = [...AHA_GUIDES.map((g) => ({ name: g.name, short: g.name.replace('TaRL ', '') })), { name: 'Other Practice', short: 'Other' }];
+  private static readonly GUIDE_NAMES: Record<Guide, { name: string; short: string }> = {
+    numeracy: { name: 'TaRL Numeracy', short: 'Numeracy' },
+    literacy: { name: 'TaRL Literacy', short: 'Literacy' },
+    other: { name: 'Other Practice', short: 'Other' },
+  };
+  /** The tools this lesson's subject leaves out, brought back by the teacher. */
+  readonly showAll = signal(false);
+  readonly tools = computed(() => subjectTools(this.state().subject, this.showAll()));
+  readonly sections = computed(() => this.tools().guides.map((key) => ({ key, ...Ribbon.GUIDE_NAMES[key] })));
   /** The guide on show: the one that fits the lesson's subject, until the teacher picks another. */
-  private readonly chosen = signal<number | null>(null);
-  readonly section = computed(() => this.chosen() ?? (this.state().math ? 0 : 1));
+  private readonly chosen = signal<Guide | null>(null);
+  readonly section = computed<Guide>(() => {
+    const c = this.chosen();
+    return c && this.tools().guides.includes(c) ? c : this.tools().first;
+  });
+  /** AHA's guide on show, by learning level; none for the other practice. */
+  readonly guide = computed(() => AHA_GUIDES.find((g) => g.name === Ribbon.GUIDE_NAMES[this.section()].name));
 
-  show(n: number): void {
-    this.chosen.set(n);
+  show(g: Guide): void {
+    this.chosen.set(g);
     this.toolStrip()?.reset();
+  }
+
+  flipAll(): void {
+    this.showAll.update((v) => !v);
+  }
+
+  readonly voices = VOICES;
+  pickVoice(v: string): void {
+    if (isVoice(v)) this.act.emit({ kind: 'voice', voice: v });
   }
   readonly otherKinds = OTHER_KINDS;
 
@@ -626,7 +688,8 @@ export class Ribbon {
     return `${k.hint} (${k.levels}${k.minutes ? ` · ${minutesLabel(k.minutes)}` : ''})`;
   }
   /** The content a page can hold, in the order teachers reach for them. */
-  readonly blocks: { type: BlockType; label: string; hint: string; icon: string }[] = [
+  readonly blocks = computed(() => this.allBlocks.filter((b) => !this.tools().hiddenBlocks.includes(b.type)));
+  private readonly allBlocks: { type: BlockType; label: string; hint: string; icon: string }[] = [
     { type: 'text', label: 'Text', hint: 'Words on pad-paper lines', icon: I.text },
     { type: 'terms', label: 'Word Cards', hint: 'A word on each card; the child turns it over for the meaning', icon: I.terms },
     { type: 'bullets', label: 'Key Points', hint: 'Short points; the child taps each one once read', icon: I.bullets },

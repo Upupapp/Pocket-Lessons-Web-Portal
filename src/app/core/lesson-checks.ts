@@ -3,6 +3,7 @@
  * skipped with "Publish anyway", what the child gets if it is, and which fix the editor can offer.
  * Keep the keys and the required list in step with the server (src/teaching/pack-checks.ts).
  */
+import { choiceFilled } from './choices';
 import { Activity, Lesson, MAX_CHOICES, MAX_PAIRS, MIN_CHOICES, MIN_PAIRS, PACK_LIMIT_BYTES, uid } from './models';
 import { needsVoice, partName } from './lesson-parts';
 import { DAY_MAX_MINUTES } from './day-length';
@@ -109,7 +110,7 @@ function questionProblem(a: Activity): string {
   }
   if (a.kind === 'truefalse') return a.answer === 0 || a.answer === 1 ? '' : 'Tick true or false';
   if (a.choices.length < MIN_CHOICES || a.choices.length > MAX_CHOICES) return 'Needs 2 to 4 choices';
-  if (a.choices.some((c) => !c.trim())) return 'A choice is empty';
+  if (a.choices.some((_, i) => !choiceFilled(a, i))) return 'A choice is empty';
   if (a.answer < 0 || a.answer >= a.choices.length) return 'Tick the right answer';
   return '';
 }

@@ -19,6 +19,8 @@ import { ChildOwn } from '../../shared/child-own';
 import { Guide, GuidePose } from '../../shared/guide';
 import { CheerMove, GuideMoment, MOMENT_MS, MomentPlan, momentPlace, nextMove } from '../../shared/guide-moment';
 import { MediaImage } from '../../shared/media-image';
+import { choiceMediaOf } from '../../core/choices';
+import { pictureFactor, pictureRatio } from '../../core/picture-look';
 import { LESSON_FONT, lessonTextSize, subjectIcon, subjectOf, themeVars } from '../../core/subjects';
 import { pageTextSize, textScaleOf } from '../../core/text-size';
 import { FitText } from '../../shared/fit-text';
@@ -126,7 +128,7 @@ export class LessonPreview {
   readonly results = signal<Record<string, Result>>({});
   /** Numbered-activity items (AHA Math lessons), by page and item number. */
   readonly setResults = signal<Record<string, Result>>({});
-  readonly playing = signal<'page' | 'question' | null>(null);
+  readonly playing = signal<'page' | 'question' | 'choice' | null>(null);
   readonly litWord = signal(-1);
 
   readonly isCheckpoint = computed(() => this.lesson().kind === 'checkpoint');
@@ -500,7 +502,11 @@ export class LessonPreview {
   readonly readSize = computed(() => pageTextSize(this.lesson().level, this.readingPage()));
   /** The reading page's text size in percent (100: the level's size). */
   readonly readScale = computed(() => textScaleOf(this.readingPage()));
-  readonly wideChoices = computed(() => (this.onActivity()?.choices ?? []).some((c) => c.length > 14));
+  /** Long words take the whole width; choices with a picture or a sound stay in two columns. */
+  readonly wideChoices = computed(() => !this.onActivity()?.choiceMedia && (this.onActivity()?.choices ?? []).some((c) => c.length > 14));
+  readonly choiceMediaOf = choiceMediaOf;
+  readonly photoFactor = (p: LessonPage) => pictureFactor(p.pictureLook);
+  readonly photoRatio = (p: LessonPage) => (p.pictureId ? pictureRatio(p.pictureLook) : null);
 
   readonly position = computed(() => this.path().findIndex((l) => l.id === this.lesson().id));
   readonly pathNodes = computed(() => {
@@ -542,7 +548,7 @@ export class LessonPreview {
     if (fb === 'good') return 'cheer';
     if (fb === 'retry') return 'encourage';
     if (fb === 'reveal') return 'comfort';
-    return this.playing() === 'question' ? 'listen' : 'think';
+    return this.playing() ? 'listen' : 'think';
   });
 
   // ---------- Display styles (reading pages; mock-ups A1–A4) ----------
@@ -576,7 +582,7 @@ export class LessonPreview {
       return verses.length ? verses : [[]];
     }
     const p = this.readingPage();
-    return p ? pageScreens(p.text, this.shownStyle(), this.readSize(), this.measureWord()) : [[]];
+    return p ? pageScreens(p.text, this.shownStyle(), this.readSize(), this.measureWord(), p.pictureId ? pictureFactor(p.pictureLook) : 1) : [[]];
   });
 
   // ---------- Sing-Along Pages ----------
@@ -650,7 +656,7 @@ export class LessonPreview {
   /** For the teacher: how many screens this page takes in each style. */
   readonly styleCounts = computed(() => {
     const p = this.readingPage();
-    return DISPLAY_STYLES.map((s) => ({ ...s, count: p ? pageScreens(p.text, s.key, this.readSize(), this.measureWord()).length : 1 }));
+    return DISPLAY_STYLES.map((s) => ({ ...s, count: p ? pageScreens(p.text, s.key, this.readSize(), this.measureWord(), p.pictureId ? pictureFactor(p.pictureLook) : 1).length : 1 }));
   });
 
   tryStyle(style: DisplayStyle): void {
@@ -1030,6 +1036,10 @@ export class LessonPreview {
     if (this.moment() || this.feedback() === 'good' || this.feedback() === 'reveal') return;
     this.feedback.set(null);
     this.picked.set(i);
+    // A choice with a sound says it when tapped, as on the phone.
+    const a = this.onActivity();
+    const m = a ? choiceMediaOf(a, i) : {};
+    if (m.audioId) void this.play(m.audioId, m.audioSeconds, 'choice', 0);
   }
 
   // ---------- Matching: tap a left item, then its partner on the right ----------
@@ -1151,7 +1161,7 @@ export class LessonPreview {
 
   toggleSlow(): void {
     this.slow.update((v) => !v);
-    if (this.audio && this.playing() !== 'question') this.audio.playbackRate = this.slow() ? 0.75 : 1;
+    if (this.audio && this.playing() !== 'question' && this.playing() !== 'choice') this.audio.playbackRate = this.slow() ? 0.75 : 1;
   }
 
   async playQuestion(): Promise<void> {
@@ -1187,7 +1197,7 @@ export class LessonPreview {
    * Plays a recording. On a reading page each word lights up at the teacher's word timing (or evenly across the
    * recording without one), and the page turns to the screen with the lit word by itself.
    */
-  private async play(id: string, seconds: number | undefined, kind: 'page' | 'question', total: number, timings?: number[]): Promise<void> {
+  private async play(id: string, seconds: number | undefined, kind: 'page' | 'question' | 'choice', total: number, timings?: number[]): Promise<void> {
     this.stopAudio();
     const turn = this.turn;
     this.playing.set(kind);

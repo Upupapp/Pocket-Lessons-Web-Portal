@@ -40,6 +40,22 @@ describe('the lesson’s tap questions in the teacher preview', () => {
   const suriin = (f: ComponentFixture<LessonPreview>) => [...el(f).querySelectorAll<HTMLButtonElement>('.screen .foot button')].find((b) => b.textContent?.trim() === 'SURIIN')!;
   const flyingPose = (f: ComponentFixture<LessonPreview>) => el(f).querySelector('pl-guide-moment .guide')?.getAttribute('data-pose') ?? null;
 
+  it('a choice can be a picture or a sound, without words', () => {
+    const f = TestBed.createComponent(LessonPreview);
+    const q = { id: 'q2', prompt: 'Alin ang aso?', choices: ['', 'pusa', ''], answer: 0, choiceMedia: [{ pictureId: 'img_a' }, {}, { audioId: 'aud_c' }] };
+    f.componentRef.setInput('lesson', { ...lesson, activities: [q] });
+    f.componentRef.setInput('scope', { kind: 'questions' });
+    f.componentRef.setInput('inline', true);
+    f.detectChanges();
+    const tiles = [...el(f).querySelectorAll('.screen .choice')];
+    expect(tiles.map((t) => [!!t.querySelector('.c-pic'), !!t.querySelector('.c-snd'), t.querySelector('span')?.textContent ?? ''])).toEqual([
+      [true, false, ''],
+      [false, false, 'pusa'],
+      [false, true, ''],
+    ]);
+    expect(tiles[0].getAttribute('aria-label')).toContain('A');
+  });
+
   it('SURIIN: the guide has its moment first, other taps wait, then the sheet', () => {
     const f = mount();
     choice(f, 1).click(); // 4: wrong

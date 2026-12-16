@@ -306,8 +306,12 @@ export interface LessonPage {
   audioSeconds?: number;
   pictureId?: string;
   pictureBytes?: number;
+  /** How big the photo is on the child's phone, and the shape it is cut to (core/picture-look.ts). */
+  pictureLook?: PictureLook;
   /** "computer": a labelled computer voice stands in until the teacher records this page herself. */
   voice?: 'teacher' | 'computer';
+  /** Which computer voice reads the page (core/voices.ts). */
+  narrator?: string;
   /**
    * When each word of the text starts in the recording, in milliseconds (one per word, in order), made with the
    * timing tools. The phone lights up each word exactly then. Cleared when the words change.
@@ -324,6 +328,12 @@ export interface LessonPage {
    * lesson's reading level gives them: 90, 80, 70 or 60 (core/text-size.ts). Not set: the level's size.
    */
   textScale?: number;
+}
+
+/** A photo's size and shape; what is not set is the normal size and the whole photo. */
+export interface PictureLook {
+  size?: 'small' | 'large';
+  shape?: 'wide' | 'square' | 'tall';
 }
 
 /** One verse of a song, line by line; at most one verse of a song is its chorus. */
@@ -357,11 +367,22 @@ export function trueFalseWords(language: string | undefined): [string, string] {
   return /^english$/i.test(language ?? '') ? ['True', 'False'] : ['Tama', 'Mali'];
 }
 
+/** A picture or a sound on a choice of a tap question (core/choices.ts). */
+export interface ChoiceMedia {
+  pictureId?: string;
+  pictureBytes?: number;
+  audioId?: string;
+  audioBytes?: number;
+  audioSeconds?: number;
+}
+
 export interface Activity {
   id: string;
   prompt: string;
   /** Choices: the choices. True or false: the two words. Matching: the right-hand items, in pair order. */
   choices: string[];
+  /** Choices with a picture or a sound: one entry for each choice, in order. Left out when all are words only. */
+  choiceMedia?: ChoiceMedia[];
   /** The right choice (true or false: 0 is true). Matching: always 0. */
   answer: number;
   kind?: ActivityKind;

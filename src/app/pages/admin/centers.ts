@@ -71,14 +71,24 @@ import { FormDialog } from '../../shared/form-dialog';
               }
             </div>
           </div>
-          <!-- A future feature: shown so administrators know it is coming, but it cannot be switched on yet. -->
+          @if (c.computerVoiceReady) {
+            <label class="cv">
+              <input type="checkbox" [checked]="!!c.computerVoice" [disabled]="busy()" (change)="computerVoice(c, $any($event.target).checked, $event)" />
+              <span>
+                <strong>Allow a computer voice</strong>
+                <span class="hint">Teachers can have a labelled computer voice (Filipino or English, a woman’s or a man’s) read pages they have not recorded. Their own recording replaces it.</span>
+              </span>
+            </label>
+          } @else {
+          <!-- Built, but no speech service is set up on the server: shown so administrators know, and it cannot be switched on. -->
           <label class="cv soon">
             <input type="checkbox" [checked]="false" disabled />
             <span>
               <strong>Allow a computer voice <span class="soon-tag">Coming soon</span></strong>
-              <span class="hint">Not available yet. Later, a labelled computer voice will read lesson pages a teacher has not recorded, word by word, so teachers can test their lessons; their own recording replaces it.</span>
+              <span class="hint">Not available yet: the portal needs a speech service first. Then a labelled computer voice can read lesson pages a teacher has not recorded; their own recording replaces it.</span>
             </span>
           </label>
+          }
         </article>
       } @empty {
         @if (!error()) { <p class="muted" role="status">Loading…</p> }

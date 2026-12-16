@@ -31,6 +31,13 @@ describe('what is missing in a lesson', () => {
     expect(packChecks(base(), 1000).every((c) => c.ok)).toBe(true);
   });
 
+  it('a choice may be a picture or a sound without words; one with nothing is named', () => {
+    const q = (choiceMedia: object[]) => base({ activities: [{ id: 'q1', prompt: 'Alin ang aso?', choices: ['', 'pusa'], answer: 0, choiceMedia }] });
+    expect(lessonIssues(q([{ pictureId: 'img_1' }, {}]), 1000, true)).toEqual([]);
+    expect(lessonIssues(q([{ audioId: 'aud_1' }, {}]), 1000, true)).toEqual([]);
+    expect(lessonIssues(q([{}, {}]), 1000, true).map((i) => i.what)).toEqual(['A choice is empty']);
+  });
+
   it('lists every page without a voice, with where it is and how to jump there', () => {
     const l = base({ pages: [{ id: 'p1', text: 'Isa, dalawa, tatlo.' }, { id: 'p2', text: 'Apat at lima.', audioId: 'a2' }, { id: 'p3', text: '' }] });
     const voice = lessonIssues(l, 1000, true).filter((i) => i.check === 'voice');

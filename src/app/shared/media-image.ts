@@ -1,11 +1,11 @@
 import { Component, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
 import { media } from '../core/storage';
 
-/** Shows a picture stored in IndexedDB. */
+/** Shows a picture stored in IndexedDB. It fills its box; `--fit: contain` around it shows the whole picture instead. */
 @Component({
   selector: 'pl-media-image',
   template: `@if (url()) { <img [src]="url()" [alt]="alt()" /> }`,
-  styles: `:host { display: block; } img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: inherit; }`,
+  styles: `:host { display: block; } img { width: 100%; height: 100%; object-fit: var(--fit, cover); display: block; border-radius: inherit; }`,
 })
 export class MediaImage {
   readonly mediaId = input<string | undefined>();

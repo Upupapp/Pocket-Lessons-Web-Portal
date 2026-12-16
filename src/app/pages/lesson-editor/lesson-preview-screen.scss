@@ -92,12 +92,16 @@
 }
 .acts { display: flex; gap: calc(var(--u) * 10); }
 .foot.wait { opacity: .45; transition: opacity .15s; } // SURIIN while the guide has its moment
-.pic { display: block; position: relative; flex: none; height: calc(var(--u) * 96); border-radius: calc(var(--u) * 18); overflow: hidden; background: #f3ead6; }
+.pic { --k: 1; display: block; position: relative; flex: none; height: calc(var(--u) * 96 * var(--k)); border-radius: calc(var(--u) * 18); overflow: hidden; background: #f3ead6; }
 .pic pl-media-image { width: 100%; height: 100%; }
 .scene { width: 100%; height: 100%; display: block; }
-.pic.small { height: calc(var(--u) * 96); }
-.pic.big { height: calc(var(--u) * 150); margin-bottom: calc(var(--u) * 12); }
-.pic.strip { justify-self: stretch; align-self: stretch; height: calc(var(--u) * 56); border-radius: calc(var(--u) * 14); }
+.pic.photo { display: grid; place-items: center; background: linear-gradient(#fff, var(--c-soft, #f3ead6)); }
+.pic.photo.cut { background: none; }
+.shot { display: block; width: 100%; height: 100%; max-width: 100%; border-radius: inherit; overflow: hidden; --fit: contain; }
+.pic.cut .shot { width: auto; --fit: cover; }
+.pic.small { height: calc(var(--u) * 96 * var(--k)); }
+.pic.big { height: calc(var(--u) * 150 * var(--k)); margin-bottom: calc(var(--u) * 12); }
+.pic.strip { justify-self: stretch; align-self: stretch; height: calc(var(--u) * 56 * var(--k)); border-radius: calc(var(--u) * 14); }
 
 // ---------- Display styles (mock-ups A1–A3) ----------
 // Storybook: a clean book page under the bigger picture, no lines, more room between words.
@@ -198,6 +202,14 @@
 .match .choice { min-height: calc(var(--u) * 50); font-size: calc(var(--u) * 15); }
 .match .choice.linked { border-color: #8cc7e8; b { background: #eef7fc; border-color: #8cc7e8; color: #0b3b5c; } }
 .choices:not(.wide) .choice { flex-direction: column; justify-content: center; text-align: center; min-height: calc(var(--u) * 92); font-size: calc(var(--u) * 18); }
+// A choice with a picture or a sound: the picture on top, then its words; a speaker for a sound (tapping plays it).
+.choices .choice.rich { position: relative; flex-direction: column; justify-content: center; text-align: center; padding: calc(var(--u) * 10); min-height: calc(var(--u) * 116); }
+.choice.rich b { position: absolute; top: calc(var(--u) * 6); left: calc(var(--u) * 6); z-index: 1; }
+.choice.rich:not(.good) b { background: #fff; }
+.choice .c-pic { display: block; width: 100%; height: calc(var(--u) * 84); border-radius: calc(var(--u) * 10); overflow: hidden; --fit: contain; }
+.choice .c-pic pl-media-image { height: 100%; }
+.choice .c-snd { display: grid; place-items: center; width: calc(var(--u) * 52); height: calc(var(--u) * 52); border-radius: 50%; background: #8cc7e8; color: #0b3b5c; svg { width: 56%; height: 56%; } &.on { animation: bob .8s ease-in-out infinite; } }
+.choice .c-snd.small { position: absolute; top: calc(var(--u) * 6); right: calc(var(--u) * 6); width: calc(var(--u) * 30); height: calc(var(--u) * 30); }
 // Questions and answer words in the lesson font, as on the phone.
 .bubble.q > span, .choice > span { font-family: var(--c-title, var(--font)); }
 

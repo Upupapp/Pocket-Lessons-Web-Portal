@@ -77,14 +77,20 @@ export type PublishState = 'ready' | 'anyway' | 'blocked' | 'published';
                   @if (c.key === 'voice') {
                     <div class="group-actions">
                       <button type="button" class="btn btn-primary btn-sm" (click)="doFix(c.items[0])">Record all reading pages ({{ c.items.length }})</button>
-                      <!-- A future feature: shown so teachers know it is coming, but it cannot be used yet. -->
+                      @if (computerVoice()) {
+                        <button type="button" class="btn btn-ghost btn-sm" (click)="fixAll.emit('computer-voice')">Computer voice for now</button>
+                      } @else {
+                      <!-- Not turned on for this center: shown so teachers know of it, but it cannot be used. -->
                       <button type="button" class="btn btn-ghost btn-sm soon" disabled aria-describedby="mp-cv-soon">
                         Computer voice <span class="soon-tag">Coming soon</span>
                       </button>
+                      }
                     </div>
+                    @if (!computerVoice()) {
                     <p class="soon-note" id="mp-cv-soon">
                       Coming soon: a computer voice that reads your pages aloud, word by word, so you can test the lesson before you record. For now, record your own voice.
                     </p>
+                    }
                   }
                   <ul>
                     @for (i of c.items; track i.id) {

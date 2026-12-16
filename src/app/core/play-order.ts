@@ -83,17 +83,18 @@ const estimateWord: MeasureWord = (w, size) => (w === ' ' ? size * 0.28 : w.leng
  * takes more screens. The words are laid out as the phone lays them out: whole words wrap to the next line (each word
  * measured in the lesson font), as many lines as fit under the title, the picture and the three buttons. Focus Card
  * shows one sentence per card; the others fit whole sentences on a screen, and a sentence longer than a screen goes on
- * over the next screens, at a word, as the phone does. Each screen is a list of word indexes.
+ * over the next screens, at a word, as the phone does. Each screen is a list of word indexes. A photo made larger or
+ * smaller (`photo`: times the normal height, core/picture-look.ts) leaves less or more room for the words.
  */
-export function pageScreens(text: string, style: DisplayStyle, size: number, measure: MeasureWord = estimateWord): number[][] {
+export function pageScreens(text: string, style: DisplayStyle, size: number, measure: MeasureWord = estimateWord, photo = 1): number[][] {
   const words = text.split(/\s+/).filter(Boolean);
   if (!words.length) return [[]];
   const book = style === 'storybook';
   // The text's width and height on the drawn phone in phone points (its screen is 338 × 738 inside the bezel): the
   // paper, the book page or the card inside the screen's margins, under the title, the picture and the three buttons
   // (measured on the preview). Storybook has wider room between words; each word also has a little padding.
-  const width = book ? 278 : style === 'focus' ? 268 : 270;
-  const room = book ? 194 : style === 'focus' ? 230 : 244;
+  const width = book ? 278 : 268;
+  const room = (book ? 194 : style === 'focus' ? 230 : 244) - (book ? 150 : style === 'focus' ? 56 : 96) * (photo - 1);
   const lines = Math.max(2, Math.floor(room / (size * (book ? 1.7 : 1.55))));
   const gap = measure(' ', size) + size * (book ? 0.28 : 0.12);
   const wide = words.map((w) => measure(w, size) + size * 0.16);

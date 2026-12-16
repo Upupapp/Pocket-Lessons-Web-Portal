@@ -93,6 +93,7 @@ export function lessonMediaIds(lesson: Lesson): string[] {
     ...lesson.pages.flatMap((p) => [p.audioId, p.pictureId]),
     ...setItemsOf(lesson).map((it) => it.audioId),
     ...lesson.activities.map((a) => a.audioId),
+    ...choiceMediaIds(lesson.activities),
   ].filter((x): x is string => !!x);
 }
 
@@ -106,6 +107,8 @@ export interface TeacherSettings {
   classRequest?: ClassRequest;
 }
 import { local, media } from './storage';
+import { choiceMediaIds } from './choices';
+import { VoiceKey } from './voices';
 import { ClassRequest } from './class-request';
 
 /** Pack overhead for the lesson manifest and app metadata. */
@@ -855,7 +858,13 @@ export class DataService {
     const add = (id: string | undefined, bytes: number | undefined) => {
       if (id) files.set(id, bytes ?? 0);
     };
-    for (const a of lesson.activities) add(a.audioId, a.audioBytes);
+    for (const a of lesson.activities) {
+      add(a.audioId, a.audioBytes);
+      for (const m of a.choiceMedia ?? []) {
+        add(m.pictureId, m.pictureBytes);
+        add(m.audioId, m.audioBytes);
+      }
+    }
     for (const it of setItemsOf(lesson)) add(it.audioId, it.audioBytes);
     for (const p of lesson.pages) {
       add(p.audioId, p.audioBytes);
@@ -1041,10 +1050,10 @@ export class DataService {
   }
 
   /** The labelled computer voice for one page's text (only where the administrator allows it). */
-  async computerVoice(text: string): Promise<Recording & { voice: 'computer' }> {
+  async computerVoice(text: string, narrator: VoiceKey): Promise<Recording & { voice: 'computer'; narrator: VoiceKey }> {
     const id = uid('aud');
-    const r = await api.post<Recording & { voice: 'computer' }>(`/speech/${id}`, { text });
-    return { audioId: r.audioId, audioBytes: r.audioBytes, audioSeconds: r.audioSeconds, voice: 'computer' };
+    const r = await api.post<Recording & { voice: 'computer' }>(`/speech/${id}`, { text, voice: narrator });
+    return { audioId: r.audioId, audioBytes: r.audioBytes, audioSeconds: r.audioSeconds, voice: 'computer', narrator };
   }
 
   /** A teacher with one class sends there by default; with several, they choose before publishing. */

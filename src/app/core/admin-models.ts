@@ -28,6 +28,8 @@ export interface AdminCenter {
   invitationActive: boolean;
   /** A labelled computer voice may stand in for pages a teacher has not recorded yet. */
   computerVoice?: boolean;
+  /** A speech service is set up on the server, so the switch can be used. */
+  computerVoiceReady?: boolean;
   staff: number;
   classes: number;
   families: number;

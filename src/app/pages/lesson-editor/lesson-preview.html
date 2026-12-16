@@ -7,9 +7,10 @@
 
 <!-- A reading page's picture: the teacher's, or the world's own pictures with "No picture yet" (for the teacher). -->
 <ng-template #pictureTpl let-p let-kind="kind">
-  <span class="pic" [class]="'pic ' + kind">
+  <span class="pic" [class]="'pic ' + kind" [class.photo]="!!p.pictureId" [class.cut]="!!photoRatio(p)" [style.--k]="p.pictureId ? photoFactor(p) : null">
     @if (p.pictureId) {
-      <pl-media-image [mediaId]="p.pictureId" alt="" />
+      <!-- As on the phone: the whole photo, or cut to the shape the teacher chose. -->
+      <span class="shot" [style.aspect-ratio]="photoRatio(p)"><pl-media-image [mediaId]="p.pictureId" alt="" /></span>
     } @else {
       <span class="scene-world" aria-hidden="true">
         <img class="f f1" [src]="icon(theme().icons[0])" alt="" />
@@ -413,8 +414,12 @@
                 } @else {
                 <div class="choices" [class.wide]="wideChoices() || a.kind === 'truefalse'" [class.tf]="a.kind === 'truefalse'">
                   @for (c of a.choices; track $index; let i = $index) {
-                    <button type="button" class="choice" [class]="choiceState(i)" (click)="pick(i)" [attr.aria-pressed]="picked() === i">
-                      @if (a.kind === 'truefalse') { <b>{{ i === 0 ? '✓' : '✕' }}</b> } @else { <b>{{ letters[i] }}</b> }<span>{{ c || '…' }}</span>
+                    @let cm = choiceMediaOf(a, i);
+                    <button type="button" class="choice" [class]="choiceState(i)" [class.rich]="cm.pictureId || cm.audioId" (click)="pick(i)" [attr.aria-pressed]="picked() === i" [attr.aria-label]="c ? null : t('Sagot ', 'Answer ') + letters[i]">
+                      @if (a.kind === 'truefalse') { <b>{{ i === 0 ? '✓' : '✕' }}</b> } @else { <b>{{ letters[i] }}</b> }
+                      @if (cm.pictureId) { <i class="c-pic"><pl-media-image [mediaId]="cm.pictureId" alt="" /></i> }
+                      @if (cm.audioId) { <i class="c-snd" [class.small]="!!cm.pictureId" [class.on]="playing() === 'choice' && picked() === i"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg></i> }
+                      @if (c || !(cm.pictureId || cm.audioId)) { <span>{{ c || '…' }}</span> }
                     </button>
                   }
                 </div>
@@ -448,7 +453,7 @@
                       } @else if (a.kind === 'truefalse') {
                         <div><strong>Ang tamang sagot:</strong><span>{{ a.choices[a.answer] }} · babalikan natin ito</span></div>
                       } @else {
-                        <div><strong>Ang tamang sagot:</strong><span>{{ letters[a.answer] }}) {{ a.choices[a.answer] }} · babalikan natin ito</span></div>
+                        <div><strong>Ang tamang sagot:</strong><span>{{ letters[a.answer] }}) {{ a.choices[a.answer] || (choiceMediaOf(a, a.answer).pictureId ? 'ang larawang ito' : 'ang tunog na ito') }} · babalikan natin ito</span></div>
                       }
                     </div>
                     <div class="acts">@if (canBack()) { <ng-container [ngTemplateOutlet]="balik" /> }<button type="button" class="cta" (click)="next()">{{ t('TULOY', 'CONTINUE') }}</button></div>
