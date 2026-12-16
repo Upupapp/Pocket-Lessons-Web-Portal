@@ -4,7 +4,8 @@ import { answerTypeLabel } from '../../core/lesson-parts';
 import { BLOCK_INFO, BLOCK_TYPES, MAX_BLOCKS, emptyBlock, headingTarget, moveIntoHeading } from '../../core/math-builder';
 import { AffirmBlock, Block, BlockType, SetBlock, SetItem, SetKind } from '../../core/models';
 import { AFFIRM_POSE_INFO, AFFIRM_STARTERS, affirmPose } from '../../core/affirm';
-import { KINDS, OBJECTS, buildItem, kindInfo, nextItem, unevenShare } from '../../core/number-activities';
+import { KINDS, OBJECTS, buildItem, finishSet, kindInfo, nextItem, unevenShare } from '../../core/number-activities';
+import { BUILD_GAP, buildEnds, eachOf, isTarl, minutesLabel, othersOf, placed, shownAnswer, splitSyllables, tarlProblem } from '../../core/tarl-activities';
 import { Confirm } from '../../core/confirm';
 import { MediaTrash } from '../../core/media-trash';
 import { subjectIcon } from '../../core/subjects';
@@ -241,7 +242,7 @@ const ITEM_NAME: Record<BlockType, string> = {
                 </label>
               } @else {
                 <!-- A number activity: how the child answers comes with the kind. -->
-                <span class="kind-chip"><img [src]="icon(kinfo(kd).icon)" alt="" width="20" height="20" />{{ kinfo(kd).label }}<small>{{ kinfo(kd).levels }}</small></span>
+                <span class="kind-chip"><img [src]="icon(kinfo(kd).icon)" alt="" width="20" height="20" />{{ kinfo(kd).label }}<small>{{ kinfo(kd).levels }}@if (kinfo(kd).minutes; as m) { · {{ mins(m) }} in AHA’s guide }</small></span>
               }
             </div>
             <!-- Where the child answers: on the phone (checked against the key) or on paper (notebook or activity sheet). -->
@@ -296,7 +297,8 @@ const ITEM_NAME: Record<BlockType, string> = {
               <!-- The questions of a number activity: the teacher types the numbers; the words and 3 choices are made from them. -->
               <div class="kitems">
                 @for (it of s.items; track $index; let i = $index) {
-                  <div class="kitem" [class.warn]="kd === 'share' && uneven(it)">
+                  @let trouble = s.where === 'paper' ? '' : problemOf(kd, it);
+                  <div class="kitem" [class.warn]="(kd === 'share' && uneven(it)) || !!trouble">
                     <span class="kn">{{ it.n }}.</span>
                     <div class="kfields">
                       @switch (kd) {
@@ -357,11 +359,68 @@ const ITEM_NAME: Record<BlockType, string> = {
                           </label>
                           <label>Correct answer <input class="input sm n" inputmode="numeric" [value]="it.answer" (input)="setKindItem(k, i, { answer: val($event) }, false)" placeholder="9" /></label>
                         }
+                        <!-- AHA's TaRL activities: the teacher writes the number or the word; the cards and the choices come from it. -->
+                        @case ('chart') {
+                          <label>Number to find (1 to 100) <input class="input sm n" type="number" min="1" max="100" [value]="it.answer" (change)="typed(k, i, 'answer', $event)" placeholder="34" /></label>
+                          <span class="shown">The child reads: {{ oneLine(it.prompt) }}</span>
+                        }
+                        @case ('clap') {
+                          <label>Number (1 to 99) <input class="input sm n" type="number" min="1" max="99" [value]="it.answer" (change)="typed(k, i, 'answer', $event)" placeholder="34" /></label>
+                          <span class="shown">The child hears: {{ it.prompt }}</span>
+                        }
+                        @case ('expand') {
+                          <label>Number to make (11 to 9999) <input class="input sm n" type="number" min="11" max="9999" [value]="it.prompt" (change)="typed(k, i, 'prompt', $event)" placeholder="328" /></label>
+                          <span class="ans-chip">Answer: {{ shownAs(kd, it.answer) }}</span>
+                          <span class="shown">Cards: {{ (it.cards ?? []).join(', ') }}</span>
+                        }
+                        @case ('money') {
+                          <label>Amount in pesos (1 to 999) <input class="input sm n" type="number" min="1" max="999" [value]="it.answer" (change)="typed(k, i, 'answer', $event)" placeholder="427" /></label>
+                          <span class="shown">{{ placesOf(it) }}</span>
+                        }
+                        @case ('mindmap') {
+                          <label>Number in the middle (2 to 20) <input class="input sm n" type="number" min="2" max="20" [value]="it.total" (change)="typed(k, i, 'total', $event)" placeholder="12" /></label>
+                          <label>Number shown <input class="input sm n" type="number" min="0" [max]="it.total ?? 20" [value]="it.take" (change)="typed(k, i, 'take', $event)" placeholder="9" /></label>
+                          <span class="ans-chip">Missing number: {{ it.answer }}</span>
+                        }
+                        @case ('times') {
+                          <label>Groups (1 to 10) <input class="input sm n" type="number" min="1" max="10" [value]="it.groups" (change)="typed(k, i, 'groups', $event)" placeholder="6" /></label>
+                          <label>Sticks in each (1 to 10) <input class="input sm n" type="number" min="1" max="10" [value]="each(it)" (change)="typed(k, i, 'each', $event)" placeholder="2" /></label>
+                          <span class="ans-chip">{{ it.groups }} × {{ each(it) }} = {{ it.answer }}</span>
+                        }
+                        @case ('syllables') {
+                          <label>Word the child reads <input class="input sm" maxlength="40" [value]="it.prompt" (input)="setWord(k, i, val($event))" placeholder="e.g. mesa" /></label>
+                          <label>Its syllables, with a dash between <input class="input sm" maxlength="60" [value]="shownAs(kd, it.answer)" (change)="typed(k, i, 'syllables', $event)" placeholder="e.g. me-sa" /></label>
+                        }
+                        @case ('flip') {
+                          <label>Letter to find <input class="input sm n" maxlength="2" [value]="it.answer" (change)="typed(k, i, 'answer', $event)" placeholder="B" /></label>
+                          <span class="shown">The nine cards: {{ (it.cards ?? []).join(' ') }}</span>
+                        }
+                        @case ('rhyme') {
+                          @let ot = others(it);
+                          <label>Word the child sees <input class="input sm" maxlength="60" [value]="it.prompt" (input)="setKindItem(k, i, { prompt: val($event) }, false)" placeholder="e.g. bata" /></label>
+                          <label>Word that rhymes <input class="input sm" maxlength="60" [value]="it.answer" (input)="setChoice(k, i, 'answer', val($event))" placeholder="e.g. mata" /></label>
+                          <label>Other word 1 <input class="input sm" maxlength="60" [value]="ot[0]" (input)="setChoice(k, i, 0, val($event))" placeholder="e.g. bola" /></label>
+                          <label>Other word 2 <input class="input sm" maxlength="60" [value]="ot[1]" (input)="setChoice(k, i, 1, val($event))" placeholder="e.g. lapis" /></label>
+                        }
+                        @case ('build') {
+                          <label>First letter <input class="input sm n" maxlength="12" [value]="ends(it).first" (input)="setEnds(k, i, 'first', val($event))" placeholder="b" /></label>
+                          <label>Last letter <input class="input sm n" maxlength="12" [value]="ends(it).last" (input)="setEnds(k, i, 'last', val($event))" placeholder="a" /></label>
+                          <label class="grow">Words that are right, with commas between (up to 11) <input class="input sm" maxlength="300" [value]="wordsOf(it)" (input)="setWords(k, i, val($event))" placeholder="e.g. bata, bola, baka" /></label>
+                        }
+                        @case ('correct') {
+                          @let ot = others(it);
+                          <label class="grow">Sentence with one wrong word <input class="input sm" maxlength="300" [value]="it.prompt" (input)="setKindItem(k, i, { prompt: val($event) }, false)" placeholder="e.g. Ang isda ay lumilipad." /></label>
+                          <label>Wrong word <input class="input sm" maxlength="60" [value]="it.wrong ?? ''" (input)="setKindItem(k, i, { wrong: val($event) }, false)" placeholder="e.g. lumilipad" /></label>
+                          <label>Right word <input class="input sm" maxlength="60" [value]="it.answer" (input)="setChoice(k, i, 'answer', val($event))" placeholder="e.g. lumalangoy" /></label>
+                          <label>Other word 1 <input class="input sm" maxlength="60" [value]="ot[0]" (input)="setChoice(k, i, 0, val($event))" placeholder="e.g. tumatahol" /></label>
+                          <label>Other word 2 <input class="input sm" maxlength="60" [value]="ot[1]" (input)="setChoice(k, i, 1, val($event))" placeholder="e.g. nagbabasa" /></label>
+                        }
                       }
-                      @if (it.choices?.length) { <span class="choices-chip">Choices: {{ it.choices!.join(' · ') }}</span> }
+                      @if (trouble) { <span class="warn-text">{{ trouble }}.</span> }
+                      @if (it.choices?.length && !tarl(kd)) { <span class="choices-chip">Choices: {{ it.choices!.join(' · ') }}</span> }
                       @if (kd === 'share' && uneven(it)) { <span class="warn-text">{{ it.total }} does not share evenly onto {{ it.groups }} plates.</span> }
-                      @if (kd === 'hear' || kd === 'story') {
-                        <pl-voice-recorder class="krec" [audioId]="it.audioId" [label]="kd === 'hear' ? 'Record the number (optional)' : 'Read the story aloud (optional)'" hint="" (recorded)="onItemRecorded(k, i, $event)" (removed)="onItemRecordingRemoved(k, i)" />
+                      @if (recordLabel(kd); as rl) {
+                        <pl-voice-recorder class="krec" [audioId]="it.audioId" [label]="rl" hint="" (recorded)="onItemRecorded(k, i, $event)" (removed)="onItemRecordingRemoved(k, i)" />
                       }
                     </div>
                     <button type="button" class="icon" (click)="removeItem(k, i)" [disabled]="s.items.length < 2" [attr.aria-label]="'Remove question ' + it.n">✕</button>
@@ -659,14 +718,121 @@ export class BlockEditor {
     this.update(k, (b) => {
       const s = b as unknown as SetBlock;
       const merged = { ...s.items[i], ...patch };
-      s.items[i] = rebuild ? buildItem((s.kind ?? 'practice') as SetKind, merged) : merged;
+      s.items[i] = rebuild ? buildItem((s.kind ?? 'practice') as SetKind, merged, this.english()) : merged;
+      if (rebuild) s.items = finishSet(s).items;
     });
   }
 
   addKindItem(k: number): void {
     this.update(k, (b) => {
       const s = b as unknown as SetBlock;
-      s.items.push(nextItem(s));
+      s.items.push(nextItem(s, this.english()));
+      s.items = finishSet(s).items;
+    });
+  }
+
+  // ---------- AHA's TaRL activities (core/tarl-activities.ts) ----------
+  readonly english = computed(() => /^english$/i.test(this.language().trim()));
+  readonly tarl = isTarl;
+  readonly problemOf = tarlProblem;
+  readonly shownAs = shownAnswer;
+  readonly each = eachOf;
+  readonly others = othersOf;
+  readonly mins = minutesLabel;
+
+  oneLine(s: string): string {
+    return s.split('\n').join(' · ');
+  }
+
+  /** The teacher's voice a question can have, by what the child needs to hear ('' for the kinds that need none). */
+  recordLabel(kind: SetKind): string {
+    switch (kind) {
+      case 'hear':
+        return 'Record the number (optional)';
+      case 'story':
+        return 'Read the story aloud (optional)';
+      case 'syllables':
+      case 'rhyme':
+        return 'Say the word (optional)';
+      case 'flip':
+        return 'Say the letter and its sound (optional)';
+      case 'correct':
+        return 'Read the sentence aloud (optional)';
+      default:
+        return '';
+    }
+  }
+
+  /** "4 hundreds, 2 tens and 7 ones". */
+  placesOf(it: SetItem): string {
+    const n = Number(it.answer) || 0;
+    const part = (v: number, one: string) => (v ? `${v} ${v === 1 ? one : one + 's'}` : '');
+    const parts = [part(Math.floor(n / 100), 'hundred'), part(Math.floor(n / 10) % 10, 'ten'), part(n % 10, 'one')].filter(Boolean);
+    return parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+  }
+
+  /** A field of a TaRL question was left: the question is made again from it, and the field shows what was kept. */
+  typed(k: number, i: number, field: 'answer' | 'prompt' | 'total' | 'take' | 'groups' | 'each' | 'syllables', e: Event): void {
+    const box = e.target as HTMLInputElement;
+    const set = this.blocks()[k];
+    if (set?.type !== 'set') return;
+    const it = set.items[i];
+    const n = Number(box.value);
+    const ten = Math.min(10, Math.max(1, Math.round(n) || 1));
+    const patch: Partial<SetItem> =
+      field === 'answer' || field === 'syllables'
+        ? { answer: box.value }
+        : field === 'prompt'
+          ? { prompt: box.value }
+          : field === 'groups'
+            ? { groups: ten, total: ten * eachOf(it) }
+            : field === 'each'
+              ? { total: ten * (it.groups ?? 1) }
+              : { [field]: n };
+    const made = buildItem((set.kind ?? 'practice') as SetKind, { ...it, ...patch }, this.english());
+    box.value = String(field === 'each' ? eachOf(made) : field === 'syllables' ? shownAnswer('syllables', made.answer) : (made[field] ?? ''));
+    this.setKindItem(k, i, patch);
+  }
+
+  /** Syllable Chart Reading: a new word is split into its syllables again. */
+  setWord(k: number, i: number, word: string): void {
+    this.setKindItem(k, i, { prompt: word, answer: splitSyllables(word).join(' ') });
+  }
+
+  /** Rhyming Words, Correct the Incorrect: the right word or one of the two others; the right one keeps its place. */
+  setChoice(k: number, i: number, which: 'answer' | 0 | 1, text: string): void {
+    this.update(k, (b) => {
+      const it = (b as unknown as SetBlock).items[i];
+      const rest = othersOf(it);
+      if (which === 'answer') it.answer = text;
+      else rest[which] = text;
+      it.choices = placed(it.n, it.answer, rest);
+    });
+  }
+
+  ends(it: SetItem): { first: string; last: string } {
+    return buildEnds(it.prompt);
+  }
+
+  setEnds(k: number, i: number, side: 'first' | 'last', text: string): void {
+    const set = this.blocks()[k];
+    if (set?.type !== 'set') return;
+    const now = { ...buildEnds(set.items[i].prompt), [side]: text.replace(/[\s_]/g, '') };
+    this.setKindItem(k, i, { prompt: `${now.first}${BUILD_GAP}${now.last}` }, false);
+  }
+
+  wordsOf(it: SetItem): string {
+    return [it.answer, ...(it.accept ?? [])].filter(Boolean).join(', ');
+  }
+
+  /** Word Building: every word typed here is right; the first is the one shown when the child misses it. */
+  setWords(k: number, i: number, text: string): void {
+    const [answer = '', ...accept] = text.split(',').map((w) => w.trim()).filter(Boolean).slice(0, 11);
+    this.update(k, (b) => {
+      const it = (b as unknown as SetBlock).items[i];
+      it.answer = answer;
+      if (accept.length) it.accept = accept;
+      else delete it.accept;
     });
   }
 
@@ -674,7 +840,12 @@ export class BlockEditor {
   removeItem(k: number, i: number): void {
     const set = this.blocks()[k];
     void this.trash.drop(set.type === 'set' ? set.items[i]?.audioId : undefined);
-    this.remove(k, i);
+    this.update(k, (b) => {
+      const s = b as unknown as SetBlock;
+      s.items.splice(i, 1);
+      s.items = finishSet(s).items;
+    });
+    this.removed.emit(`${ITEM_NAME.set} removed.`);
   }
 
   onItemRecorded(k: number, i: number, rec: Recording): void {
@@ -734,14 +905,14 @@ export class BlockEditor {
   setWhere(k: number, paper: PaperKind | null): void {
     const current = this.blocks()[k];
     if (current?.type !== 'set' || (paper === null && current.where !== 'paper')) return;
-    const starters = KINDS.map((x) => x.instruction).filter(Boolean);
+    const starters = KINDS.flatMap((x) => [x.instruction, x.en?.instruction ?? '']).filter(Boolean);
     this.update(k, (b) => {
       const s = b as unknown as SetBlock;
       const ownWords = !isStarterInstruction(s.instruction, starters);
       if (paper === null) {
         delete s.where;
         delete s.paper;
-        if (!ownWords) s.instruction = kindInfo(s.kind).instruction;
+        if (!ownWords) s.instruction = (this.english() && kindInfo(s.kind).en?.instruction) || kindInfo(s.kind).instruction;
       } else {
         s.where = 'paper';
         s.paper = paper;

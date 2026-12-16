@@ -10,6 +10,9 @@ import { FitText } from './fit-text';
 import { Guide, GuidePose } from './guide';
 import { CheerMove, GuideMoment, MOMENT_MS, MomentKind, MomentPlan, momentPlace, nextMove } from './guide-moment';
 import { TakeawayScene } from './takeaway-scene';
+import { TarlScene } from './tarl-scene';
+import { answersOnPicture, buildEnds, fitsEnds, isTarl, minutesLabel, shownAnswer } from '../core/tarl-activities';
+import { kindInfo } from '../core/number-activities';
 
 type Of<T extends Block['type']> = Extract<Block, { type: T }>;
 
@@ -543,12 +546,12 @@ export interface SetProgress {
  */
 @Component({
   selector: 'pl-child-set',
-  imports: [Guide, GuideMoment, PrepIcon, TakeawayScene],
+  imports: [Guide, GuideMoment, PrepIcon, TakeawayScene, TarlScene],
   template: `
     @let s = block();
     @if (s.cheer && !started()) {
       <div class="body">
-        <div class="head"><div><p class="kicker">{{ s.title }}</p><p class="instr">{{ s.instruction }}</p></div><pl-guide pose="wave" [size]="64" height="calc(var(--u) * 64)" /></div>
+        <div class="head"><div><p class="kicker">{{ s.title }}@if (minutes(); as m) { <span class="mins">{{ m }}</span> }</p><p class="instr">{{ s.instruction }}</p></div><pl-guide pose="wave" [size]="64" height="calc(var(--u) * 64)" /></div>
         <div class="intro">
           @if (hero(); as h) { <img class="pic" [src]="h" alt="" /> } @else { <span class="hero" aria-hidden="true">★</span> }
           <p>{{ s.cheer }}</p>
@@ -565,18 +568,18 @@ export interface SetProgress {
             <p class="tn-start">Magsisimula ang orasan pagpindot mo ng SIMULAN.</p>
           </div>
         }
-        <p class="count">{{ s.items.length }} tanong</p>
+        <p class="count">{{ s.items.length }} {{ tr('questions', 'tanong') }}</p>
         <div class="bub center" aria-hidden="true">
           @for (it of s.items; track $index; let i = $index) { <span [class.o]="i === 0">{{ it.n }}</span> }
         </div>
       </div>
-      <div class="foot">@if (canBack()) { <button type="button" class="back" (click)="back.emit()" aria-label="Balik"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg></button> }<button type="button" class="cta" (click)="started.set(true); begin.emit()">SIMULAN</button></div>
+      <div class="foot">@if (canBack()) { <button type="button" class="back" (click)="back.emit()" aria-label="Balik"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg></button> }<button type="button" class="cta" (click)="started.set(true); begin.emit()">{{ tr('START', 'SIMULAN') }}</button></div>
     } @else if (!summary()) {
       @let it = item();
       <!-- While the guide has its moment (guide-moment.ts) taps wait; it flies from its place beside the title. -->
       <div class="body" [attr.inert]="moment() ? '' : null">
         <div class="head">
-          <div><p class="kicker">{{ s.title }}</p><p class="instr">{{ s.instruction }}</p></div>
+          <div><p class="kicker">{{ s.title }}@if (minutes(); as m) { <span class="mins">{{ m }}</span> }</p><p class="instr">{{ s.instruction }}</p></div>
           <pl-guide [pose]="pose()" [size]="58" height="calc(var(--u) * 58)" [hops]="false" [style.visibility]="flying() ? 'hidden' : null" />
         </div>
         <div class="bub" aria-hidden="true">
@@ -676,10 +679,26 @@ export interface SetProgress {
             <p class="ask">Sagot:</p>
           }
           @default {
-            <div class="item"><span class="n">{{ it.n }}.</span><span class="q" [class.long]="it.prompt.length > 8">{{ it.prompt }}</span></div>
+            @if (tarl(); as tk) {
+              @if (it.audioId) {
+                <!-- The word, letter or sentence in the teacher's voice (it plays once when the question opens). -->
+                <button type="button" class="say" (click)="playItem()" [class.on]="playing()">
+                  <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg>
+                  <span>{{ tr('Listen', 'Pakinggan') }}</span>
+                </button>
+              }
+              <!-- AHA's TaRL activities: the picture is drawn afresh for each question and each try. -->
+              @for (q of [at() + '-' + attempt()]; track q) {
+                <pl-tarl-scene [kind]="tk" [item]="it" [items]="s.items" [at]="at()" [typed]="typed()" [locked]="locked()" [right]="feedback() === 'good'" [wait]="!!moment()" [english]="english()" [(value)]="onPicture" />
+              }
+            } @else {
+              <div class="item"><span class="n">{{ it.n }}.</span><span class="q" [class.long]="it.prompt.length > 8">{{ it.prompt }}</span></div>
+            }
           }
         }
-        @if (s.answer === 'number') {
+        @if (picture()) {
+          <!-- Answered on the picture itself. -->
+        } @else if (s.answer === 'number') {
           <!-- The answer as it is typed (as on the phone): a new letter pops in, an erased one fades where it was, the
                caret blinks right after the last letter, and a space is a clear gap, marked until the next letter. The
                size steps down so the answer fits the box on one line, else two: the box and the keys never move. -->
@@ -703,7 +722,7 @@ export interface SetProgress {
           }
         } @else if (s.answer === 'words') {
           <div class="slot" [class.bad]="feedback() === 'retry'">
-            <span class="lab">Sagot mo:</span>
+            <span class="lab">{{ tr('Your answer:', 'Sagot mo:') }}</span>
             @for (t of chosenWords(); track $index; let i = $index) { <button type="button" class="tile in" (click)="unpick(i)" [disabled]="locked()">{{ t }}</button> }
           </div>
           <div class="bank">
@@ -711,7 +730,7 @@ export interface SetProgress {
               <button type="button" class="tile" [class.used]="chosen().includes(i)" (click)="pick(i)" [disabled]="locked() || chosen().includes(i)">{{ t }}</button>
             }
           </div>
-        } @else if (kind() !== 'practice') {
+        } @else if (kind() !== 'practice' && kind() !== 'rhyme') {
           <!-- Number activities: three big numbers. -->
           <div class="nums">
             @for (o of options(); track $index; let i = $index) {
@@ -729,41 +748,41 @@ export interface SetProgress {
       @if (shown(); as fb) {
         <div class="sheet" [class]="fb" role="status">
           @if (fb === 'good') {
-            <strong>✓ {{ s.praise || 'Magaling!' }}</strong><span>Tama ang sagot mo.</span>
-            <button type="button" class="cta" (click)="next()">TULOY</button>
+            <strong>✓ {{ s.praise || tr('Great job!', 'Magaling!') }}</strong><span>{{ tr('That is right.', 'Tama ang sagot mo.') }}</span>
+            <button type="button" class="cta" (click)="next()">{{ tr('CONTINUE', 'TULOY') }}</button>
           } @else if (fb === 'retry') {
-            <strong>Halos na! Subukan ulit.</strong><span>Tingnan muli ang numero, saka sumagot.</span>
-            <button type="button" class="cta" (click)="again()">SUBUKAN ULIT</button>
+            <strong>{{ tr('Almost! Try again.', 'Halos na! Subukan ulit.') }}</strong><span>{{ lookAgain() }}</span>
+            <button type="button" class="cta" (click)="again()">{{ tr('TRY AGAIN', 'SUBUKAN ULIT') }}</button>
           } @else {
-            <strong>Ang tamang sagot:</strong><span>{{ item().answer }}</span>
-            <button type="button" class="cta" (click)="next()">TULOY</button>
+            <strong>{{ tr('The right answer:', 'Ang tamang sagot:') }}</strong><span>{{ written(item().answer) }}</span>
+            <button type="button" class="cta" (click)="next()">{{ tr('CONTINUE', 'TULOY') }}</button>
           }
         </div>
       } @else {
-        <div class="foot" [class.two]="s.answer === 'words'" [class.wait]="!!moment()" [attr.inert]="moment() ? '' : null">
+        <div class="foot" [class.two]="s.answer === 'words' && !picture()" [class.wait]="!!moment()" [attr.inert]="moment() ? '' : null">
           @if (canBack()) { <button type="button" class="back" (click)="back.emit()" aria-label="Balik"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg></button> }
-          @if (s.answer === 'words') {
-            <button type="button" class="cta ghost" (click)="unpick(chosen().length - 1)" [disabled]="!chosen().length">⌫ BURA</button>
+          @if (s.answer === 'words' && !picture()) {
+            <button type="button" class="cta ghost" (click)="unpick(chosen().length - 1)" [disabled]="!chosen().length">⌫ {{ tr('ERASE', 'BURA') }}</button>
           }
-          <button type="button" class="cta" (click)="check()" [disabled]="!hasAnswer()">SURIIN</button>
+          <button type="button" class="cta" (click)="check()" [disabled]="!hasAnswer()">{{ tr('CHECK', 'SURIIN') }}</button>
         </div>
       }
       @if (flying()) { <pl-guide-moment [plan]="moment()!" /> }
     } @else {
       <div class="body">
         <div class="head"><p class="kicker">{{ s.title }}</p><pl-guide [pose]="rightCount() >= s.items.length * 0.8 ? 'celebrate' : 'cheer'" [size]="64" height="calc(var(--u) * 64)" /></div>
-        <p class="score">{{ rightCount() }} sa {{ s.items.length }} tama!@if (rightCount() >= s.items.length * 0.8) { {{ s.praise || 'Magaling!' }} }</p>
+        <p class="score">{{ tr(rightCount() + ' of ' + s.items.length + ' right!', rightCount() + ' sa ' + s.items.length + ' tama!') }}@if (rightCount() >= s.items.length * 0.8) { {{ s.praise || tr('Great job!', 'Magaling!') }} }</p>
         <div class="sheetlist">
           @for (it of s.items; track $index; let i = $index) {
             <div class="ln">
               <span class="no">{{ it.n }}.</span><span class="p">{{ it.prompt }}</span>
-              <span class="a">{{ it.answer }}@if (results()[i]?.given; as g) { <small>Sagot mo: {{ g }}</small> }</span>
+              <span class="a">{{ written(it.answer) }}@if (results()[i]?.given; as g) { <small>{{ tr('Your answer:', 'Sagot mo:') }} {{ written(g) }}</small> }</span>
               <span [class]="results()[i]?.right ? 'ok' : 'ret'">{{ results()[i]?.right ? '✓' : '' }}</span>
             </div>
           }
         </div>
       </div>
-      <div class="foot">@if (canBack()) { <button type="button" class="back" (click)="back.emit()" aria-label="Balik"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg></button> }<button type="button" class="cta" (click)="finished.emit()">TULOY</button></div>
+      <div class="foot">@if (canBack()) { <button type="button" class="back" (click)="back.emit()" aria-label="Balik"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg></button> }<button type="button" class="cta" (click)="finished.emit()">{{ tr('CONTINUE', 'TULOY') }}</button></div>
     }
   `,
   styles: `
@@ -782,6 +801,12 @@ export interface SetProgress {
     .cta.ghost { background: #fff; color: var(--c-deep); border: 2px solid var(--c-deep); box-shadow: none; }
     .cta.ghost:disabled { opacity: .45; background: #fff; color: var(--c-deep); box-shadow: none; }
     .intro { display: grid; justify-items: center; gap: calc(var(--u) * 10); padding: calc(var(--u) * 16); border-radius: calc(var(--u) * 22); background: #fff; border: 2px solid var(--c-soft, var(--line)); text-align: center; }
+    .say {
+      align-self: center; display: inline-flex; align-items: center; gap: calc(var(--u) * 8); min-height: calc(var(--u) * 44); padding: 0 calc(var(--u) * 18); border-radius: 999px;
+      border: 2px solid var(--c-teal); background: #fff; color: var(--c-deep); font: 700 calc(var(--u) * 16) var(--font); cursor: pointer;
+    }
+    .say.on { background: var(--c-sun); }
+    .say svg { width: calc(var(--u) * 22); height: calc(var(--u) * 22); }
     .intro .hero { display: grid; place-items: center; width: calc(var(--u) * 64); height: calc(var(--u) * 64); border-radius: 50%; background: var(--c-sun); color: var(--c-deep); font-size: calc(var(--u) * 32); }
     .intro .pic { width: calc(var(--u) * 72); height: calc(var(--u) * 72); object-fit: contain; }
     .intro p { font: 400 calc(var(--u) * 20) / 1.4 var(--c-title); color: var(--ink); }
@@ -799,6 +824,8 @@ export interface SetProgress {
     .tn-start { margin: 0; font: 700 max(10px, calc(var(--u) * 14)) / 1.35 var(--font); color: var(--c-deep); }
     .bub.center { justify-content: center; }
     .kicker { font: 700 max(10px, calc(var(--u) * 12)) var(--font); letter-spacing: .07em; text-transform: uppercase; color: var(--c-deep); }
+    /* How long AHA's activity guide gives it (only while the part has no timer of its own). */
+    .mins { display: inline-block; margin-left: calc(var(--u) * 5); padding: 0 calc(var(--u) * 7); border-radius: 999px; background: #fff; border: 1.5px solid var(--c-soft, var(--line)); letter-spacing: 0; text-transform: none; white-space: nowrap; }
     .instr { font: 700 calc(var(--u) * 15) / 1.3 var(--font); color: var(--c-deep); opacity: .9; }
     .cheer { font: 400 calc(var(--u) * 16) / 1.35 var(--c-title); color: var(--ink); background: #fff; border-radius: calc(var(--u) * 14); padding: calc(var(--u) * 8) calc(var(--u) * 12); }
     .bub { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 4); }
@@ -959,6 +986,10 @@ export class ChildSet implements OnInit {
   /** The child's BALIK shows (there is a screen before this activity); a press asks the lesson to go back. */
   readonly canBack = input(false);
   readonly back = output<void>();
+  /** An English lesson: the child's buttons and lines in English, as on the phone (Plan 07, step 1). */
+  readonly english = input(false);
+  /** The part this activity is in has a timer: the guide's minutes are not shown beside it. */
+  readonly timed = input(false);
   /** What the child already did here (back to it with BALIK): answered questions stay answered, and a finished
    * activity opens on its checked paper (to look at, not to answer again). */
   readonly saved = input<SetProgress | null>(null);
@@ -1006,6 +1037,42 @@ export class ChildSet implements OnInit {
     return this.playing() ? 'listen' : 'think';
   });
   readonly icon = (key?: string) => subjectIcon(key || 'star');
+  /** One of AHA's TaRL activities, drawn by its own picture (tarl-scene.ts). */
+  readonly tarl = computed(() => {
+    const k = this.kind();
+    return isTarl(k) ? k : null;
+  });
+  /** The child answers on the picture itself: what they have answered there so far. */
+  readonly picture = computed(() => answersOnPicture(this.kind()));
+  readonly onPicture = signal('');
+  /** A new try at the same question (the picture starts afresh). */
+  readonly attempt = signal(0);
+  /** "10–15 min", from AHA's activity guide. */
+  readonly minutes = computed(() => {
+    const m = kindInfo(this.kind()).minutes;
+    return m && !this.timed() ? minutesLabel(m) : '';
+  });
+
+  tr(en: string, fil: string): string {
+    return this.english() ? en : fil;
+  }
+
+  /** An answer as it is written out: "300 + 20 + 8", "me-sa". */
+  written(answer: string): string {
+    return shownAnswer(this.kind(), answer);
+  }
+
+  /** After a wrong first try: look at the number again; for words, at the question. */
+  lookAgain(): string {
+    const k = this.kind();
+    // Word Building: a word with the right first and last letters that is not on the teacher's list is not "wrong".
+    if (k === 'build') {
+      const { first, last } = buildEnds(this.item().prompt);
+      if (fitsEnds(this.typed(), first, last)) return this.tr('The first and last letters are right. Try another word.', 'Tama ang simula at dulo. Sumubok ng ibang salita.');
+    }
+    const words = k === 'syllables' || k === 'flip' || k === 'rhyme' || k === 'build' || k === 'correct';
+    return words ? this.tr('Look at it again, then answer.', 'Tingnan muli, saka sumagot.') : this.tr('Look at the number again, then answer.', 'Tingnan muli ang numero, saka sumagot.');
+  }
   /** Choices: those made with the activity (number activities), else the right answer and two others from it. */
   readonly options = computed(() => choiceOptions(this.block().items, this.at()));
   readonly locked = computed(() => this.feedback() === 'good' || this.feedback() === 'reveal');
@@ -1023,10 +1090,10 @@ export class ChildSet implements OnInit {
   private lastMove: CheerMove = 'hop';
   private timer?: ReturnType<typeof setTimeout>;
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
-  readonly hasAnswer = computed(() => (this.block().answer === 'number' ? !!this.typed() : this.block().answer === 'words' ? this.chosen().length > 0 : this.picked() !== null));
+  readonly hasAnswer = computed(() => (this.picture() ? !!this.onPicture() : this.block().answer === 'number' ? !!this.typed() : this.block().answer === 'words' ? this.chosen().length > 0 : this.picked() !== null));
   readonly rightCount = computed(() => this.results().filter((r) => r.right).length);
   /** Quick Practice answered by typing has both sides; the number activities keep the digits only. */
-  readonly typePad = computed(() => this.block().answer === 'number' && this.kind() === 'practice');
+  readonly typePad = computed(() => this.block().answer === 'number' && (this.kind() === 'practice' || this.kind() === 'build'));
   readonly onLetters = computed(() => this.typePad() && (this.letterSide() ?? typePadOpensOnLetters(this.item())));
   /** Words are shown a size smaller than numbers (an empty box: the side that is open). */
   readonly wordSize = computed(() => /[a-zñ]/i.test(this.typed()) || (!this.typed() && this.onLetters()));
@@ -1102,7 +1169,7 @@ export class ChildSet implements OnInit {
     if (this.moment()) return;
     const before = this.pose();
     const s = this.block();
-    const given = s.answer === 'number' ? this.typed() : s.answer === 'words' ? this.chosenWords().join(' ') : this.options()[this.picked() ?? -1] ?? '';
+    const given = this.picture() ? this.onPicture() : s.answer === 'number' ? this.typed() : s.answer === 'words' ? this.chosenWords().join(' ') : this.options()[this.picked() ?? -1] ?? '';
     const right = isRightAnswer(s.answer, this.item(), given);
     const tries = this.tries() + 1;
     this.tries.set(tries);
@@ -1135,6 +1202,8 @@ export class ChildSet implements OnInit {
 
   again(): void {
     this.feedback.set(null);
+    this.onPicture.set('');
+    this.attempt.update((n) => n + 1);
     this.typed.set('');
     this.goneChar.set([]);
     this.chosen.set([]);
@@ -1186,7 +1255,7 @@ export class ChildSet implements OnInit {
     effect(() => {
       const it = this.item();
       const open = this.started() || !this.block().cheer;
-      if (open && this.kind() === 'hear' && it?.audioId && !this.summary()) untracked(() => void this.playItem());
+      if (open && (this.kind() === 'hear' || this.tarl()) && it?.audioId && !this.summary()) untracked(() => void this.playItem());
     });
     // The answer box is fitted after each change, before it is painted (and again once the lesson font has loaded).
     afterRenderEffect(() => {

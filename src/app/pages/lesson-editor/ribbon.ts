@@ -1,8 +1,9 @@
 import { Component, ElementRef, afterNextRender, afterRenderEffect, inject, input, model, output, signal, untracked, viewChild } from '@angular/core';
 import { BlockType, DisplayStyle, SetKind } from '../../core/models';
-import { KINDS } from '../../core/number-activities';
+import { KINDS, KindInfo } from '../../core/number-activities';
 import { DISPLAY_STYLES } from '../../core/play-order';
 import { subjectIcon } from '../../core/subjects';
+import { minutesLabel } from '../../core/tarl-activities';
 import { ScrollEdges } from '../../shared/scroll-edges';
 import { WaveBand } from '../../shared/wave-band';
 
@@ -215,7 +216,7 @@ const I = {
           <div class="grp">
             <div class="btns">
               @for (k of numberKinds; track k.key) {
-                <button type="button" class="rb big pic" (click)="act.emit({ kind: 'activity', set: k.key })" [title]="k.hint + ' (' + k.levels + ')'">
+                <button type="button" class="rb big pic" (click)="act.emit({ kind: 'activity', set: k.key })" [title]="tip(k)">
                   <img [src]="icon(k.icon)" alt="" width="26" height="26" /><span>{{ k.label }}</span>
                 </button>
               }
@@ -231,6 +232,19 @@ const I = {
             </div>
             <span class="cap">Practice</span>
           </div>
+          <!-- The activities of AHA's two TaRL Activity Guides a child can do alone at home (Plan 12). -->
+          @for (g of tarl; track g.cap) {
+            <div class="grp">
+              <div class="btns">
+                @for (k of g.kinds; track k.key) {
+                  <button type="button" class="rb big pic" (click)="act.emit({ kind: 'activity', set: k.key })" [title]="k.label + ': ' + tip(k)">
+                    <img [src]="icon(k.icon)" alt="" width="26" height="26" /><span>{{ k.short ?? k.label }}</span>
+                  </button>
+                }
+              </div>
+              <span class="cap">{{ g.cap }}</span>
+            </div>
+          }
         }
         @case ('voice') {
           <div class="grp">
@@ -552,7 +566,17 @@ export class Ribbon {
   readonly ic = I;
   readonly styles = DISPLAY_STYLES;
   readonly styleIcon: Record<DisplayStyle, string> = { pad: I.pad, storybook: I.storybook, focus: I.focus };
-  readonly numberKinds = KINDS.filter((k) => k.key !== 'practice');
+  readonly numberKinds = KINDS.filter((k) => k.key !== 'practice' && !k.group);
+  /** AHA's TaRL activities, by the guide they come from. */
+  readonly tarl: { cap: string; kinds: KindInfo[] }[] = [
+    { cap: 'TaRL numeracy · from AHA’s Activity Guide', kinds: KINDS.filter((k) => k.group === 'numeracy') },
+    { cap: 'TaRL literacy · from AHA’s Activity Guide', kinds: KINDS.filter((k) => k.group === 'literacy') },
+  ];
+
+  /** What the child does, the levels it suits and the minutes AHA's guide gives it. */
+  tip(k: KindInfo): string {
+    return `${k.hint} (${k.levels}${k.minutes ? ` · ${minutesLabel(k.minutes)}` : ''})`;
+  }
   /** The content a page can hold, in the order teachers reach for them. */
   readonly blocks: { type: BlockType; label: string; hint: string; icon: string }[] = [
     { type: 'text', label: 'Text', hint: 'Words on pad-paper lines', icon: I.text },

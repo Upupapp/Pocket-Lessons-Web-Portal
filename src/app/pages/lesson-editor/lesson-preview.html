@@ -224,6 +224,7 @@
                   <!-- Done on paper: the questions to write, then TAPOS NA! (nothing is marked on the phone). -->
                   <pl-child-paper
                     [block]="s"
+                    [english]="english()"
                     [saved]="p.id in paperDone()"
                     [canBack]="canBack()"
                     (back)="back()"
@@ -234,6 +235,8 @@
                   <pl-child-set
                     [block]="s"
                     [hero]="icon(theme().hero)"
+                    [english]="english()"
+                    [timed]="!!p.section && !!lesson().partTimers?.[p.section.trim()]"
                     [readyTimer]="startCardTimer()"
                     (begin)="markReady()"
                     [saved]="setProgress()[p.id] ?? null"

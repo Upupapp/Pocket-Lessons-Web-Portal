@@ -3,6 +3,7 @@ import { SetBlock, SetItem } from '../core/models';
 import { media } from '../core/storage';
 import { subjectIcon } from '../core/subjects';
 import { choiceOptions, paperKind } from '../core/paper';
+import { eachOf, expandParts } from '../core/tarl-activities';
 import { Guide } from './guide';
 
 /**
@@ -18,7 +19,7 @@ import { Guide } from './guide';
     @let s = block();
     <div class="body">
       <div class="head">
-        <div><p class="kicker">{{ s.title }}</p><p class="where">{{ sheet() ? 'Sa papel' : 'Sa kuwaderno' }}</p></div>
+        <div><p class="kicker">{{ s.title }}</p><p class="where">{{ sheet() ? tr('On paper', 'Sa papel') : tr('In your notebook', 'Sa kuwaderno') }}</p></div>
         <pl-guide [pose]="done() ? 'celebrate' : 'point'" [size]="58" height="calc(var(--u) * 58)" [hops]="false" />
       </div>
       <div class="card" role="note">
@@ -28,12 +29,12 @@ import { Guide } from './guide';
           <svg class="ic" viewBox="0 0 48 48" aria-hidden="true"><rect x="11" y="5" width="28" height="38" rx="3" fill="#fff" stroke="currentColor" stroke-width="2.4" /><path d="M11 5h6v38h-6" fill="var(--c-sun)" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" /><path d="M8 12h6M8 20h6M8 28h6M8 36h6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" /><path d="M22 16h12M22 22h12M22 28h8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg>
         }
         <div>
-          <strong>{{ sheet() ? 'Isulat sa papel' : 'Isulat sa kuwaderno' }}</strong>
-          <p>{{ s.instruction || (sheet() ? 'Isulat ang iyong mga sagot sa activity sheet o sa isang papel.' : 'Isulat ang iyong mga sagot sa iyong kuwaderno.') }}</p>
+          <strong>{{ sheet() ? tr('Write on paper', 'Isulat sa papel') : tr('Write in your notebook', 'Isulat sa kuwaderno') }}</strong>
+          <p>{{ s.instruction || paperLine() }}</p>
         </div>
       </div>
       @if (s.cheer) { <p class="cheer">{{ s.cheer }}</p> }
-      <p class="count">{{ s.items.length }} tanong · isulat ang numero ng bawat tanong at ang sagot mo</p>
+      <p class="count">{{ tr(s.items.length + ' questions · write the number of each question and your answer', s.items.length + ' tanong · isulat ang numero ng bawat tanong at ang sagot mo') }}</p>
       <ol class="qs">
         @for (it of s.items; track $index; let i = $index) {
           <li>
@@ -78,11 +79,29 @@ import { Guide } from './guide';
                   }
                   <p>{{ it.prompt }}</p>
                 }
+                @case ('chart') {
+                  <p>@for (line of lines(it.prompt); track $index) { <span class="ln">{{ line }}</span> }</p>
+                }
+                @case ('clap') {
+                  <p class="big long">{{ it.prompt }}</p>
+                  <p class="key">{{ tr('1 clap = 10 · 1 snap = 1', '1 palakpak = 10 · 1 pitik = 1') }}</p>
+                }
+                @case ('expand') {
+                  <p class="big">{{ it.prompt }} = @for (p of parts(it); track $index; let last = $last) { ____{{ last ? '' : ' + ' }} }</p>
+                }
+                @case ('money') {
+                  <p class="big">{{ it.prompt }}</p>
+                  <div class="frame"><span>{{ tr('Hundreds', 'Daanan') }}<i></i></span><span>{{ tr('Tens', 'Sampuan') }}<i></i></span><span>{{ tr('Ones', 'Isahan') }}<i></i></span></div>
+                }
+                @case ('times') {
+                  <div class="bunches" aria-hidden="true">@for (g of range(it.groups ?? 0); track g) { <span>@for (b of range(each(it)); track b) { <i class="stick"></i> }</span> }</div>
+                  <p class="big">{{ it.prompt }}</p>
+                }
                 @default {
                   <p class="big" [class.long]="it.prompt.length > 12">{{ it.prompt }}</p>
                 }
               }
-              @if (s.answer === 'choice') {
+              @if (s.answer === 'choice' && kind() !== 'flip') {
                 <div class="choices">
                   @for (o of options(i); track $index; let k = $index) { <span><b>{{ 'ABCD'[k] }}</b>{{ o }}</span> }
                 </div>
@@ -94,16 +113,16 @@ import { Guide } from './guide';
     </div>
     @if (done()) {
       <div class="sheet" role="status">
-        <strong>✓ Magaling! Tapos ka na.</strong>
-        <span>Ipakita ang iyong sagot kay Teacher o sa magulang mo.</span>
-        <button type="button" class="cta" (click)="finished.emit()">TULOY</button>
+        <strong>{{ tr('✓ Great job! You are done.', '✓ Magaling! Tapos ka na.') }}</strong>
+        <span>{{ tr('Show your answers to your teacher or your parent.', 'Ipakita ang iyong sagot kay Teacher o sa magulang mo.') }}</span>
+        <button type="button" class="cta" (click)="finished.emit()">{{ tr('CONTINUE', 'TULOY') }}</button>
       </div>
     } @else {
       <div class="foot">
         @if (canBack()) {
           <button type="button" class="back" (click)="back.emit()" aria-label="Balik"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
         }
-        <button type="button" class="cta" (click)="finish()">TAPOS NA!</button>
+        <button type="button" class="cta" (click)="finish()">{{ tr('DONE!', 'TAPOS NA!') }}</button>
       </div>
     }
   `,
@@ -137,6 +156,12 @@ import { Guide } from './guide';
     .sticks .gap { width: calc(var(--u) * 10); }
     .bundle { position: relative; width: calc(var(--u) * 15); height: calc(var(--u) * 46); border-radius: calc(var(--u) * 3); background: repeating-linear-gradient(90deg, #d9a35a 0 calc(var(--u) * 1.6), #b97a2e calc(var(--u) * 1.6) calc(var(--u) * 2)); }
     .bundle i { position: absolute; left: calc(var(--u) * -1); right: calc(var(--u) * -1); top: 48%; height: calc(var(--u) * 5); border-radius: calc(var(--u) * 2); background: #d6453b; }
+    .key { font-weight: 700; color: var(--c-deep); }
+    .frame { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(var(--u) * 6); text-align: center; font: 700 max(10px, calc(var(--u) * 12)) var(--font); color: var(--c-deep); }
+    .frame i { display: block; height: calc(var(--u) * 30); margin-top: calc(var(--u) * 2); border: 2px dashed var(--c-teal); border-radius: calc(var(--u) * 8); }
+    .bunches { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 6); }
+    .bunches span { display: flex; gap: calc(var(--u) * 1.6); padding: calc(var(--u) * 4); border: 2px solid var(--c-soft, var(--line)); border-radius: calc(var(--u) * 8); }
+    .bunches .stick { height: calc(var(--u) * 30); }
     .stick { width: calc(var(--u) * 3); height: calc(var(--u) * 46); border-radius: calc(var(--u) * 2); background: linear-gradient(90deg, #e2ad66, #b97a2e); }
     .choices { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 6); }
     .choices span { display: inline-flex; align-items: center; gap: calc(var(--u) * 6); padding: calc(var(--u) * 3) calc(var(--u) * 10) calc(var(--u) * 3) calc(var(--u) * 4); border-radius: calc(var(--u) * 10); border: 2px solid var(--c-soft, var(--line)); font: 700 calc(var(--u) * 16) var(--c-title); color: var(--ink); }
@@ -161,6 +186,8 @@ export class ChildPaper implements OnInit {
   readonly block = input.required<SetBlock>();
   /** The child's BALIK shows (there is a screen before this activity). */
   readonly canBack = input(false);
+  /** An English lesson: the child's lines and buttons in English, as on the phone. */
+  readonly english = input(false);
   /** Already done before (back to it with BALIK): it opens as done. */
   readonly saved = input(false);
   readonly back = output<void>();
@@ -188,6 +215,26 @@ export class ChildPaper implements OnInit {
   finish(): void {
     this.done.set(true);
     this.doneIn.emit(Math.round((Date.now() - this.opened) / 1000));
+  }
+
+  tr(en: string, fil: string): string {
+    return this.english() ? en : fil;
+  }
+
+  /** The line of the card when the teacher wrote no instruction. */
+  paperLine(): string {
+    return this.sheet()
+      ? this.tr('Write your answers on your activity sheet or a piece of paper.', 'Isulat ang iyong mga sagot sa activity sheet o sa isang papel.')
+      : this.tr('Write your answers in your notebook.', 'Isulat ang iyong mga sagot sa iyong kuwaderno.');
+  }
+
+  /** Number Expansion with Cards on paper: a blank for each card of the number. */
+  parts(it: SetItem): number[] {
+    return expandParts(Number(it.prompt) || 0);
+  }
+
+  each(it: SetItem): number {
+    return eachOf(it);
   }
 
   options(i: number): string[] {

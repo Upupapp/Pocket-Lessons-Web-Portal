@@ -162,10 +162,16 @@ export interface PairItem {
 export type AnswerType = 'number' | 'words' | 'choice';
 
 /**
- * The kinds of numbered activity: Quick Practice (the worksheet kind) and the number activities, each shown in its
- * own way on the phone. Missing on a set = Quick Practice.
+ * The kinds of numbered activity: Quick Practice (the worksheet kind), the number activities, and the activities of
+ * AHA's TaRL Numeracy and Literacy Activity Guides that work on a phone (core/number-activities.ts), each shown in its
+ * own way on the phone. Missing on a set = Quick Practice. Keep in step with the server (src/teaching/lessons.ts).
  */
-export const SET_KINDS = ['practice', 'count', 'hear', 'bundles', 'between', 'takeaway', 'share', 'story'] as const;
+export const SET_KINDS = [
+  'practice', 'count', 'hear', 'bundles', 'between', 'takeaway', 'share', 'story',
+  // AHA's TaRL Numeracy Activity Guides, then its Literacy Activity Guides
+  'chart', 'clap', 'expand', 'money', 'mindmap', 'times',
+  'syllables', 'flip', 'rhyme', 'build', 'correct',
+] as const;
 export type SetKind = (typeof SET_KINDS)[number];
 
 /** One numbered item of an activity (numbered as on the paper worksheet) and its answer key. */
@@ -186,12 +192,16 @@ export interface SetItem {
   count?: number;
   /** Before, After, Between: where the missing number is. */
   ask?: 'before' | 'after' | 'between';
-  /** Take-Away and Fair Sharing: how many at the start. */
+  /** Take-Away and Fair Sharing: how many at the start. Mind Map: the number in the middle. Multiplication: all the sticks. */
   total?: number;
-  /** Take-Away: how many leave. */
+  /** Take-Away: how many leave. Mind Map: the part of the pair the child sees. */
   take?: number;
-  /** Fair Sharing: how many plates (groups). */
+  /** Fair Sharing: how many plates. Multiplication Using Sticks: how many groups. */
   groups?: number;
+  /** The cards laid out: the syllables of the chart, row by row (five a row), or the nine letter cards. */
+  cards?: string[];
+  /** Correct the Incorrect: the word that makes the sentence wrong. */
+  wrong?: string;
   /** The teacher reading this question aloud (Hear and Find, Word Problems). */
   audioId?: string;
   audioBytes?: number;
@@ -294,6 +304,8 @@ export interface Song {
   /** The song's name, shown above its verses (optional). */
   title?: string;
   verses: SongVerse[];
+  /** One of AHA's own class songs (its key, core/aha-songs.ts): it needs no story source. */
+  aha?: string;
 }
 
 /** A tap question. Children answer by tapping one of 2 to 4 choices, never by typing. */
@@ -381,6 +393,8 @@ export interface Lesson {
   partNotes?: Record<string, string>;
   /** A countdown on some parts, by part name (core/part-timers.ts). */
   partTimers?: Record<string, PartTimer>;
+  /** The day the lesson is for ("2026-12-16"): a day of lessons fits 20 to 45 minutes (core/day-length.ts). */
+  day?: string;
   /** In the Trash since then: hidden everywhere, restorable as it was, deleted for good after TRASH_DAYS. */
   trashedAt?: string;
 }
@@ -442,6 +456,8 @@ export interface ClassInfo {
   teacherName?: string;
   teacherNames?: string[];
   children: number;
+  /** The children in the class now (class results). */
+  learnerIds?: string[];
   /** The signed-in teacher's own class. */
   mine: boolean;
   /** Teachers can send lessons only to their own classes. */
@@ -473,6 +489,26 @@ export interface PaperWork {
   seconds: number;
   /** How many were right, recorded by the teacher after checking the notebook or sheet. */
   checked?: number;
+}
+
+/**
+ * What a parent sent from the parent area of the phone: a photo of the child's written work for a paper activity, or a
+ * recording of the child reading a page (Plans 11 and 12). The file itself is opened from the server (core/sent-work.ts).
+ */
+export interface SentWork {
+  id: string;
+  learnerId: string;
+  lessonId: string;
+  /** The page of the paper activity, or the page that was read. */
+  page: string;
+  kind: 'photo' | 'reading';
+  title: string;
+  mimeType: string;
+  bytes: number;
+  /** A recording's length. */
+  seconds?: number;
+  takenAt: string;
+  receivedAt: string;
 }
 
 export type AssessmentType = 'placement' | 'fluency';
