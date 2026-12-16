@@ -174,7 +174,7 @@
           <div class="ph-text">
             <span class="ph-part">End of the lesson</span>
             <h2>{{ isCheckpoint() ? 'Checkpoint questions' : 'Questions at the end' }}</h2>
-            <span class="ph-detail">The child answers by tapping: one of 2 to 4 choices, true or false, or matching pairs. Never by typing. Record yourself reading each question.</span>
+            <span class="ph-detail">The child answers by tapping, never by typing. Choose how in the list on each question. Record yourself reading each question.</span>
           </div>
           @if (l.activities.length) { <span class="pill pill-grey">{{ recordedQuestions() }} of {{ l.activities.length }} recorded</span> }
         </div>
@@ -198,6 +198,7 @@
                     <option value="choice">Choices</option>
                     <option value="truefalse">True or false</option>
                     <option value="match">Matching</option>
+                    @for (b of boardKinds; track b.key) { <option [value]="b.key">{{ b.label }}</option> }
                   </select>
                 </label>
                 @if (a.auto) {
@@ -219,7 +220,7 @@
               }
               <label class="field">
                 <span>Question the child hears and reads</span>
-                <input class="input" [ngModel]="a.prompt" (ngModelChange)="patchActivity(i, { prompt: $event, auto: false })" [placeholder]="a.kind === 'truefalse' ? 'e.g. Si Mika ay pumunta sa paaralan.' : a.kind === 'match' ? 'e.g. Itugma ang salita sa kahulugan nito.' : 'e.g. Alin ang pusa?'" maxlength="200" />
+                <input class="input" [ngModel]="a.prompt" (ngModelChange)="patchActivity(i, { prompt: $event, auto: false })" [placeholder]="a.kind === 'truefalse' ? 'e.g. Si Mika ay pumunta sa paaralan.' : a.kind === 'match' ? 'e.g. Itugma ang salita sa kahulugan nito.' : (boardKind(a.kind)?.prompt ?? 'e.g. Alin ang pusa?')" maxlength="200" />
               </label>
               <pl-voice-recorder [audioId]="a.audioId" label="Record this question" (recorded)="onQuestionRecorded(i, $event)" (removed)="onQuestionRecordingRemoved(i)" />
               @if (a.kind === 'truefalse') {
@@ -248,6 +249,8 @@
                   <button type="button" class="link add-choice" (click)="addPair(i)">+ Add pair {{ (a.pairs ?? []).length + 1 }}</button>
                 }
               </fieldset>
+              } @else if (isBoard(a)) {
+              <pl-question-fields [a]="a" (changed)="patchActivity(i, $event)" />
               } @else {
               <fieldset class="choices">
                 <legend class="label">Choices · tick the right one. A choice can be words, a picture, a sound, or all of them.</legend>

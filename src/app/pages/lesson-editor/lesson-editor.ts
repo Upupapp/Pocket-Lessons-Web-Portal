@@ -71,6 +71,7 @@ import { Processing } from '../../core/processing';
 import { media } from '../../core/storage';
 import { MediaImage } from '../../shared/media-image';
 import { shrinkPicture, turnPicture } from '../../shared/picture';
+import { BOARD_KINDS, NO_PARTS, boardKind, isBoard, startBoard } from '../../core/boards';
 import { choiceFilled, choiceMediaIds, choiceMediaOf, withChoiceMedia, withoutChoice } from '../../core/choices';
 import { PICTURE_SHAPES, PICTURE_SIZES, withLook } from '../../core/picture-look';
 import { VoiceKey, keepVoice, savedVoice, voiceLabel } from '../../core/voices';
@@ -90,6 +91,7 @@ import { DayField } from '../../shared/day-field';
 import { LanguageField } from '../../shared/language-field';
 import { WordTiming } from './word-timing';
 import { SongEditor } from './song-editor';
+import { QuestionFields } from './question-fields';
 import { songText } from '../../core/song';
 import { todayPh } from '../../core/time';
 import { pageTextSize, stepTextScale, storedTextScale, takesTextSize, textChoices, textScaleOf } from '../../core/text-size';
@@ -139,7 +141,7 @@ function snip(text: string): string {
 
 @Component({
   selector: 'pl-lesson-editor',
-  imports: [FormsModule, DatePipe, RouterLink, VoiceRecorder, MediaImage, LessonPreview, MissingPanel, RecordAll, FormDialog, ClassRequestDialog, BlockEditor, DayField, LanguageField, WordTiming, SongEditor, Ribbon, NewLesson, TopMore, WaveBg, WaveBand],
+  imports: [FormsModule, DatePipe, RouterLink, VoiceRecorder, MediaImage, LessonPreview, MissingPanel, RecordAll, FormDialog, ClassRequestDialog, BlockEditor, DayField, LanguageField, WordTiming, SongEditor, QuestionFields, Ribbon, NewLesson, TopMore, WaveBg, WaveBand],
   templateUrl: './lesson-editor.html',
   styleUrls: [
     './lesson-editor.scss',
@@ -198,6 +200,9 @@ export class LessonEditor {
   readonly numeracyLevels = NUMERACY_LEVELS;
   readonly numeracyHint = NUMERACY_HINT;
   readonly partName = partName;
+  readonly boardKinds = BOARD_KINDS;
+  readonly boardKind = boardKind;
+  readonly isBoard = isBoard;
   readonly icon = subjectIcon;
 
   // ---------- A new lesson: the subject first, then a template ----------
@@ -1861,29 +1866,35 @@ export class LessonEditor {
 
   /**
    * Changes how the child answers. Choices keep their words; true or false gets the two words in the lesson's
-   * language; matching starts from the choices as right-hand items. Undo brings back what was there.
+   * language; matching starts from the choices as right-hand items; an answer board keeps the words it can use
+   * (core/boards.ts). Undo brings back what was there.
    */
   setActivityKind(index: number, kind: ActivityKind): void {
     const a = this.lesson()!.activities[index];
     if ((a.kind ?? 'choice') === kind) return;
     // Only choices can be pictures or sounds (Undo brings them back).
     const files = choiceMediaIds([a]);
-    if (kind === 'truefalse') {
-      this.patchActivity(index, { kind, choices: trueFalseWords(this.lesson()!.language), answer: 0, pairs: undefined, choiceMedia: undefined });
+    const board = boardKind(kind);
+    // These have no words of the teacher's own to take along.
+    const bare = ['truefalse', 'hotspot', 'slider'].includes(a.kind ?? '');
+    if (board) {
+      this.patchActivity(index, startBoard(board.key, a));
+    } else if (kind === 'truefalse') {
+      this.patchActivity(index, { ...NO_PARTS, kind, choices: trueFalseWords(this.lesson()!.language), answer: 0, pairs: undefined, choiceMedia: undefined });
     } else if (kind === 'match') {
       const pairs: MatchPair[] = a.pairs?.length
         ? a.pairs
-        : Array.from({ length: Math.max(MIN_PAIRS, Math.min(MAX_PAIRS, a.kind === 'truefalse' ? 3 : a.choices.length)) }, (_, j) => ({
+        : Array.from({ length: Math.max(MIN_PAIRS, Math.min(MAX_PAIRS, bare ? 3 : a.choices.length)) }, (_, j) => ({
             left: '',
-            right: a.kind === 'truefalse' ? '' : (a.choices[j] ?? ''),
+            right: bare ? '' : (a.choices[j] ?? ''),
           }));
-      this.patchActivity(index, { kind, pairs, choices: pairs.map((p) => p.right), answer: 0, choiceMedia: undefined });
+      this.patchActivity(index, { ...NO_PARTS, kind, pairs, choices: pairs.map((p) => p.right), answer: 0, choiceMedia: undefined });
     } else {
-      const choices = a.kind === 'match' ? (a.pairs ?? []).map((p) => p.right).slice(0, MAX_CHOICES) : ['', '', ''];
-      this.patchActivity(index, { kind: undefined, pairs: undefined, choices: choices.length >= MIN_CHOICES ? choices : ['', '', ''], answer: 0 });
+      const choices = bare ? [] : (a.kind === 'match' ? (a.pairs ?? []).map((p) => p.right) : a.choices).slice(0, MAX_CHOICES);
+      this.patchActivity(index, { ...NO_PARTS, kind: undefined, pairs: undefined, choices: choices.length >= MIN_CHOICES ? choices : ['', '', ''], answer: 0 });
     }
     for (const id of files) void this.trash.drop(id);
-    this.say(`Question ${index + 1} is now ${kind === 'truefalse' ? 'true or false' : kind === 'match' ? 'matching' : 'choices'}.`, true);
+    this.say(`Question ${index + 1} is now ${board ? `“${board.label}”` : kind === 'truefalse' ? 'true or false' : kind === 'match' ? 'matching' : 'choices'}.`, true);
   }
 
   setPair(index: number, pair: number, side: 'left' | 'right', value: string): void {

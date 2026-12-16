@@ -279,7 +279,7 @@ const I = {
                 <button type="button" class="rb big pic" (click)="act.emit({ kind: 'activity', set: 'practice' })" title="Type pad, word tiles or choices, checked against your answer key">
                   <img [src]="icon('memo')" alt="" width="26" height="26" /><span>Quick Practice</span>
                 </button>
-                <button type="button" class="rb big" (click)="act.emit({ kind: 'question' })" title="A question at the end of the lesson; the child taps one of 2 to 4 answers"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="ic.question" /></svg><span>{{ s.checkpoint ? 'Checkpoint Question' : 'Tap Question' }}</span></button>
+                <button type="button" class="rb big" (click)="act.emit({ kind: 'question' })" title="A question at the end of the lesson: choices, true or false, matching, put in order and more"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="ic.question" /></svg><span>{{ s.checkpoint ? 'Checkpoint Question' : 'Tap Question' }}</span></button>
               </div>
               <span class="cap">Any subject</span>
             </div>

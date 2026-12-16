@@ -20,6 +20,8 @@ import { Guide, GuidePose } from '../../shared/guide';
 import { CheerMove, GuideMoment, MOMENT_MS, MomentPlan, momentPlace, nextMove } from '../../shared/guide-moment';
 import { MediaImage } from '../../shared/media-image';
 import { choiceMediaOf } from '../../core/choices';
+import { BoardAnswer, NO_ANSWER, answered, boardKind, boardRight, isBoard, keepRight, rightAnswer, rightText } from '../../core/boards';
+import { QuestionBoard } from '../../shared/question-board';
 import { pictureFactor, pictureRatio } from '../../core/picture-look';
 import { LESSON_FONT, lessonTextSize, subjectIcon, subjectOf, themeVars } from '../../core/subjects';
 import { pageTextSize, textScaleOf } from '../../core/text-size';
@@ -67,7 +69,7 @@ interface Result {
  */
 @Component({
   selector: 'pl-lesson-preview',
-  imports: [MediaImage, Guide, GuideMoment, ChildPage, ChildSet, ChildPaper, ChildOwn, ChildAffirm, PartTodo, PrepIcon, NgTemplateOutlet, FitText],
+  imports: [MediaImage, QuestionBoard, Guide, GuideMoment, ChildPage, ChildSet, ChildPaper, ChildOwn, ChildAffirm, PartTodo, PrepIcon, NgTemplateOutlet, FitText],
   templateUrl: './lesson-preview.html',
   styleUrls: ['./lesson-preview.scss', './lesson-preview-screen.scss', './lesson-preview-finish.scss', './lesson-preview-song.scss', './lesson-preview-timer.scss'],
 })
@@ -1021,6 +1023,7 @@ export class LessonPreview {
     const r = a ? this.results()[a.id] : undefined;
     if (!a || !r) return;
     this.picked.set(r.correct ? a.answer : null);
+    if (isBoard(a)) this.board.set(rightAnswer(a));
     this.tries.set(r.firstTry ? 1 : 2);
     this.feedback.set(r.correct ? 'good' : 'reveal');
   }
@@ -1040,6 +1043,19 @@ export class LessonPreview {
     const a = this.onActivity();
     const m = a ? choiceMediaOf(a, i) : {};
     if (m.audioId) void this.play(m.audioId, m.audioSeconds, 'choice', 0);
+  }
+
+  // ---------- The answer boards (put in order, and the others in core/boards.ts) ----------
+  readonly board = signal<BoardAnswer>(NO_ANSWER);
+  readonly boardKind = boardKind;
+  readonly isBoard = isBoard;
+  readonly rightText = rightText;
+
+  onBoard(a: Activity, x: BoardAnswer): void {
+    if (this.moment() || this.feedback() === 'good' || this.feedback() === 'reveal') return;
+    this.feedback.set(null);
+    this.board.set(x);
+    this.picked.set(answered(a, x) ? a.answer : null);
   }
 
   // ---------- Matching: tap a left item, then its partner on the right ----------
@@ -1098,13 +1114,14 @@ export class LessonPreview {
     const before = this.guidePose();
     const tries = this.tries() + 1;
     this.tries.set(tries);
-    const right = a.kind === 'match' ? (a.pairs ?? []).every((_, k) => this.links()[k] === k) : p === a.answer;
+    const right = isBoard(a) ? boardRight(a, this.board()) : a.kind === 'match' ? (a.pairs ?? []).every((_, k) => this.links()[k] === k) : p === a.answer;
     // On the second miss of a matching question the right pairs are shown.
     if (a.kind === 'match' && !right && tries >= (this.isCheckpoint() ? 1 : 2)) {
       this.links.set(Object.fromEntries((a.pairs ?? []).map((_, k) => [k, k])));
     }
     // Practice allows a second try; the checkpoint gives one try so the score shows real understanding.
     const last = tries >= (this.isCheckpoint() ? 1 : 2);
+    if (isBoard(a) && !right && last) this.board.set(rightAnswer(a));
     if (right || last) this.results.update((r) => ({ ...r, [a.id]: { firstTry: right && tries === 1, correct: right } }));
     this.feedback.set(right ? 'good' : last ? 'reveal' : 'retry');
     const kind = right ? 'right' : last ? 'reveal' : 'retry';
@@ -1121,6 +1138,8 @@ export class LessonPreview {
   tryAgain(): void {
     this.feedback.set(null);
     this.picked.set(null);
+    const a = this.onActivity();
+    if (a && isBoard(a)) this.board.set(keepRight(a, this.board()));
     // Matching: the right pairs stay; the wrong ones come apart.
     this.links.set(Object.fromEntries(Object.entries(this.links()).filter(([k, v]) => +k === v)));
     this.leftSel.set(null);
@@ -1183,6 +1202,7 @@ export class LessonPreview {
     clearTimeout(this.momentTimer);
     this.moment.set(null);
     this.picked.set(null);
+    this.board.set(NO_ANSWER);
     this.links.set({});
     this.leftSel.set(null);
     this.feedback.set(null);

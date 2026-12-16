@@ -1,4 +1,5 @@
 import type { AhaLang, CardMarks, Round } from './aha-cards';
+import type { BoardKind, BoardParts } from './boards';
 import type { SubjectKey } from './subjects';
 
 /**
@@ -350,9 +351,11 @@ export interface Song {
   aha?: string;
 }
 
-/** A tap question. Children answer by tapping one of 2 to 4 choices, never by typing. */
-/** How the child answers a question: tap one choice (the default), true or false, or match the pairs. */
-export type ActivityKind = 'choice' | 'truefalse' | 'match';
+/**
+ * How the child answers a question, never by typing: tap one choice (the default), true or false, match the pairs, or
+ * one of the answer boards (core/boards.ts).
+ */
+export type ActivityKind = 'choice' | 'truefalse' | 'match' | BoardKind;
 
 export interface MatchPair {
   left: string;
@@ -376,14 +379,14 @@ export interface ChoiceMedia {
   audioSeconds?: number;
 }
 
-export interface Activity {
+export interface Activity extends BoardParts {
   id: string;
   prompt: string;
-  /** Choices: the choices. True or false: the two words. Matching: the right-hand items, in pair order. */
+  /** Choices: the choices. True or false: the two words. Matching: the right-hand items, in pair order. A board: its items. */
   choices: string[];
   /** Choices with a picture or a sound: one entry for each choice, in order. Left out when all are words only. */
   choiceMedia?: ChoiceMedia[];
-  /** The right choice (true or false: 0 is true). Matching: always 0. */
+  /** The right choice (true or false: 0 is true). Matching and most boards: always 0. */
   answer: number;
   kind?: ActivityKind;
   /** Matching: 2 to 4 pairs, each left item with its right one. The phone mixes up the right-hand column. */

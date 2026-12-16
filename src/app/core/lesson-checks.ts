@@ -3,6 +3,7 @@
  * skipped with "Publish anyway", what the child gets if it is, and which fix the editor can offer.
  * Keep the keys and the required list in step with the server (src/teaching/pack-checks.ts).
  */
+import { boardProblem, isBoard } from './boards';
 import { choiceFilled } from './choices';
 import { Activity, Lesson, MAX_CHOICES, MAX_PAIRS, MIN_CHOICES, MIN_PAIRS, PACK_LIMIT_BYTES, uid } from './models';
 import { needsVoice, partName } from './lesson-parts';
@@ -100,6 +101,7 @@ const snippet = (text: string) => {
 
 function questionProblem(a: Activity): string {
   if (!a.prompt.trim()) return 'Write the question';
+  if (isBoard(a)) return boardProblem(a);
   if (a.kind === 'match') {
     const pairs = a.pairs ?? [];
     if (pairs.length < MIN_PAIRS || pairs.length > MAX_PAIRS) return 'Needs 2 to 4 pairs';
