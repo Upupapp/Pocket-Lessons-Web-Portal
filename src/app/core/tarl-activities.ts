@@ -3,7 +3,8 @@ import { SetBlock, SetItem, SetKind } from './models';
 import { englishWords, filipinoWords } from './number-words';
 
 /**
- * AHA's TaRL activities for children at home (Plan 12; AHA's answer to Q47, "Let's do our TaRL Activity Guides"): the
+ * AHA's TaRL activities for children at home (Plan 12; AHA's answer to Q47: "You may also add some
+ * of the activities from here whichever is workable"): the
  * activities of the TaRL Numeracy and Literacy Activity Guides a child can do alone with a phone, with the guides'
  * own minutes. Each is a numbered activity ("set") like the number activities: every item keeps a prompt and an
  * answer, so checking, results, paper and a phone with an older app all still work. Keep in step with the phone

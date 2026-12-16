@@ -48,6 +48,41 @@ export const KINDS: KindInfo[] = [
   { key: 'practice', label: 'Quick Practice', fil: 'Quick Practice', hint: 'Type pad, word tiles or choices, checked against your answer key.', levels: 'All levels', icon: 'memo', answer: 'number', instruction: '' },
 ];
 
+/** One of AHA's learning-level columns in a TaRL Activity Guide, with its activities the app has. */
+export interface AhaLevel {
+  /** The column's name, as in AHA's list. */
+  level: string;
+  kinds: KindInfo[];
+}
+
+const byKey = (...keys: SetKind[]) => keys.map((key) => KINDS.find((k) => k.key === key)!);
+
+/**
+ * The activities sorted as on the last page of AHA's two TaRL Activity Guides: the guide, then its learning level, in
+ * AHA's order. Sticks and Bundles is AHA's "Number with Bundles & Sticks", Fair Sharing its "Division Using Sticks".
+ * A level with no activity of its own here is left out (Whole Class and Story lessons use Reading Pages).
+ */
+export const AHA_GUIDES: { name: string; levels: AhaLevel[] }[] = [
+  {
+    name: 'TaRL Numeracy',
+    levels: [
+      { level: 'Number Knowledge', kinds: byKey('chart', 'bundles', 'clap', 'expand', 'money') },
+      { level: 'Addition + Subtraction', kinds: byKey('mindmap') },
+      { level: 'Multiplication + Division', kinds: byKey('times', 'share') },
+    ],
+  },
+  {
+    name: 'TaRL Literacy',
+    levels: [
+      { level: 'Beginner + Letter', kinds: byKey('flip', 'syllables', 'rhyme', 'build') },
+      { level: 'Word + Paragraph', kinds: byKey('correct') },
+    ],
+  },
+];
+
+/** The number activities that are not in AHA's guides. */
+export const OTHER_KINDS: KindInfo[] = KINDS.filter((k) => k.key !== 'practice' && !AHA_GUIDES.some((g) => g.levels.some((l) => l.kinds.includes(k))));
+
 export function kindInfo(kind: SetKind | undefined): KindInfo {
   return KINDS.find((k) => k.key === (kind ?? 'practice')) ?? KINDS[KINDS.length - 1];
 }

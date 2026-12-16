@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isRightAnswer } from './math-import';
 import { SetItem } from './models';
-import { KINDS, buildItem, finishSet, guideSeconds, newKindSet, nextItem } from './number-activities';
+import { AHA_GUIDES, KINDS, OTHER_KINDS, buildItem, finishSet, guideSeconds, newKindSet, nextItem } from './number-activities';
 import {
   TARL_KINDS,
   TarlKind,
@@ -38,6 +38,18 @@ describe('AHA’s TaRL activities', () => {
       }
     }
     expect(KINDS.filter((k) => k.group).length).toBe(11);
+  });
+
+  it('are sorted by AHA’s guides and learning levels, each activity in one place only', () => {
+    const inGuides = AHA_GUIDES.flatMap((g) => g.levels.flatMap((l) => l.kinds));
+    for (const k of TARL_KINDS) expect(inGuides, k.key).toContain(k);
+    const all = [...inGuides, ...OTHER_KINDS].map((k) => k.key);
+    expect(new Set(all).size).toBe(all.length);
+    expect([...all, 'practice'].sort()).toEqual(KINDS.map((k) => k.key).sort());
+    expect(AHA_GUIDES.map((g) => g.levels.map((l) => l.level))).toEqual([
+      ['Number Knowledge', 'Addition + Subtraction', 'Multiplication + Division'],
+      ['Beginner + Letter', 'Word + Paragraph'],
+    ]);
   });
 
   it('Number Expansion: the number’s own cards and three that look like a mistake', () => {

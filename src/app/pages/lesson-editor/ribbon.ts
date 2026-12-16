@@ -1,6 +1,6 @@
 import { Component, ElementRef, afterNextRender, afterRenderEffect, inject, input, model, output, signal, untracked, viewChild } from '@angular/core';
 import { BlockType, DisplayStyle, SetKind } from '../../core/models';
-import { KINDS, KindInfo } from '../../core/number-activities';
+import { AHA_GUIDES, KindInfo, OTHER_KINDS } from '../../core/number-activities';
 import { DISPLAY_STYLES } from '../../core/play-order';
 import { subjectIcon } from '../../core/subjects';
 import { minutesLabel } from '../../core/tarl-activities';
@@ -213,38 +213,46 @@ const I = {
           </div>
         }
         @case ('activities') {
-          <div class="grp">
-            <div class="btns">
-              @for (k of numberKinds; track k.key) {
-                <button type="button" class="rb big pic" (click)="act.emit({ kind: 'activity', set: k.key })" [title]="tip(k)">
-                  <img [src]="icon(k.icon)" alt="" width="26" height="26" /><span>{{ k.label }}</span>
-                </button>
+          <!-- AHA's activities as its two TaRL Activity Guides sort them: the guide, then the learning level. -->
+          @for (g of guides; track g.name) {
+            <div class="sec" role="group" [attr.aria-label]="g.name + ', from AHA’s Activity Guide'">
+              <div class="sec-h"><b>{{ g.name }}</b><small>AHA’s Activity Guide</small></div>
+              @for (l of g.levels; track l.level) {
+                <div class="grp rb-level" role="group" [attr.aria-label]="l.level">
+                  <div class="btns">
+                    @for (k of l.kinds; track k.key) {
+                      <button type="button" class="rb big pic" (click)="act.emit({ kind: 'activity', set: k.key })" [title]="k.label + ': ' + tip(k)">
+                        <img [src]="icon(k.icon)" alt="" width="26" height="26" /><span>{{ k.short ?? k.label }}</span>
+                      </button>
+                    }
+                  </div>
+                  <span class="cap">{{ l.level }}</span>
+                </div>
               }
             </div>
-            <span class="cap">Number activities · each on its own page</span>
-          </div>
-          <div class="grp">
-            <div class="btns">
-              <button type="button" class="rb big pic" (click)="act.emit({ kind: 'activity', set: 'practice' })" title="Type pad, word tiles or choices, checked against your answer key">
-                <img [src]="icon('memo')" alt="" width="26" height="26" /><span>Quick Practice</span>
-              </button>
-              <button type="button" class="rb big" (click)="act.emit({ kind: 'question' })" title="A question at the end of the lesson; the child taps one of 2 to 4 answers"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="ic.question" /></svg><span>{{ s.checkpoint ? 'Checkpoint Question' : 'Tap Question' }}</span></button>
-            </div>
-            <span class="cap">Practice</span>
-          </div>
-          <!-- The activities of AHA's two TaRL Activity Guides a child can do alone at home (Plan 12). -->
-          @for (g of tarl; track g.cap) {
-            <div class="grp">
+          }
+          <div class="sec" role="group" aria-label="Other practice">
+            <div class="sec-h plain"><b>Other Practice</b><small>Pocket Lessons</small></div>
+            <div class="grp rb-level" role="group" aria-label="Numbers">
               <div class="btns">
-                @for (k of g.kinds; track k.key) {
-                  <button type="button" class="rb big pic" (click)="act.emit({ kind: 'activity', set: k.key })" [title]="k.label + ': ' + tip(k)">
-                    <img [src]="icon(k.icon)" alt="" width="26" height="26" /><span>{{ k.short ?? k.label }}</span>
+                @for (k of otherKinds; track k.key) {
+                  <button type="button" class="rb big pic" (click)="act.emit({ kind: 'activity', set: k.key })" [title]="tip(k)">
+                    <img [src]="icon(k.icon)" alt="" width="26" height="26" /><span>{{ k.label }}</span>
                   </button>
                 }
               </div>
-              <span class="cap">{{ g.cap }}</span>
+              <span class="cap">Numbers</span>
             </div>
-          }
+            <div class="grp rb-level" role="group" aria-label="Any subject">
+              <div class="btns">
+                <button type="button" class="rb big pic" (click)="act.emit({ kind: 'activity', set: 'practice' })" title="Type pad, word tiles or choices, checked against your answer key">
+                  <img [src]="icon('memo')" alt="" width="26" height="26" /><span>Quick Practice</span>
+                </button>
+                <button type="button" class="rb big" (click)="act.emit({ kind: 'question' })" title="A question at the end of the lesson; the child taps one of 2 to 4 answers"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="ic.question" /></svg><span>{{ s.checkpoint ? 'Checkpoint Question' : 'Tap Question' }}</span></button>
+              </div>
+              <span class="cap">Any subject</span>
+            </div>
+          </div>
         }
         @case ('voice') {
           <div class="grp">
@@ -403,6 +411,18 @@ const I = {
     .grp:last-child { border-right: 0; }
     .btns { display: flex; align-items: stretch; gap: 2px; }
     .cap { text-align: center; font-size: 11px; color: var(--bg-wave-muted); padding: 3px 4px 1px; white-space: nowrap; }
+    /* The Activities tab: each section starts with its name on a tinted card, then its levels. */
+    .sec { display: flex; align-items: stretch; flex: none; }
+    .sec + .sec { margin-left: 10px; }
+    .sec-h {
+      flex: none; display: grid; align-content: center; gap: 2px; width: 84px; padding: 4px 8px; margin: 2px 2px 4px 0; box-sizing: border-box; border-radius: 10px;
+      background: var(--accent-tint); border: 1px solid var(--accent-tint-2); color: var(--title);
+    }
+    .sec-h.plain { background: var(--surface-2); border-color: var(--line); color: var(--ink); }
+    .sec-h b { font: 700 13px/1.2 var(--font); }
+    .sec-h small { font: 500 11px/1.25 var(--font); color: var(--ink-2); }
+    .rb-level .cap { font-weight: 700; color: var(--title); }
+    .rb-level .rb.big { padding-bottom: 0; }
     .rb {
       display: grid; justify-items: center; align-content: start; gap: 4px; border: 1px solid transparent; border-radius: 8px;
       background: none; color: var(--ink); cursor: pointer; font: 600 12px/1.2 var(--font); text-align: center; position: relative;
@@ -487,6 +507,13 @@ const I = {
       .grp { padding: 0 3px; }
       .btns { gap: 1px; }
       .cap { display: none; }
+      /* The learning levels stay readable: their names stand in front of their activities. */
+      .sec + .sec { margin-left: 4px; }
+      .sec-h { width: 58px; padding: 2px 5px; margin: 0 1px 0 0; border-radius: 7px; }
+      .sec-h b { font-size: 10.5px; }
+      .sec-h small { display: none; }
+      .rb-level { display: flex; align-items: center; }
+      .rb-level .cap { display: block; order: -1; width: 62px; white-space: normal; padding: 0 2px; font-size: 9.5px; line-height: 1.15; }
       .rb { gap: 2px; border-radius: 6px; font-size: 10px; line-height: 1.15; }
       .rb.big { width: auto; min-width: 48px; max-width: 88px; padding: 3px 3px 2px; }
       .rb.big span { max-width: 84px; }
@@ -566,12 +593,9 @@ export class Ribbon {
   readonly ic = I;
   readonly styles = DISPLAY_STYLES;
   readonly styleIcon: Record<DisplayStyle, string> = { pad: I.pad, storybook: I.storybook, focus: I.focus };
-  readonly numberKinds = KINDS.filter((k) => k.key !== 'practice' && !k.group);
-  /** AHA's TaRL activities, by the guide they come from. */
-  readonly tarl: { cap: string; kinds: KindInfo[] }[] = [
-    { cap: 'TaRL numeracy · from AHA’s Activity Guide', kinds: KINDS.filter((k) => k.group === 'numeracy') },
-    { cap: 'TaRL literacy · from AHA’s Activity Guide', kinds: KINDS.filter((k) => k.group === 'literacy') },
-  ];
+  /** AHA's activities by guide and learning level, and the ones that are not in AHA's guides. */
+  readonly guides = AHA_GUIDES;
+  readonly otherKinds = OTHER_KINDS;
 
   /** What the child does, the levels it suits and the minutes AHA's guide gives it. */
   tip(k: KindInfo): string {
