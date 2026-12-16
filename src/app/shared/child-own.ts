@@ -435,8 +435,12 @@ export class ChildOwn implements OnInit {
   async play(): Promise<void> {
     const id = this.item().audioId;
     this.stop();
-    const blob = id ? await media.get(id) : undefined;
-    if (!blob) return;
+    if (!id) return;
+    const wait = this.waits;
+    this.playing.set(true);
+    const blob = await media.sound(id);
+    if (wait !== this.waits) return; // stopped, or another one was started, while this one was loading
+    if (!blob) return this.playing.set(false);
     this.url = URL.createObjectURL(blob);
     this.audio = new Audio(this.url);
     this.audio.onended = () => this.playing.set(false);
@@ -444,7 +448,11 @@ export class ChildOwn implements OnInit {
     await this.audio.play().catch(() => this.playing.set(false));
   }
 
+  /** Goes up with every stop, so a recording still loading does not start afterwards. */
+  private waits = 0;
+
   private stop(): void {
+    this.waits++;
     this.audio?.pause();
     this.audio = undefined;
     if (this.url) URL.revokeObjectURL(this.url);

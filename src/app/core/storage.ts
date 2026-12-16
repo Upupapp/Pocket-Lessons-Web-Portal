@@ -4,7 +4,9 @@
  * - Recorded audio and pictures are binary, so they live in IndexedDB; with the API they are uploaded too.
  * The services are the only code that touches it.
  */
+import { signal } from '@angular/core';
 import { api, apiMode } from './api';
+import { Outbox } from './outbox';
 
 const PREFIX = 'pl.v1.';
 
@@ -96,6 +98,12 @@ const cache = {
   clear: () => tx<undefined>('readwrite', (s) => s.clear()),
 };
 
+/** New recordings on their way to the server (with the API). */
+const outbox = new Outbox((id, blob) => api.upload(`/media/${encodeURIComponent(id)}`, blob));
+export const sending = outbox.state;
+/** A recording someone pressed play on could not be fetched (shown for a few seconds, see MediaNote). */
+export const mediaNote = signal('');
+
 /**
  * Recorded voices and pictures.
  * With the API, the server holds them and this browser keeps a cache; put() fails if the upload fails,
@@ -108,6 +116,24 @@ export const media = {
       if (!apiMode) throw err;
     });
   },
+  /**
+   * A new recording: kept in this browser first, so it plays at once, then sent to the server in the background.
+   * A lesson with it is saved only after it arrived (arrived() below), so a lesson still never points at a recording
+   * the server does not have.
+   */
+  async putSoon(id: string, blob: Blob): Promise<void> {
+    if (!apiMode) return this.put(id, blob);
+    try {
+      await cache.put(id, blob);
+    } catch {
+      return this.put(id, blob); // no room in this browser: sent first, as before
+    }
+    outbox.send(id, blob);
+  },
+  /** Sends a recording that did not go through once more. */
+  sendAgain: (id: string) => outbox.again(id),
+  /** Resolves when every recording named in this record is on the server; throws the reason when one was not accepted. */
+  arrived: (record: unknown) => outbox.arrived(record),
   async get(id: string): Promise<Blob | undefined> {
     const cached = await cache.get(id).catch(() => undefined);
     if (cached || !apiMode) return cached;
@@ -119,7 +145,14 @@ export const media = {
       return undefined;
     }
   },
+  /** A recording someone pressed play on. When it cannot be fetched, a short note says so. */
+  async sound(id: string): Promise<Blob | undefined> {
+    const blob = await this.get(id);
+    mediaNote.set(blob ? '' : 'This recording could not be loaded. Check the internet, then press play again.');
+    return blob;
+  },
   async delete(id: string): Promise<void> {
+    await outbox.drop(id);
     if (apiMode) await api.delete(`/media/${encodeURIComponent(id)}`);
     await cache.delete(id);
   },

@@ -1189,8 +1189,11 @@ export class LessonPreview {
    */
   private async play(id: string, seconds: number | undefined, kind: 'page' | 'question', total: number, timings?: number[]): Promise<void> {
     this.stopAudio();
-    const blob = await media.get(id);
-    if (!blob) return;
+    const turn = this.turn;
+    this.playing.set(kind);
+    const blob = await media.sound(id);
+    if (turn !== this.turn) return; // stopped, or another one was started, while this one was loading
+    if (!blob) return this.playing.set(null);
     this.url = URL.createObjectURL(blob);
     const audio = new Audio(this.url);
     this.audio = audio;
@@ -1217,7 +1220,11 @@ export class LessonPreview {
     await audio.play().catch(() => this.playing.set(null));
   }
 
+  /** Goes up with every stop, so a recording still loading does not start afterwards. */
+  private turn = 0;
+
   private stopAudio(): void {
+    this.turn++;
     cancelAnimationFrame(this.raf);
     this.audio?.pause();
     this.audio = undefined;

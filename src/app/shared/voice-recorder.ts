@@ -1,10 +1,11 @@
-import { Component, DestroyRef, ElementRef, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { ApiError } from '../core/api';
 import { Confirm } from '../core/confirm';
+import { DataService } from '../core/data.service';
 import { MediaTrash } from '../core/media-trash';
 import { uid } from '../core/models';
 import { Processing } from '../core/processing';
-import { media } from '../core/storage';
+import { media, sending } from '../core/storage';
 
 export interface Recording {
   audioId: string;
@@ -22,7 +23,8 @@ export function pickMime(): string {
 }
 
 /**
- * Records the teacher reading one page aloud. The take is kept in IndexedDB.
+ * Records the teacher reading one page aloud. The take plays at once: it is kept in this browser and sent to the
+ * server in the background (a lesson is saved after its recordings arrived, see media.arrived).
  * If recording fails (no microphone, permission blocked, lost connection), the existing take is kept.
  */
 @Component({
@@ -47,6 +49,19 @@ export function pickMime(): string {
             <audio [src]="url()" controls preload="metadata"></audio>
             <button type="button" class="btn btn-ghost btn-sm" (click)="start()">Record again</button>
             <button type="button" class="btn btn-ghost btn-sm" (click)="remove()" aria-label="Delete recording">Delete</button>
+            @switch (upload()) {
+              @case ('sending') { <span class="muted small" role="status">Saving… you can play it already.</span> }
+              @case ('failed') {
+                <span class="late" role="alert">Not saved on the server yet.</span>
+                <button type="button" class="btn btn-ghost btn-sm" (click)="sendAgain()">Save again</button>
+              }
+            }
+          } @else if (loading()) {
+            <span class="muted small" role="status">Loading your recording…</span>
+          } @else if (missing()) {
+            <span class="late" role="alert">Your recording could not be loaded. It is still in the lesson.</span>
+            <button type="button" class="btn btn-ghost btn-sm" (click)="load()">Load again</button>
+            <button type="button" class="btn btn-ghost btn-sm" (click)="start()">Record again</button>
           } @else {
             <button type="button" class="btn btn-primary btn-sm" (click)="start()">
               <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3" fill="currentColor" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" /></svg>
@@ -67,6 +82,7 @@ export function pickMime(): string {
     .sq { width: 14px; height: 14px; border-radius: 3px; background: #fff; }
     .meter { display: flex; align-items: center; gap: 3px; height: 32px; flex: 1; min-width: 120px; max-width: 260px; }
     .meter span { flex: 1; min-height: 8%; background: var(--teal); border-radius: 3px; transition: height .08s; }
+    .late { font-size: 13px; font-weight: 600; color: var(--red); }
     .time { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--red); }
     @keyframes pulse { 50% { box-shadow: 0 0 0 10px rgba(180, 71, 58, .08); } }
   `,
@@ -80,10 +96,16 @@ export class VoiceRecorder {
   private readonly processing = inject(Processing);
   private readonly confirm = inject(Confirm);
   private readonly trash = inject(MediaTrash);
+  private readonly data = inject(DataService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly state = signal<'idle' | 'asking' | 'recording'>('idle');
   readonly url = signal<string>('');
+  readonly loading = signal(false);
+  /** The lesson has a recording, but it could not be fetched now. */
+  readonly missing = signal(false);
+  /** Whether this recording is still on its way to the server. */
+  readonly upload = computed(() => sending()[this.audioId() ?? '']);
   readonly error = signal('');
   readonly elapsed = signal(0);
   readonly bars = signal<number[]>(Array(18).fill(8));
@@ -95,18 +117,46 @@ export class VoiceRecorder {
   private chunks: Blob[] = [];
   private timer?: ReturnType<typeof setInterval>;
   private startedAt = 0;
+  /** The recording now in the player, when it was just made here. */
+  private shown?: string;
+  private gone = false;
 
   constructor() {
     // Track only the audio id. setUrl reads url(), so it must run untracked or the effect clears itself in a loop.
     effect(() => {
-      const id = this.audioId();
-      untracked(() => this.setUrl(''));
-      if (id) media.get(id).then((blob) => blob && id === this.audioId() && this.setUrl(URL.createObjectURL(blob)));
+      this.audioId();
+      untracked(() => void this.load());
     });
     inject(DestroyRef).onDestroy(() => {
+      this.gone = true;
       this.cleanup();
       this.setUrl('');
     });
+  }
+
+  /** Fetches the lesson's recording (from this browser when it is here, as a new take always is). */
+  async load(): Promise<void> {
+    const id = this.audioId();
+    // The take just recorded is already in the player.
+    if (id && id === this.shown) return;
+    this.setUrl('');
+    this.shown = undefined;
+    this.missing.set(false);
+    this.loading.set(!!id);
+    if (!id) return;
+    const blob = await media.get(id);
+    if (id !== this.audioId() || this.gone) return;
+    this.loading.set(false);
+    this.missing.set(!blob);
+    if (blob) this.setUrl(URL.createObjectURL(blob));
+  }
+
+  /** The recording once more, then the lesson that was waiting for it. */
+  sendAgain(): void {
+    const id = this.audioId();
+    if (!id) return;
+    media.sendAgain(id);
+    void this.data.flush().catch(() => undefined); // the bar at the top says what is still not saved
   }
 
   clock(s: number): string {
@@ -177,19 +227,23 @@ export class VoiceRecorder {
     }
     const previous = this.audioId();
     const id = uid('aud');
-    // A quick save: the loader only shows when storing the recording takes a moment (e.g. a slow upload).
+    // Kept in this browser at once; the upload goes on in the background (the loader shows only without room here).
     const r = await this.processing.run({
       title: 'Saving your recording',
       detail: `${seconds} s of your voice`,
       from: this.host.nativeElement,
       quick: true,
       errors: 'inline',
-      run: () => media.put(id, blob),
+      run: () => media.putSoon(id, blob),
       errorText: (err) => `The recording was not saved. ${err instanceof ApiError ? err.message : 'This browser could not store it.'} Your earlier take is kept.`,
     });
     if (!r.ok) return this.error.set(r.error);
     // The earlier take is kept until the editor closes, so Undo can bring it back.
     void this.trash.drop(previous);
+    if (this.gone) return;
+    this.setUrl(URL.createObjectURL(blob));
+    this.shown = id;
+    this.missing.set(false);
     this.recorded.emit({ audioId: id, audioBytes: blob.size, audioSeconds: seconds });
   }
 

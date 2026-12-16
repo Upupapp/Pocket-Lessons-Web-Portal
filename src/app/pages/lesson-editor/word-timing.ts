@@ -320,7 +320,7 @@ export class WordTiming {
       from: (event?.target as HTMLElement | undefined) ?? this.host.nativeElement,
       quick: true,
       errors: 'inline',
-      run: () => media.put(id, blob),
+      run: () => media.putSoon(id, blob),
       errorText: (err) => `The recording was not saved. ${err instanceof ApiError ? err.message : 'This browser could not store it.'} Your earlier take is kept.`,
     });
     if (!r.ok) return this.error.set(r.error);

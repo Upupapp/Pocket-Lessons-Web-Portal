@@ -4,19 +4,22 @@ import { Splash } from './splash/splash';
 import { playsIntro } from './splash/intro-policy';
 import { ProcessingOverlay } from './shared/processing-overlay';
 import { ConfirmDialog } from './shared/confirm-dialog';
+import { MediaNote } from './shared/media-note';
 import { AuthService } from './core/auth.service';
 import { session } from './core/storage';
 import { environment } from '../environments/environment';
 
 @Component({
   selector: 'pl-root',
-  imports: [RouterOutlet, Splash, ProcessingOverlay, ConfirmDialog],
+  imports: [RouterOutlet, Splash, ProcessingOverlay, ConfirmDialog, MediaNote],
   template: `
     <router-outlet />
     <!-- One loader for everything people do: it stays up while the page changes underneath. -->
     <pl-processing />
     <!-- The second check before deleting and other big actions (Cancel, or the action's own button). -->
     <pl-confirm />
+    <!-- A recording that could not be loaded when someone pressed play. -->
+    <pl-media-note />
     @if (showSplash()) {
       <pl-splash (done)="splashDone()" />
     }

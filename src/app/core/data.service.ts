@@ -497,6 +497,14 @@ export class DataService {
       async () => {
         // Skipped when the record was deleted (or deleted and made again) before this request went out.
         if (this.unsent.get(path) !== entry) return;
+        // A new recording plays while it is still being sent: the lesson follows once it has arrived.
+        try {
+          await media.arrived(entry.body);
+        } catch (err) {
+          if (this.unsent.get(path) === entry) this.unsent.delete(path);
+          throw err;
+        }
+        if (this.unsent.get(path) !== entry) return;
         this.unsent.delete(path);
         await api.put(path, entry.body);
       },

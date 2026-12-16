@@ -320,8 +320,11 @@ export class ChildPaper implements OnInit {
     const id = this.block().items[i]?.audioId;
     if (!id) return;
     this.stop();
-    const blob = await media.get(id);
-    if (!blob) return;
+    const turn = this.turn;
+    this.playing.set(i);
+    const blob = await media.sound(id);
+    if (turn !== this.turn) return; // stopped, or another one was started, while this one was loading
+    if (!blob) return this.playing.set(null);
     this.url = URL.createObjectURL(blob);
     this.audio = new Audio(this.url);
     this.playing.set(i);
@@ -329,7 +332,11 @@ export class ChildPaper implements OnInit {
     void this.audio.play().catch(() => this.stop());
   }
 
+  /** Goes up with every stop, so a recording still loading does not start afterwards. */
+  private turn = 0;
+
   private stop(): void {
+    this.turn++;
     this.audio?.pause();
     this.audio = undefined;
     if (this.url) URL.revokeObjectURL(this.url);

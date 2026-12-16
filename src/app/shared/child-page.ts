@@ -1435,8 +1435,11 @@ export class ChildSet implements OnInit {
     const id = this.item()?.audioId;
     if (!id) return;
     this.stopItem();
-    const blob = await media.get(id);
-    if (!blob) return;
+    const turn = this.turn;
+    this.playing.set(true);
+    const blob = await media.sound(id);
+    if (turn !== this.turn) return; // stopped, or another one was started, while this one was loading
+    if (!blob) return this.playing.set(false);
     this.url = URL.createObjectURL(blob);
     const a = new Audio(this.url);
     this.audio = a;
@@ -1445,7 +1448,11 @@ export class ChildSet implements OnInit {
     await a.play().catch(() => this.playing.set(false));
   }
 
+  /** Goes up with every stop, so a recording still loading does not start afterwards. */
+  private turn = 0;
+
   private stopItem(): void {
+    this.turn++;
     this.audio?.pause();
     this.audio = undefined;
     if (this.url) URL.revokeObjectURL(this.url);
