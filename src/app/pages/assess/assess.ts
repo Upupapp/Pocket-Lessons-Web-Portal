@@ -606,6 +606,8 @@ export class Assess {
     if (key === this.openedFrom) return;
     this.openedFrom = key;
     this.fromTracker.set(this.fromParam() === 'tracker');
+    // The row's name comes outside the address: the list may have changed places since (Plan 14, step 4).
+    const name = (history.state as { rowName?: { sur: string; first: string } } | null)?.rowName;
     // The address is used once: reloading the page opens the register.
     void this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
     const t = lists.trackers.find((x) => x.id === id);
@@ -615,7 +617,8 @@ export class Assess {
     }
     this.pickList(t.id);
     const s = t.sheets.find((x) => x.key === sheet);
-    const r = s?.rows.find((x) => x.i === at);
+    const byName = name && s ? s.rows.filter((x) => x.sur.trim() === name.sur.trim() && x.first.trim() === name.first.trim()) : [];
+    const r = byName.find((x) => x.i === at) ?? (byName.length === 1 ? byName[0] : name ? undefined : s?.rows.find((x) => x.i === at));
     const round = t.rounds.find((k) => k === want);
     // A row that left, or a round marked Dropped, keeps its levels: the list shows why.
     if (s && r && round && !r.out && r[round] !== 'Dropped') this.startRow(t, s, r, round);

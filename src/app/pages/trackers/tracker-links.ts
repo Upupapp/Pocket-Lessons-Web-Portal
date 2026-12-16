@@ -12,6 +12,8 @@ interface Candidate {
 }
 interface LinkRow {
   index: number;
+  sur: string;
+  first: string;
   name: string;
   dropped: boolean;
   /** How the row left the class: dropped, withdrawn or inactive (Plan 13, step 17). */
@@ -166,16 +168,20 @@ export class TrackerLinks {
   async save(): Promise<void> {
     const d = this.data();
     if (!d) return;
-    const sheets: Record<string, { classId: string | null; rows: Record<string, string | null> }> = {};
+    // Each chosen row's name goes along: the list may have changed places since (Plan 14, step 4).
+    const sheets: Record<string, { classId: string | null; rows: Record<string, string | null>; names: Record<string, { sur: string; first: string }> }> = {};
     for (const s of d.sheets) {
       const classId = this.pick()[s.key] || null;
       const rows: Record<string, string | null> = {};
+      const names: Record<string, { sur: string; first: string }> = {};
       if (classId)
         for (const r of s.rows) {
           const v = this.rowPick()[`${s.key}|${r.index}`];
-          if (v) rows[String(r.index)] = v;
+          if (!v) continue;
+          rows[String(r.index)] = v;
+          names[String(r.index)] = { sur: r.sur, first: r.first };
         }
-      sheets[s.key] = { classId, rows };
+      sheets[s.key] = { classId, rows, names };
     }
     this.busy.set(true);
     this.error.set('');

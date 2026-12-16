@@ -14,6 +14,12 @@ import { WaveBg } from '../../shared/wave-bg';
 import { FamilyPick, NewTracker } from './new-tracker';
 import { TrackerLinks } from './tracker-links';
 
+/** Each class sheet's names as they were sent, in their order ([surname, first name]). */
+const rowNames = (doc: unknown) =>
+  Object.fromEntries(
+    Object.entries((doc as { sections?: Record<string, { rows?: { sur: string; first: string }[] }> } | null)?.sections ?? {}).map(([k, s]) => [k, (s.rows ?? []).map((r) => [r.sur, r.first])]),
+  );
+
 interface TrackerSummary {
   id: string;
   /** AHA's program as a tracker type (Plan 13): it decides the AHA file the tracker exports to. */
@@ -383,7 +389,7 @@ export class Trackers implements OnInit, OnDestroy {
   readonly exportNote = signal<{ name: string; lines: string[] } | null>(null);
   readonly undoLabel = signal('');
   /** An Alpabasa finisher being enrolled in a class, the classes they can join, and the one picked. */
-  readonly enrolling = signal<{ section: string; row: number; name: string; first: string; cls: string } | null>(null);
+  readonly enrolling = signal<{ section: string; row: number; name: string; sur: string; first: string; cls: string } | null>(null);
   readonly finClasses = signal<{ id: string; name: string; program: string; schoolYear: string | null }[] | null>(null);
   readonly finPick = signal('');
   readonly finBusy = signal(false);
@@ -563,14 +569,15 @@ export class Trackers implements OnInit, OnDestroy {
     const t = e.target as HTMLElement | null;
     if (t?.closest('input, textarea, select, dialog, [contenteditable="true"]')) return;
     const mod = e.ctrlKey || e.metaKey;
-    if (e.altKey || (mod && !['z', 'y'].includes(e.key.toLowerCase()))) return;
+    // Alt only with ↑ and ↓: they move the selected achiever in the list.
+    if ((e.altKey && (mod || !['ArrowUp', 'ArrowDown'].includes(e.key))) || (mod && !['z', 'y'].includes(e.key.toLowerCase()))) return;
     // Enter and Space on a focused button or link keep their own meaning.
     if ((e.key === 'Enter' || e.key === ' ') && t?.closest('button, a')) return;
     const keys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Delete', 'Backspace', 'F2', 'Escape'];
     if (e.key.length !== 1 && !keys.includes(e.key)) return;
     e.preventDefault();
     const frame = this.frame()?.nativeElement;
-    frame?.contentWindow?.postMessage({ type: 'key', key: e.key, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey }, location.origin);
+    frame?.contentWindow?.postMessage({ type: 'key', key: e.key, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey }, location.origin);
     frame?.focus();
   }
 
@@ -601,10 +608,10 @@ export class Trackers implements OnInit, OnDestroy {
   }
 
   /** The classes an Alpabasa finisher can join; the latest changes are saved first, so the server has the row. */
-  private async openEnrol(d: { section: unknown; row: unknown; name: unknown; first: unknown; cls: unknown }): Promise<void> {
+  private async openEnrol(d: { section: unknown; row: unknown; name: unknown; sur: unknown; first: unknown; cls: unknown }): Promise<void> {
     const t = this.current();
     if (!t || this.enrolling()) return;
-    this.enrolling.set({ section: String(d.section), row: Number(d.row), name: String(d.name), first: String(d.first), cls: String(d.cls) });
+    this.enrolling.set({ section: String(d.section), row: Number(d.row), name: String(d.name), sur: String(d.sur ?? ''), first: String(d.first), cls: String(d.cls) });
     this.finClasses.set(null);
     this.finPick.set('');
     this.finError.set('');
@@ -626,9 +633,9 @@ export class Trackers implements OnInit, OnDestroy {
     this.finError.set('');
     try {
       if (!(await this.settle())) throw new ProcessError('The latest changes are not saved yet. Try again in a moment.');
-      await api.post(`/trackers/${t.id}/finishers`, { section: f.section, row: f.row, classId: c.id });
+      await api.post(`/trackers/${t.id}/finishers`, { section: f.section, row: f.row, sur: f.sur, first: f.first, classId: c.id });
       // The sheet writes it in its change history, and its Finishers list shows the class.
-      this.frame()?.nativeElement.contentWindow?.postMessage({ type: 'enrolled', section: f.section, row: f.row, className: c.name, program: c.program }, location.origin);
+      this.frame()?.nativeElement.contentWindow?.postMessage({ type: 'enrolled', section: f.section, row: f.row, sur: f.sur, first: f.first, className: c.name, program: c.program }, location.origin);
       dlg.close();
     } catch (err) {
       this.finError.set(err instanceof ApiError || err instanceof ProcessError ? err.message : OFFLINE_MESSAGE);
@@ -658,12 +665,16 @@ export class Trackers implements OnInit, OnDestroy {
    * "Assess with AHA's … cards" on a round's level cell (14 Dec): the latest changes are saved first, then the
    * Assessments page opens on that achiever and round. The level the teacher gives there goes into this cell.
    */
-  private async assess(d: { section: unknown; row: unknown; round: unknown }): Promise<void> {
+  private async assess(d: { section: unknown; row: unknown; round: unknown; sur?: unknown; first?: unknown }): Promise<void> {
     const t = this.current();
     const row = Number(d.row), round = String(d.round);
     if (!t || !Number.isInteger(row) || !['bl', 'ml', 'el'].includes(round)) return;
     await this.settle();
-    void this.router.navigate(['/assessment'], { queryParams: { tracker: t.id, sheet: String(d.section), row, round, from: 'tracker' } });
+    // The name goes along outside the address, so the row is found even if the list changed places (Plan 14, step 4).
+    void this.router.navigate(['/assessment'], {
+      queryParams: { tracker: t.id, sheet: String(d.section), row, round, from: 'tracker' },
+      state: { rowName: { sur: String(d.sur ?? ''), first: String(d.first ?? '') } },
+    });
   }
 
   /**
@@ -784,7 +795,8 @@ export class Trackers implements OnInit, OnDestroy {
       const res = await api.put<{ updatedAt: string; lids?: Record<string, (string | null)[]> }>(`/trackers/${t.id}`, { data });
       this.savedAt.set(res.updatedAt);
       // Rows of linked class sheets: the children they are, so the sheet keeps them with its rows.
-      if (res.lids && Object.keys(res.lids).length) this.frame()?.nativeElement.contentWindow?.postMessage({ type: 'lids', lids: res.lids }, location.origin);
+      // The names that were sent go along: the list may have changed places since (Plan 14, step 4).
+      if (res.lids && Object.keys(res.lids).length) this.frame()?.nativeElement.contentWindow?.postMessage({ type: 'lids', lids: res.lids, names: rowNames(data) }, location.origin);
       this.current.set({ ...t, data, updatedAt: res.updatedAt });
       if (this.pending === null) this.save.set('saved');
     } catch (err) {

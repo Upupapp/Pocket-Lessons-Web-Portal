@@ -91,6 +91,8 @@
     undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
     redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>',
     home: '<path d="M4 11.5 12 5l8 6.5"/><path d="M6.5 10v9.5h11V10"/><path d="M10 19.5v-5h4v5"/>',
+    az: '<path d="M4 11 7 4.5 10 11"/><path d="M5 9h4"/><path d="M4.5 14h5L4.5 20h5"/><path d="M16.5 5v14"/><path d="m13 15.5 3.5 3.5 3.5-3.5"/>',
+    grip: '<path d="M9 6.5h.01M15 6.5h.01M9 12h.01M15 12h.01M9 17.5h.01M15 17.5h.01"/>',
   };
   const ord = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
   const ic = (n, cls = '') => `<svg class="i${cls ? ` ${cls}` : ''}" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
@@ -131,10 +133,13 @@
   if (KIND === 'alpabasa') LEVELS = ['Developing Learner', 'Exploring Learner', READY];
   const ROUNDS = KIND === 'alpabasa' ? ['bl', 'el'] : ['bl', 'ml', 'el'];
   const OUT_LEVELS = KIND === 'tarl' ? ['Dropped'] : [];
+  // "Withdrawn" as a learning level (Plan 14, step 2; AHA's point 9): what a withdrawn child has at Midline and Endline
+  // when no level was given before they left. It is worked out from their status and never kept as a level, so AHA's file
+  // says No Assessment for them: its lists have no "Withdrawn".
+  const WD = 'Withdrawn';
   // The level-progress columns: TaRL's three, Alpabasa's one (BL – EL).
   const PAIRS = KIND === 'alpabasa' ? [['bl', 'el', 'BL – EL', 'Baseline to Endline']]
     : [['bl', 'ml', 'BL – ML', 'Baseline to Midline'], ['ml', 'el', 'ML – EL', 'Midline to Endline'], ['bl', 'el', 'BL – EL', 'the whole year']];
-  const SUM_PAIR = KIND === 'alpabasa' ? ['bl', 'el', 'Baseline to Endline'] : ['bl', 'ml', 'Baseline to Midline'];
   // The scores (row.sc, by position), as AHA's file sets them out.
   const ARTS = [{ label: 'SEL Competence', n: 10, at: 0, w: 0.4 }, { label: 'Performance', n: 8, at: 10, w: 0.4 }, { label: "Teacher's Observation", n: 5, at: 18, w: 0.2 }];
   const AREAS = [['Initial Device Interaction', ''], ['Physical Disposition & Body Language', ''], ['Hardware & OS Operations', 'D1'], ['Keyboarding & Document Preparations', 'D2'], ['Canva & Digital Design', 'D3']];
@@ -170,6 +175,24 @@
     if (cut >= 0) s.dates = all.slice(0, cut);
     s.today = s.dates.indexOf(TODAY);
   }
+  // The order of a class's list (Plan 14, step 4; AHA's points 11 and 12): A–Z by itself (surname, first name, M.I.), or
+  // the class's own order once a teacher moved someone (s.order is "own"). The server sorts by the same rule.
+  const AZ = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
+  function byName(a, b) {
+    const ka = (a.sur || '').trim() || (a.first || '').trim(), kb = (b.sur || '').trim() || (b.first || '').trim();
+    if (!ka || !kb) return ka ? -1 : kb ? 1 : 0;
+    return AZ.compare(ka, kb) || AZ.compare((a.first || '').trim(), (b.first || '').trim()) || AZ.compare((a.mi || '').trim(), (b.mi || '').trim());
+  }
+  const orderRows = (s) => { if (s.order !== 'own') s.rows.sort(byName); };
+  // A row by its number, checked by its name; by the name alone when the list changed places since.
+  const nameKey = (t) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[.,]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+  const sameName = (r, sur, first) => nameKey(r.sur) === nameKey(sur) && nameKey(r.first) === nameKey(first);
+  function rowAt(s, i, sur, first) {
+    const at = s?.rows[i];
+    if (first == null || (at && sameName(at, sur, first))) return at;
+    const found = (s?.rows || []).filter((r) => sameName(r, sur, first));
+    return found.length === 1 ? found[0] : undefined;
+  }
   // A class's columns on a new list of dates: every mark and every note stays with its own date.
   function setDates(s, list) {
     const old = fullDates(s), next = [...new Set(list)].filter(isIso).sort();
@@ -191,6 +214,7 @@
     for (const [k, s] of Object.entries(secs)) {
       s.key = k;
       for (const r of s.rows) r.notes = r.notes || {};
+      orderRows(s);
       s.futureDates = [];
       s.meta = metaFor(k, s);
       splitDates(s);
@@ -216,6 +240,7 @@
         name: s.name, teacher: s.teacher, dates: fullDates(s), ...(s.days ? { days: s.days } : {}),
         // Linked to a class in Pocket Lessons (Plan 02): each row is a child enrolled in it.
         ...(s.classId ? { classId: s.classId } : {}),
+        ...(s.order === 'own' ? { order: 'own' } : {}),
         rows: s.rows.map((r) => ({
           sur: r.sur, first: r.first, mi: r.mi, marks: fullMarks(s, r), notes: r.notes, bl: r.bl, ml: r.ml, el: r.el, anec: r.anec,
           ...(r.sc && r.sc.some((v) => v != null) ? { sc: r.sc } : {}), ...(r.rec ? { rec: r.rec } : {}),
@@ -246,19 +271,26 @@
   const CONTACTS = {}, ASKED = new Set();
   let CONTACT_ERR = '';
   if (DS === 'server') {
-    // After a save: the children the server matched or made for the rows of linked class sheets (same rows, same order).
+    // After a save: the children the server matched or made for the rows of linked class sheets, in the order that was
+    // sent. The list may have changed places since, so each row is found by its name (Plan 14, step 4).
     window.addEventListener('message', (e) => {
       if (e.origin !== location.origin || !e.data || e.data.type !== 'lids') return;
       for (const [k, list] of Object.entries(e.data.lids || {})) {
-        const s = S.secs[k];
-        if (!s || !Array.isArray(list) || list.length !== s.rows.length) continue;
-        s.rows.forEach((r, i) => { if (list[i]) { r.lid = list[i]; delete r.add; } });
+        const s = S.secs[k], names = (e.data.names || {})[k];
+        if (!s || !Array.isArray(list)) continue;
+        if (!Array.isArray(names) && list.length !== s.rows.length) continue;
+        list.forEach((lid, i) => {
+          if (!lid || s.rows.some((r) => r.lid === lid)) return;
+          const r = Array.isArray(names) ? rowAt(s, i, names[i]?.[0], names[i]?.[1] ?? '') : s.rows[i];
+          if (r && !r.lid) { r.lid = lid; delete r.add; }
+        });
+        for (const r of s.rows) if (r.lid) delete r.add;
       }
       lastDoc = JSON.stringify(toDoc());
     });
     window.addEventListener('message', (e) => {
       if (e.origin !== location.origin || !e.data || e.data.type !== 'enrolled') return;
-      const s = S.secs[e.data.section], r = s?.rows[e.data.row];
+      const s = S.secs[e.data.section], r = rowAt(s, e.data.row, e.data.sur, e.data.first);
       if (!r) return;
       log(`${fullName(r)}: joined ${e.data.className} (${e.data.program})`, s.name, { kind: 'fin' });
       save(); render();
@@ -271,13 +303,12 @@
       const have = new Set((s?.rows || []).map((r) => r.fam).filter(Boolean));
       const list = (Array.isArray(e.data.parents) ? e.data.parents : []).filter((p) => p && p.fam && !have.has(p.fam)).slice(0, Math.max(0, MAX_ROWS - (s?.rows.length || 0)));
       if (!s || !list.length) return;
-      const from = s.rows.length + 1;
       change(`Added ${list.length} ${list.length === 1 ? WHO : WHOS}`, s.name, () => {
         for (const p of list) {
           s.rows.push({ sur: String(p.sur || ''), first: String(p.first || ''), mi: String(p.mi || ''), fam: String(p.fam), ...(p.grp ? { grp: String(p.grp) } : {}),
             marks: '.'.repeat(s.dates.length), fut: '.'.repeat((s.futureDates || []).length), notes: {}, bl: '', ml: '', el: '', anec: '' });
         }
-      }, { log: () => list.forEach((p, n) => log(`Added ${fullName(p)} as No. ${from + n}, from the family records`, s.name)) });
+      }, { log: () => list.forEach((p) => log(`Added ${fullName(p)} as No. ${s.rows.findIndex((r) => r.fam === String(p.fam)) + 1}, from the family records`, s.name)) });
       toast(`${list.length} ${list.length === 1 ? WHO : WHOS} added from the family records.`, true);
     });
     window.addEventListener('message', (e) => {
@@ -313,8 +344,10 @@
   }
   /** Every change goes through here: it can be undone, it is written in the history, and it is saved. */
   function change(label, cls, fn, opts = {}) {
-    const before = snapshot();
+    const before = snapshot(), at = SEL && isSection() ? sec().rows[SEL.r] : null;
     if (fn() === false) return false;
+    for (const s of Object.values(S.secs)) orderRows(s);
+    if (at && isSection()) { const i = sec().rows.indexOf(at); if (i >= 0) SEL.r = i; else SEL = null; }
     UNDO.push({ snap: before, what: label, cls });
     if (UNDO.length > 80) UNDO.shift();
     REDO.length = 0;
@@ -372,6 +405,8 @@
   /** How the achiever left: dropped, withdrawn or inactive ('' while in the class). */
   const outOf = (r) => (!leftOf(r) ? '' : r.left && OUT[r.out] ? r.out : 'dropped');
   const outLabel = (r) => OUT[outOf(r)] || '';
+  /** A round's level as it shows: the one given, or Withdrawn for a child withdrawn before one was given. */
+  const lvOf = (r, f) => (HAS_LEVELS && f !== 'bl' && (!r[f] || r[f] === 'No Assessment') && dropped(r) && outOf(r) === 'withdrawn' ? WD : r[f]);
   /** "2 dropped · 1 withdrawn": the rows out of the class by today. */
   function outText(rows) {
     const n = { dropped: 0, withdrawn: 0, inactive: 0 };
@@ -425,6 +460,7 @@
   const flagWhy = (f) => [f.sk >= 3 ? `${f.sk} absences in a row` : '', f.low ? `attendance ${pct2(f.rate)}` : ''].filter(Boolean).join(' · ');
   // AHA's progress formulas: the levels moved between two rounds, and the result.
   function prog(r, a, b) {
+    if (lvOf(r, a) === WD || lvOf(r, b) === WD) return ['N/A', 'Not Applicable'];
     if (KIND === 'alpabasa') { // AHA's Alpabasa table: no Endline yet is Not Applicable; no Baseline counts as Retained
       if (r[b] === 'No Assessment' && (r[a] === 'No Assessment' || LEVELS.includes(r[a]))) return ['N/A', 'Not Applicable'];
       if (r[a] === 'No Assessment' && LEVELS.includes(r[b])) return ['0', '→ Retained'];
@@ -441,7 +477,7 @@
   // Two views of the same rows, as in AHA's sheet: Attendance (a column per class day, the whole-year totals pinned on
   // the right) and Levels & anecdotes (the totals again, then Baseline, Midline, Endline, progress and the anecdote).
   const DW = 38, CXW = 24, RW = [88, 84]; // a class day, a day with no class, the two whole-year columns
-  const nameCols = () => (compact() ? [30, 132] : [38, 124, 132, 40]);
+  const nameCols = () => (compact() ? [30, 132] : [50, 124, 132, 40]);
   const nameLefts = () => { const w = nameCols(); return w.map((_, i) => w.slice(0, i).reduce((a, b) => a + b, 0)); };
   const frozenW = () => nameCols().reduce((a, b) => a + b, 0);
   const teacherText = (t) => (!t ? '' : /^(tr\.?|teacher)\s/i.test(t) ? t : `Teacher ${t}`);
@@ -465,7 +501,8 @@
             : sk >= 3 ? `<span class="pill pill-red">${sk} in a row</span>` : '';
     const selF = (f) => (SEL && SEL.r === i && SEL.f === f ? ' sel' : '');
     const edf = (f) => ` data-r="${i}" data-f="${f}" title="Click to correct"`;
-    const no = fzCell(0, 'no', i + 1, 'td', ` data-row="${i}" title="${MEAL ? 'Super Parent' : 'Achiever'} details: name, joining, leaving"`);
+    const grip = compact() ? '' : `<span class="grip" data-grip="${i}" title="Drag to move ${esc(r.first || 'this row')} in the list (or Alt+↑ and Alt+↓)">${ic('grip')}</span>`;
+    const no = fzCell(0, 'no', `${grip}${i + 1}`, 'td', ` data-row="${i}" title="${MEAL ? 'Super Parent' : 'Achiever'} details: name, joining, leaving"`);
     if (compact()) return no + fzCell(1, 'nm', `${esc(r.sur)}, ${esc(r.first)}${flag}`, 'td', ` data-row="${i}"`);
     return no + fzCell(1, `nm ed${selF('sur')}`, esc(r.sur), 'td', edf('sur')) + fzCell(2, `nm ed${selF('first')}`, esc(r.first) + flag, 'td', edf('first'))
       + fzCell(3, `mi ed${selF('mi')}`, esc(r.mi), 'td', edf('mi'));
@@ -549,7 +586,7 @@
   function lvCell(v) {
     const k = LEVELS.indexOf(v);
     if (k >= 0) return `<span class="lv"><i style="background:${lvHex(k)}"></i><span>${esc(lvName(v))}</span></span>`;
-    if (OUT_LEVELS.includes(v)) return `<span class="lv drop"><i></i><span>${esc(v)}</span></span>`;
+    if (OUT_LEVELS.includes(v) || v === WD) return `<span class="lv drop"><i></i><span>${esc(v)}</span></span>`;
     if (!v || v === 'No Assessment') return `<span class="lv none">—${ic('down', 'car')}</span>`;
     return `<span class="lv"><span>${esc(v)}</span></span>`;
   }
@@ -576,13 +613,13 @@
       const dn = den(s, r), v = dn ? (pres(r) / dn) * 100 : 0;
       let tr = nameRow(s, r, i, false);
       tr += `<td class="calc mstart">${pres(r)}<span class="of"> / ${dn}</span></td><td class="calc">${dn ? `<span class="${gone ? 'c-faint' : rateCls(v)}">${pct2(v)}</span>` : '<span class="c-faint">—</span>'}</td>`;
-      tr += ROUNDS.map((f, j) => `<td class="lvc ed${j === 0 ? ' mstart' : ''}${selF(f)}" data-r="${i}" data-f="${f}" title="${ROUND[f]}: click, or type 1 to ${LEVELS.length}">${lvCell(r[f])}</td>`).join('');
+      tr += ROUNDS.map((f, j) => `<td class="lvc ed${j === 0 ? ' mstart' : ''}${selF(f)}" data-r="${i}" data-f="${f}" title="${ROUND[f]}: click, or type 1 to ${LEVELS.length}">${lvCell(lvOf(r, f))}</td>`).join('');
       tr += PAIRS.map(([a, b], j) => `<td class="pgc${j === 0 ? ' mstart' : ''}">${pgCell(prog(r, a, b))}</td>`).join('');
       tr += `<td class="an ed mstart${selF('anec')}${r.anec ? '' : ' empty'}" data-r="${i}" data-f="anec" title="${esc(r.anec || 'Click to add an anecdote')}">${r.anec ? esc(r.anec) : 'Add an anecdote'}</td><td class="fill"></td>`;
       return `<tr${gone ? ' class="gone"' : ''}>${tr}</tr>`;
     }).join('');
     const totalP = s.rows.reduce((a, r) => a + pres(r), 0), sumDen = s.rows.reduce((a, r) => a + den(s, r), 0), secRate = sumDen ? (totalP / sumDen) * 100 : 0;
-    const rec = (f) => `${s.rows.filter((r) => LEVELS.includes(r[f])).length} of ${s.rows.filter((r) => !OUT_LEVELS.includes(r[f])).length} recorded`;
+    const rec = (f) => `${s.rows.filter((r) => LEVELS.includes(r[f])).length} of ${s.rows.filter((r) => !OUT_LEVELS.includes(r[f]) && lvOf(r, f) !== WD).length} recorded`;
     const moved = (a, b) => {
       const x = [0, 0, 0];
       for (const r of s.rows) { const p = prog(r, a, b); if (p && p[1] !== 'Not Applicable') x[+p[0] > 0 ? 0 : +p[0] === 0 ? 1 : 2]++; }
@@ -782,34 +819,51 @@
   }
 
   // ------------------------------------------------------------------ summary sheet (all classes)
+  // The attendance of one month, or of all of them (Plan 14, step 1; AHA's point 8).
+  const sumMonths = () => [...new Set(Object.values(S.secs).flatMap((s) => s.dates.map(monthOf)))].sort();
+  // The comparison shown in Progress status, and the class of its "for each learning level" table (step 3; point 10).
+  const sumPair = () => PAIRS[S.sumPair] || PAIRS[0];
+  /** [increased, retained, decreased, not applicable] for these rows, between two rounds. */
+  function moves(rows, a, b) {
+    const c = [0, 0, 0, 0];
+    for (const r of rows) { const p = prog(r, a, b); c[!p || p[1] === 'Not Applicable' ? 3 : p[1].startsWith('↑') ? 0 : p[1].startsWith('→') ? 1 : 2]++; }
+    return c;
+  }
+  const moveBar = ([u, k, d]) => (u + k + d ? `<span class="mbar" aria-hidden="true">${[[u, 'u'], [k, 'k'], [d, 'd']].filter(([n]) => n).map(([n, c]) => `<i class="${c}" style="flex:${n}"></i>`).join('')}</span>` : '<span class="c-faint">—</span>');
   function renderSummary() {
-    const keys = Object.keys(S.secs);
+    const keys = Object.keys(S.secs), months = sumMonths(), mon = months.includes(S.sumMonth) ? S.sumMonth : '';
     let tP = 0, tE = 0, tA = 0, tDen = 0, tN = 0, tHi = 0;
     const att = keys.map((k) => {
-      const s = S.secs[k], P = s.rows.reduce((a, r) => a + pres(r), 0);
-      const E = s.rows.reduce((a, r) => a + [...r.marks].filter((x) => x === 'E').length, 0), A = s.rows.reduce((a, r) => a + [...r.marks].filter((x) => x === 'A').length, 0);
-      const D = s.rows.reduce((a, r) => a + den(s, r), 0), rate = D ? (P / D) * 100 : 0;
-      const n = enrolledNow(s), hi = s.rows.filter((r) => inClass(r, TODAY) && den(s, r) && (pres(r) / den(s, r)) * 100 >= 75).length;
+      // The class days counted: every one, or the chosen month's; with the achievers in the class on them.
+      const s = S.secs[k], ks = s.dates.map((_, j) => j).filter((j) => !mon || monthOf(s.dates[j]) === mon);
+      const of = (r, m) => ks.reduce((a, j) => a + (r.marks[j] === m ? 1 : 0), 0), dn = (r) => ks.reduce((a, j) => a + (counted(s, r, j) ? 1 : 0), 0);
+      const all = (m) => s.rows.reduce((a, r) => a + of(r, m), 0), P = all('P'), E = all('E'), A = all('A');
+      const D = s.rows.reduce((a, r) => a + dn(r), 0), rate = D ? (P / D) * 100 : 0;
+      const who = s.rows.filter((r) => (mon ? ks.some((j) => inClass(r, s.dates[j])) : inClass(r, TODAY)));
+      const n = who.length, hi = who.filter((r) => dn(r) && (of(r, 'P') / dn(r)) * 100 >= 75).length;
       tP += P; tE += E; tA += A; tDen += D; tN += n; tHi += hi;
-      const held = heldCount(s) + (s.today >= 0 && marked(s) ? 1 : 0), blank = blankPast(s).length;
+      const held = ks.filter((j) => colState(s, j) === 'held' || (j === s.today && marked(s))).length, blank = ks.filter((j) => colState(s, j) === 'blank').length;
       return `<tr><td class="l"><b>${esc(s.name)}</b></td><td class="l">${esc(s.teacher)}</td><td class="l">${esc(schedText(s))}</td><td>${n}</td><td>${held}${blank ? ` <span class="pill pill-sun" title="Class days with a date but no marks yet">+${blank} not marked</span>` : ''}</td>
-        <td class="P">${P}</td><td class="E">${E}</td><td class="A">${A}</td><td class="l">${rateBar(rate)}</td><td>${hi} of ${n}</td></tr>`;
+        <td class="P">${P}</td><td class="E">${E}</td><td class="A">${A}</td><td class="l">${D ? rateBar(rate) : '<span class="c-faint">No sessions marked</span>'}</td><td>${hi} of ${n}</td></tr>`;
     }).join('');
     const tRate = tDen ? (tP / tDen) * 100 : 0;
+    // The figures on top are the whole year's, whatever month the table shows.
+    const all = keys.flatMap((k) => S.secs[k].rows.map((r) => ({ s: S.secs[k], r })));
+    const now = all.filter(({ r }) => inClass(r, TODAY)), yP = all.reduce((a, { r }) => a + pres(r), 0), yD = all.reduce((a, { s, r }) => a + den(s, r), 0);
+    const yHi = now.filter(({ s, r }) => den(s, r) && (pres(r) / den(s, r)) * 100 >= 75).length;
     const F3 = ROUNDS, NR = ROUNDS.length;
-    const lvTot = { bl: Array(9).fill(0), ml: Array(9).fill(0), el: Array(9).fill(0) };
+    const lvTot = Object.fromEntries(F3.map((f) => [f, Array(LEVELS.length + 2 + OUT_LEVELS.length).fill(0)]));
     const lv = keys.map((k) => F3.map((f, j) => {
-      const s = S.secs[k], row = [...LEVELS.map((l) => s.rows.filter((r) => r[f] === l).length), s.rows.filter((r) => r[f] === 'No Assessment').length, ...OUT_LEVELS.map((o) => s.rows.filter((r) => r[f] === o).length)];
+      const s = S.secs[k], row = [...LEVELS, 'No Assessment', ...OUT_LEVELS, WD].map((l) => s.rows.filter((r) => (lvOf(r, f) || 'No Assessment') === l).length);
       row.forEach((v, i) => { lvTot[f][i] += v; });
       return `<tr>${j === 0 ? `<td class="l" rowspan="${NR}"><b>${esc(s.name)}</b></td>` : ''}<td class="l">${ROUND[f]}</td>${row.map((v) => `<td>${v || '<span class="c-faint">0</span>'}</td>`).join('')}<td><b>${row.reduce((a, b) => a + b, 0)}</b></td></tr>`;
     }).join('')).join('');
-    const pr = keys.map((k) => {
-      const c = [0, 0, 0, 0];
-      for (const r of S.secs[k].rows) { const p = prog(r, SUM_PAIR[0], SUM_PAIR[1]); if (!p || p[1] === 'Not Applicable') c[3]++; else c[p[1].startsWith('↑') ? 0 : p[1].startsWith('→') ? 1 : 2]++; }
-      return c;
-    });
-    for (const f of ['bl', 'ml', 'el']) lvTot[f].length = LEVELS.length + 1 + OUT_LEVELS.length;
+    const [pa, pb] = sumPair(), pairName = `${ROUND[pa]} to ${ROUND[pb]}`, pr = keys.map((k) => moves(S.secs[k].rows, pa, pb));
     const prTot = [0, 1, 2, 3].map((i) => pr.reduce((a, c) => a + c[i], 0));
+    // Each learning level on its own: the achievers who had it in the first round, and where they went from there.
+    const cls = keys.includes(S.sumCls) ? S.sumCls : '', clsRows = (cls ? [cls] : keys).flatMap((k) => S.secs[k].rows);
+    const byLevel = LEVELS.map((l) => { const rs = clsRows.filter((r) => r[pa] === l); return { l, n: rs.length, c: moves(rs, pa, pb) }; });
+    const first = moves(all.map(({ r }) => r), PAIRS[0][0], PAIRS[0][1]);
     const outs = outText(keys.flatMap((k) => S.secs[k].rows));
     const made = S.cdt.filter((c) => c.status === 'Done').length;
     const unused = RAW.unused || [];
@@ -818,33 +872,41 @@
     // The third figure: what the program records (levels moved, scores, or the achievers at 75%).
     const allRows = keys.flatMap((k) => S.secs[k].rows.filter((r) => !dropped(r)));
     let third;
-    if (HAS_LEVELS) third = `<div class="v">${prTot[0]} <small>of ${prTot[0] + prTot[1] + prTot[2]}</small></div><div class="k">moved up a level, ${SUM_PAIR[2].replace(' to ', ' → ')}</div>`;
+    if (HAS_LEVELS) third = `<div class="v">${first[0]} <small>of ${first[0] + first[1] + first[2]}</small></div><div class="k">moved up a level, ${ROUND[PAIRS[0][0]]} → ${ROUND[PAIRS[0][1]]}</div>`;
     else if (KIND === 'arts') {
       const sc = allRows.map(artsCalc).filter((c) => c.any);
       third = `<div class="v">${sc.length ? pct2(sum(sc.map((c) => c.pct)) / sc.length) : '—'}</div><div class="k">average score · ${sc.length} of ${allRows.length} scored</div>`;
     } else if (KIND === 'computer') {
       const cc = allRows.map(compCalc).filter((c) => c.vt != null);
       third = `<div class="v">${cc.filter((c) => c.vt > 0).length} <small>of ${cc.length}</small></div><div class="k">moved up, Baseline → Endline (D1–D3)</div>`;
-    } else third = `<div class="v">${tHi} <small>of ${tN}</small></div><div class="k">${WHOS} at 75% attendance or more</div>`;
+    } else third = `<div class="v">${yHi} <small>of ${now.length}</small></div><div class="k">${WHOS} at 75% attendance or more</div>`;
+    const PRHEAD = `<th><span class="pg up">${ic('up')}Increased</span></th><th><span class="pg kept">${ic('right')}Retained</span></th><th><span class="pg down">${ic('dn')}Decreased</span></th><th title="No level yet in one of the two rounds, or the achiever left">Not Applicable</th>`;
     const levels = !HAS_LEVELS ? '' : `
       <section class="card tcard"><div class="tc-h"><h3>Learning levels</h3><p>${F3.map((f) => `${ROUND[f]} (${esc(MONTHS_OF[f])})`).join(', ')}, in each class.</p></div>
-        <div class="tscroll"><table class="st"><thead><tr><th class="l">Class</th><th class="l">Assessment</th>${LEVELS.map(lvHead).join('')}<th>No Assessment</th>${OUT_LEVELS.map((o) => `<th>${o}</th>`).join('')}<th>Total</th></tr></thead><tbody>${lv}
+        <div class="tscroll"><table class="st"><thead><tr><th class="l">Class</th><th class="l">Assessment</th>${LEVELS.map(lvHead).join('')}<th>No Assessment</th>${[...OUT_LEVELS, WD].map((o) => `<th>${o}</th>`).join('')}<th>Total</th></tr></thead><tbody>${lv}
         ${F3.map((f, j) => `<tr class="tot">${j === 0 ? `<td class="l" rowspan="${NR}">TOTAL</td>` : ''}<td class="l">${ROUND[f]}</td>${lvTot[f].map((v) => `<td>${v}</td>`).join('')}<td>${lvTot[f].reduce((a, b) => a + b, 0)}</td></tr>`).join('')}</tbody></table></div></section>
-      <section class="card tcard"><div class="tc-h"><h3>Progress status · ${SUM_PAIR[2]}</h3><p>How many achievers moved up, stayed or moved down a level.</p></div>
-        <div class="tscroll"><table class="st"><thead><tr><th class="l">Class</th><th><span class="pg up">${ic('up')}Increased</span></th><th><span class="pg kept">${ic('right')}Retained</span></th><th><span class="pg down">${ic('dn')}Decreased</span></th><th>Not Applicable</th></tr></thead><tbody>
+      <section class="card tcard"><div class="tc-h row"><div><h3>Progress status</h3><p>How many achievers moved up, stayed or moved down a level from ${pairName}.</p></div>
+        ${PAIRS.length > 1 ? `<span class="seg" role="group" aria-label="Rounds to compare">${PAIRS.map(([a, b], j) => `<button data-pair="${j}" class="${a === pa && b === pb ? 'on' : ''}" aria-pressed="${a === pa && b === pb}">${ROUND[a]} → ${ROUND[b]}</button>`).join('')}</span>` : ''}</div>
+        <div class="tc-s"><h4>For each learning level</h4>${keys.length > 1 ? `<label class="select"><select id="sumCls" aria-label="Class"><option value="">All classes</option>${keys.map((k) => `<option value="${esc(k)}" ${k === cls ? 'selected' : ''}>${esc(S.secs[k].name)}</option>`).join('')}</select>${ic('down')}</label>` : ''}</div>
+        <div class="tscroll"><table class="st"><thead><tr><th class="l">Level at ${ROUND[pa]}</th><th>Achievers</th>${PRHEAD}<th class="l bar"></th></tr></thead><tbody>
+        ${byLevel.map(({ l, n, c }, j) => `<tr${n ? '' : ' class="zero"'}><td class="l"><span class="lvh"><i style="background:${lvHex(j)}"></i>${esc(lvName(l))}</span></td><td>${n}</td>${c.map((v) => `<td>${v}</td>`).join('')}<td class="l bar">${moveBar(c)}</td></tr>`).join('')}
+        <tr class="tot"><td class="l">TOTAL</td>${[byLevel.reduce((a, x) => a + x.n, 0), ...[0, 1, 2, 3].map((i) => byLevel.reduce((a, x) => a + x.c[i], 0))].map((v) => `<td>${v}</td>`).join('')}<td class="l bar">${moveBar([0, 1, 2].map((i) => byLevel.reduce((a, x) => a + x.c[i], 0)))}</td></tr></tbody></table></div>
+        <div class="tc-s"><h4>For each class</h4></div>
+        <div class="tscroll"><table class="st"><thead><tr><th class="l">Class</th>${PRHEAD}</tr></thead><tbody>
         ${keys.map((k, i) => `<tr><td class="l"><b>${esc(S.secs[k].name)}</b></td>${pr[i].map((v) => `<td>${v}</td>`).join('')}</tr>`).join('')}
         <tr class="tot"><td class="l">TOTAL</td>${prTot.map((v) => `<td>${v}</td>`).join('')}</tr></tbody></table></div></section>`;
     return `<div class="page">
       <div class="sumhead"><h2>Attendance &amp; Assessment Summary</h2><p>All ${keys.length} class${keys.length === 1 ? '' : 'es'} of ${esc(RAW.program)} at ${esc(RAW.center)} · worked out from the class sheets${esc(unusedText)}</p></div>
       <div class="card glance">
-        <div><div class="v">${tN}</div><div class="k">${WHOS} in ${keys.length} ${MEAL ? 'sheet' : 'class'}${keys.length === 1 ? '' : MEAL ? 's' : 'es'}${outs ? ` · ${outs}` : ''}</div></div>
-        <div><div class="v">${tDen ? pct2(tRate) : '—'}</div><div class="k">attendance · present ÷ enrolled</div></div>
+        <div><div class="v">${now.length}</div><div class="k">${WHOS} in ${keys.length} ${MEAL ? 'sheet' : 'class'}${keys.length === 1 ? '' : MEAL ? 's' : 'es'}${outs ? ` · ${outs}` : ''}</div></div>
+        <div><div class="v">${yD ? pct2((yP / yD) * 100) : '—'}</div><div class="k">attendance · present ÷ enrolled</div></div>
         <div>${third}</div>
         <div><div class="v">${S.cdt.length}</div><div class="k">class${S.cdt.length === 1 ? '' : 'es'} cancelled (CDT)${S.cdt.length ? ` · ${made} made up` : ''}</div></div>
       </div>
-      <section class="card tcard"><div class="tc-h"><h3>Attendance</h3><p>Rates are present ÷ enrolled ${WHOS}, over the ${MEAL ? 'sessions' : 'class days'} that have marks (AHA's answer: ÷ enrolled, not ÷ 50).</p></div>
+      <section class="card tcard"><div class="tc-h row"><div><h3>Attendance${mon ? ` · ${monthLabel(mon)}` : ''}</h3><p>Rates are present ÷ enrolled ${WHOS}, over the ${MEAL ? 'sessions' : 'class days'} that have marks (AHA's answer: ÷ enrolled, not ÷ 50).</p></div>
+        <label class="select" title="Show one month">${ic('cal')}<select id="sumMonth" aria-label="Month"><option value="">All months</option>${months.map((m) => `<option value="${m}" ${m === mon ? 'selected' : ''}>${monthLabel(m)}</option>`).join('')}</select>${ic('down')}</label></div>
         <div class="tscroll"><table class="st"><thead><tr><th class="l">Class</th><th class="l">Teacher</th><th class="l">Schedule</th><th>${MEAL ? 'Super Parents' : 'Achievers'}</th><th>Sessions marked</th><th>P</th><th>E</th><th>A</th><th class="l">Attendance rate</th><th>${MEAL ? 'Super Parents' : 'Achievers'} at 75% or more</th></tr></thead><tbody>${att}
-        <tr class="tot"><td class="l" colspan="3">${esc(RAW.center)} · ${esc(RAW.program)}</td><td>${tN}</td><td></td><td class="P">${tP}</td><td class="E">${tE}</td><td class="A">${tA}</td><td class="l">${rateBar(tRate)}</td><td>${tHi} of ${tN}</td></tr></tbody></table></div></section>${levels}</div>`;
+        <tr class="tot"><td class="l" colspan="3">${esc(RAW.center)} · ${esc(RAW.program)}</td><td>${tN}</td><td></td><td class="P">${tP}</td><td class="E">${tE}</td><td class="A">${tA}</td><td class="l">${tDen ? rateBar(tRate) : '<span class="c-faint">—</span>'}</td><td>${tHi} of ${tN}</td></tr></tbody></table></div></section>${levels}</div>`;
   }
 
   // ------------------------------------------------------------------ Alpabasa finishers (Plan 13, step 8)
@@ -1034,7 +1096,7 @@
   // The class's own heading above its sheet: name, schedule, teacher, today's progress and the sheet's controls.
   function sheetHead(s, todayOpen) {
     const n = enrolledNow(s), outs = outText(s.rows), att = S.part !== 'lev', small = compact();
-    const meta = [schedText(s), teacherText(s.teacher), `${n} ${n === 1 ? WHO : WHOS}${outs ? ` · ${outs}` : ''}`].filter(Boolean).map(esc).join('<span class="dot"></span>');
+    const meta = [schedText(s), teacherText(s.teacher), `${n} ${n === 1 ? WHO : WHOS}${outs ? ` · ${outs}` : ''}`, s.order === 'own' ? 'the class\'s own order' : 'listed A–Z'].filter(Boolean).map(esc).join('<span class="dot"></span>');
     const left = todayOpen ? toMark(s) - marked(s) : 0, blank = blankPast(s);
     const status = todayOpen
       ? (left ? `<span class="pill pill-teal">${ic('mark')}Today · ${marked(s)} of ${toMark(s)} marked</span>` : `<span class="pill pill-good">${ic('check')}Today · all ${toMark(s)} marked</span>`)
@@ -1048,8 +1110,9 @@
     const go = att && s.dates.length ? `<label class="select" title="Go to a month, or to today (T)">${ic('cal')}<select id="goSel" aria-label="Go to"><option value="">Go to…</option>`
       + `${s.today >= 0 ? '<option value="today">Today</option>' : ''}${months.map((m) => `<option value="m${m}">${MON[m - 1]}</option>`).join('')}`
       + `${blank.length ? '<option value="blank">First session not marked</option>' : ''}</select>${ic('down')}</label>` : '';
+    const az = s.order === 'own' ? `<button class="btn sm" data-act="az" title="Put the list back in A–Z order">${ic('az')}Sort A–Z</button>` : '';
     return `<div class="sh-l"><div class="sh-title">${esc(s.name)}</div><div class="sh-meta">${meta}</div></div>
-      <div class="sh-r">${sw}${status}${fill}${gap}${part}${go}<button class="btn sm" data-act="class" title="Class name, teacher and class days" aria-label="Class details">${ic('sliders')}<span class="lbl">Class details</span></button></div>`;
+      <div class="sh-r">${sw}${status}${fill}${gap}${part}${go}${az}<button class="btn sm" data-act="class" title="Class name, teacher and class days" aria-label="Class details">${ic('sliders')}<span class="lbl">Class details</span></button></div>`;
   }
   // The key under the sheet: what the marks and colours mean, and how to type.
   function legendHtml() {
@@ -1062,11 +1125,12 @@
     if (S.part === 'lev') {
       return `<span class="it"><span class="pg up">${ic('up')}+1</span>Moved up a level</span><span class="it"><span class="pg kept">${ic('right')}0</span>Retained</span>`
         + `<span class="it"><span class="pg down">${ic('dn')}−1</span>Moved down</span><span class="it"><span class="lv none">—</span>No Assessment</span><span class="it"><span class="sw calc"></span>Fills itself in</span>`
-        + `<span class="r"><span class="it">Click a level, or type <kbd>1</kbd>–<kbd>${LEVELS.length}</kbd> · <kbd>0</kbd> No Assessment${OUT_LEVELS.length ? ' · <kbd>D</kbd> Dropped' : ''}</span></span>`;
+        + `<span class="r"><span class="it">Click a level, or type <kbd>1</kbd>–<kbd>${LEVELS.length}</kbd> · <kbd>0</kbd> No Assessment${OUT_LEVELS.length ? ' · <kbd>D</kbd> Dropped' : ''} · <kbd>W</kbd> Withdrawn</span></span>`;
     }
     return '<span class="it"><b class="m P">P</b>Present</span><span class="it"><b class="m E">E</b>Excused</span><span class="it"><b class="m A">A</b>Absent</span>'
       + '<span class="it"><span class="ndot"></span>Has a reason or note</span><span class="it"><span class="sw nr"></span>Not marked yet</span>'
       + '<span class="it"><span class="sw hatch"></span>No class (in the CDT)</span><span class="it"><span class="sw calc"></span>Fills itself in</span>'
+      + `<span class="it">${ic('grip', 'gi')}Drag to reorder</span>`
       + '<span class="r"><span class="it">Type <kbd>P</kbd> <kbd>E</kbd> <kbd>A</kbd> · <kbd>Enter</kbd> goes down · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes</span></span>';
   }
   function render(keepScroll = true) {
@@ -1292,6 +1356,86 @@
     return n;
   }
 
+  // ------------------------------------------------------------------ the order of the list (Plan 14, step 4)
+  // A row is moved by dragging its handle, with Alt+↑ and Alt+↓, or from its details. The class then keeps its own order,
+  // also in AHA's file, until "Sort A–Z".
+  function moveRow(from, to) {
+    const s = sec(), r = s?.rows[from];
+    if (!r) return;
+    to = Math.max(0, Math.min(s.rows.length - 1, to));
+    if (to === from) return;
+    const own = s.order === 'own', name = fullName(r), what = `Moved ${name} to No. ${to + 1}`;
+    change(what, s.name, () => { s.rows.splice(from, 1); s.rows.splice(to, 0, r); s.order = 'own'; }, {
+      // One line for a child moved step by step.
+      log: () => {
+        const h = S.history[0];
+        if (h && h.kind === 'move' && h.by === ME && h.cls === s.name && h.what.startsWith(`Moved ${name} to `) && Date.now() - Date.parse(h.at) < 60e3) { h.what = what; h.at = new Date().toISOString(); }
+        else log(what, s.name, { kind: 'move' });
+      },
+    });
+    toast(own ? `${name} is now No. ${to + 1}.` : `${name} is now No. ${to + 1}. This class keeps its own order; “Sort A–Z” brings the alphabet back.`, true);
+  }
+  function sortAz() {
+    const s = sec();
+    if (!s || s.order !== 'own') return;
+    change('Sorted A–Z', s.name, () => { delete s.order; });
+    toast('Sorted A–Z. New names go to their place by themselves.', true);
+  }
+  let DRAG = null;
+  function startDrag(g, e) {
+    const s = sec(), from = +g.dataset.grip, body = $('#body');
+    const trs = [...body.querySelectorAll('table.grid tbody tr')].slice(0, s.rows.length);
+    if (!trs[from] || trs.length < 2) return;
+    hideFloating();
+    const tag = document.createElement('div'), line = document.createElement('div');
+    tag.className = 'dragtag'; line.className = 'dropline';
+    document.body.append(line, tag);
+    trs[from].classList.add('moving');
+    document.documentElement.classList.add('dragging');
+    DRAG = { from, to: from, trs, tag, line, name: fullName(s.rows[from]), x: e.clientX, y: e.clientY, raf: 0 };
+    try { g.setPointerCapture(e.pointerId); } catch { /* the pointer is gone already */ }
+    dragTo();
+    // Near the top or bottom edge the list scrolls by itself.
+    const step = () => {
+      if (!DRAG) return;
+      const b = body.getBoundingClientRect(), top = b.top + 72, bottom = b.bottom - 88, v = DRAG.y < top + 18 ? -9 : DRAG.y > bottom - 18 ? 9 : 0;
+      if (v) { body.scrollTop += v; dragTo(); }
+      DRAG.raf = requestAnimationFrame(step);
+    };
+    DRAG.raf = requestAnimationFrame(step);
+  }
+  function dragTo() {
+    const D = DRAG, rects = D.trs.map((t) => t.getBoundingClientRect());
+    let gap = rects.findIndex((r) => D.y < r.top + r.height / 2);
+    if (gap < 0) gap = rects.length;
+    D.to = gap > D.from ? gap - 1 : gap;
+    const b = $('#body').getBoundingClientRect(), y = gap < rects.length ? rects[gap].top : rects.at(-1).bottom;
+    D.line.style.cssText = `left:${b.left}px;width:${$('#body').clientWidth}px;top:${Math.max(b.top + 70, Math.min(b.bottom - 2, y)) - 1}px`;
+    D.line.hidden = D.to === D.from;
+    D.tag.innerHTML = `<b>${esc(D.name)}</b><span>${D.to === D.from ? `No. ${D.from + 1}` : `No. ${D.from + 1} → No. ${D.to + 1}`}</span>`;
+    D.tag.style.left = `${Math.min(D.x + 16, window.innerWidth - D.tag.offsetWidth - 8)}px`;
+    D.tag.style.top = `${Math.min(D.y + 12, window.innerHeight - D.tag.offsetHeight - 8)}px`;
+  }
+  function endDrag(keep) {
+    const D = DRAG;
+    if (!D) return;
+    DRAG = null;
+    cancelAnimationFrame(D.raf);
+    D.tag.remove(); D.line.remove();
+    D.trs[D.from]?.classList.remove('moving');
+    document.documentElement.classList.remove('dragging');
+    if (keep) moveRow(D.from, D.to);
+  }
+  document.addEventListener('pointerdown', (e) => {
+    const g = e.target.closest?.('[data-grip]');
+    if (!g || e.button || DRAG || !isSection()) return;
+    e.preventDefault();
+    startDrag(g, e);
+  });
+  window.addEventListener('pointermove', (e) => { if (DRAG) { DRAG.x = e.clientX; DRAG.y = e.clientY; dragTo(); } });
+  window.addEventListener('pointerup', () => endDrag(true));
+  window.addEventListener('pointercancel', () => endDrag(false));
+
   // ------------------------------------------------------------------ levels, names and anecdotes
   function levelMenu(cell, i, f = 'ml') {
     hideFloating();
@@ -1303,8 +1447,9 @@
     m.innerHTML = `<div class="mh"><b>${ROUND[f]} · ${esc(fullName(r))}</b><span>${sub}</span></div>`
       + LEVELS.map((l, n) => `<button class="mi${r[f] === l ? ' on' : ''}" data-l="${esc(l)}" role="menuitem"><span class="lv"><i style="background:${lvHex(n)}"></i></span><span class="tx">${esc(lvName(l))}</span>`
         + `${f !== 'bl' && r.bl === l ? '<span class="tag">Baseline</span>' : ''}<kbd>${n + 1}</kbd></button>`).join('')
-      + `<div class="sep"></div><button class="mi mute${r[f] === 'No Assessment' ? ' on' : ''}" data-l="No Assessment" role="menuitem"><span class="lv none"><i></i></span><span class="tx">No Assessment</span><kbd>0</kbd></button>`
-      + (f !== 'bl' ? OUT_LEVELS.map((o) => `<button class="mi mute${r[f] === o ? ' on' : ''}" data-l="${o}" role="menuitem"><span class="lv drop"><i></i></span><span class="tx">${o}</span><kbd>${o[0]}</kbd></button>`).join('') : '')
+      + `<div class="sep"></div><button class="mi mute${lvOf(r, f) === 'No Assessment' ? ' on' : ''}" data-l="No Assessment" role="menuitem"><span class="lv none"><i></i></span><span class="tx">No Assessment</span><kbd>0</kbd></button>`
+      + (f !== 'bl' ? OUT_LEVELS.map((o) => `<button class="mi mute${r[f] === o ? ' on' : ''}" data-l="${o}" role="menuitem"><span class="lv drop"><i></i></span><span class="tx">${o}</span><kbd>${o[0]}</kbd></button>`).join('')
+        + `<button class="mi mute${lvOf(r, f) === WD ? ' on' : ''}" data-l="${WD}" role="menuitem" title="Opens their details, for the day and the reason"><span class="lv drop"><i></i></span><span class="tx">${WD}${outOf(r) === 'withdrawn' ? '' : '…'}</span><kbd>W</kbd></button>` : '')
       // In the portal (14 Dec): assess the achiever with AHA's own tool on the Assessments page; the level given there
       // comes back into this cell.
       + (ASSESS && !r.left && r[f] !== 'Dropped' ? `<div class="sep"></div><button class="mi" data-assess="1" role="menuitem">${ic('clip')}<span class="tx">${ASSESS}…</span></button>` : '');
@@ -1313,7 +1458,7 @@
     m.addEventListener('click', (e) => {
       if (e.target.closest('[data-assess]')) {
         hideFloating();
-        parent.postMessage({ type: 'assess', section: S.tab, row: i, round: f }, location.origin);
+        parent.postMessage({ type: 'assess', section: S.tab, row: i, round: f, sur: r.sur, first: r.first }, location.origin);
         return;
       }
       const b = e.target.closest('[data-l]');
@@ -1326,7 +1471,12 @@
   const ASSESS = DS !== 'server' ? '' : KIND === 'alpabasa' ? 'Assess with AHA’s Alpabasa test' : KIND !== 'tarl' ? '' : /numeracy/i.test(PROG) ? 'Assess with AHA’s Numeracy cards' : 'Assess with AHA’s Literacy cards';
   function setLevel(i, f, v) {
     const s = sec(), r = s.rows[i], old = r[f];
-    if (old === v) return;
+    // Withdrawn goes with a day and a reason, so it is set in the achiever's details.
+    if (v === WD) { achieverDialog(i, 'withdrawn'); return; }
+    if (old === v) {
+      if (lvOf(r, f) === WD) toast(`${r.first} is withdrawn from ${short(r.left)}, so the level says Withdrawn. To bring them back, click No. ${i + 1}.`);
+      return;
+    }
     change(`${fullName(r)}: ${ROUND[f]} ${old === 'No Assessment' ? '—' : lvName(old)} → ${lvName(v)}`, s.name, () => {
       r[f] = v;
       if (f === 'ml') { if (v === 'Dropped' && r.el === 'No Assessment') r.el = 'Dropped'; else if (v !== 'Dropped' && r.el === 'Dropped' && !r.left) r.el = 'No Assessment'; }
@@ -1361,7 +1511,9 @@
       if (f === 'rec') { change(`${fullName(r)}: Baseline recommendation ${r.rec ? 'changed' : 'added'}`, s.name, () => { if (v) r.rec = v; else delete r.rec; }); return; }
       const before = fullName(r), after = fullName({ ...r, [f]: v });
       change(`Name changed: ${before} → ${after}`, s.name, () => { r[f] = v; });
-      toast(`Name changed: ${after}`, true);
+      const now = s.rows.indexOf(r);
+      if (now !== i && SEL) selCell(SEL)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      toast(`Name changed: ${after}${now === i ? '' : ` · now No. ${now + 1}`}`, true);
     };
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); });
     inp.addEventListener('blur', () => finish(true));
@@ -1391,14 +1543,16 @@
   }
 
   // ------------------------------------------------------------------ an achiever: add, details, Dropped, remove
-  function achieverDialog(i) {
+  function achieverDialog(i, want) {
     const s = sec(), isNew = i == null, r = isNew ? { sur: '', first: '', mi: '' } : s.rows[i];
     const all = fullDates(s), firstDay = all[0] || TODAY;
     const joinedDefault = isNew ? (firstDay < TODAY ? TODAY : '') : r.joined || '';
-    const wasOut = !isNew && !!leftOf(r), st0 = wasOut ? outOf(r) : 'in';
+    const wasOut = !isNew && !!leftOf(r), st0 = want && !isNew ? want : wasOut ? outOf(r) : 'in';
     const empty = !isNew && noRecords(s, r);
     const d = openDialog(`<h2>${isNew ? `Add ${MEAL ? 'a' : 'an'} ${WHO}` : `${MEAL ? 'Super Parent' : 'Achiever'} details`}</h2>
-      <div class="sub">${esc(s.name)} · No. ${isNew ? s.rows.length + 1 : i + 1}${isNew ? ' · class days before they join stay empty and are not counted' : ''}</div>
+      <div class="sub">${esc(s.name)} · ${isNew ? `${s.order === 'own' ? `No. ${s.rows.length + 1}` : 'goes to its A–Z place'} · class days before they join stay empty and are not counted`
+        : `<span class="place">No. ${i + 1} of ${s.rows.length}<button class="mv" data-x="mv-up" title="Move up in the list" aria-label="Move up in the list"${i ? '' : ' disabled'}>${ic('up')}</button>`
+          + `<button class="mv" data-x="mv-dn" title="Move down in the list" aria-label="Move down in the list"${i < s.rows.length - 1 ? '' : ' disabled'}>${ic('dn')}</button></span>`}</div>
       <div class="row3"><label class="flabel">Surname<input class="field" id="aSur" value="${esc(r.sur)}" maxlength="80"></label>
         <label class="flabel">First Name<input class="field" id="aFirst" value="${esc(r.first)}" maxlength="80"></label>
         <label class="flabel">M.I.<input class="field" id="aMi" value="${esc(r.mi)}" maxlength="10"></label></div>
@@ -1407,15 +1561,23 @@
         <div class="radios">${[['in', 'In the class'], ...Object.entries(OUT)].map(([v, t]) => `<label><input type="radio" name="aSt" value="${v}" ${st0 === v ? 'checked' : ''}> ${t}</label>`).join('')}</div>
         <div class="row2 aout"${st0 === 'in' ? ' hidden' : ''}><label class="flabel">From<input class="field" type="date" id="aLeft" value="${r.left || TODAY}"></label>
           <label class="flabel">Reason<input class="field" id="aWhy" value="${esc(r.why || '')}" maxlength="200" placeholder="e.g. The family moved away"></label></div>
-        <span class="hint">Every past mark, level and note stays; class days from that day are not counted.${KIND === 'tarl' ? " Dropped also fills AHA's Midline and Endline levels." : ''} The export has them only where AHA's file has a choice for them.${empty ? '' : ' "Remove row" is only for a row added by mistake, before it has any records.'}</span>`}
+        <span class="hint">Every past mark, level and note stays; class days from that day are not counted.${KIND === 'tarl' ? ' Dropped and Withdrawn also show as their Midline and Endline levels, when none was given.' : KIND === 'alpabasa' ? ' Withdrawn also shows as their Endline level, when none was given.' : ''} The export has them only where AHA's file has a choice for them.${empty ? '' : ' "Remove row" is only for a row added by mistake, before it has any records.'}</span>`}
       <div class="err" hidden></div>
       <div class="ft">${isNew ? '' : `<button class="btn ghost danger-t" data-x="remove" ${empty ? '' : 'disabled'}>Remove row</button>`}<span class="sp"></span>
         <button class="btn ghost" data-x="close">Cancel</button><button class="btn primary" data-x="save">${isNew ? `Add ${WHO}` : 'Save'}</button></div>`);
     d.addEventListener('change', (e) => { if (e.target.name === 'aSt') d.querySelector('.aout').hidden = e.target.value === 'in'; });
+    if (want) setTimeout(() => $('#aWhy')?.focus(), 0);
     d.addEventListener('click', async (e) => {
       const x = e.target.closest('[data-x]');
       if (!x || x.disabled) return;
       if (x.dataset.x === 'close') { hideFloating(); return; }
+      if (x.dataset.x === 'mv-up' || x.dataset.x === 'mv-dn') {
+        const to = i + (x.dataset.x === 'mv-up' ? -1 : 1);
+        moveRow(i, to);
+        achieverDialog(to);
+        setTimeout(() => { const b = $(`.dialog [data-x="${x.dataset.x}"]`); (b && !b.disabled ? b : $('.dialog .mv:not(:disabled)'))?.focus(); }, 0);
+        return;
+      }
       if (x.dataset.x === 'remove') {
         const nm = fullName(r);
         if (!await confirmBox(`Remove ${nm}?`, 'Only for a row added by mistake: the row goes, and the achievers below it move up one number. You can undo it.', 'Remove row')) return;
@@ -1436,8 +1598,9 @@
       if (isNew) {
         if (s.rows.length >= MAX_ROWS) return dlgErr(d, `AHA's sheet holds ${MAX_ROWS} ${WHOS}${MEAL ? '' : ' in a class'}.`);
         const row = { sur, first, mi, marks: '.'.repeat(s.dates.length), fut: '.'.repeat((s.futureDates || []).length), notes: {}, bl: 'No Assessment', ml: 'No Assessment', el: 'No Assessment', anec: '', ...(joined ? { joined } : {}), ...(s.classId ? { add: true } : {}) };
-        change(`Added ${newName}`, s.name, () => { s.rows.push(row); }, { log: `Added ${newName} as No. ${s.rows.length + 1}${joined ? `, in the class from ${long(joined)}` : ''}` });
-        toast(`${newName} added as No. ${s.rows.length}.`, true);
+        change(`Added ${newName}`, s.name, () => { s.rows.push(row); }, { log: () => log(`Added ${newName} as No. ${s.rows.indexOf(row) + 1}${joined ? `, in the class from ${long(joined)}` : ''}`, s.name) });
+        showRow(s.rows.indexOf(row));
+        toast(`${newName} added as No. ${s.rows.indexOf(row) + 1}.`, true);
         return;
       }
       // Nothing real is lost: no date may hide a mark that is already there.
@@ -1455,13 +1618,20 @@
       change(lines.length === 1 ? lines[0] : `${newName}: details changed`, s.name, () => {
         Object.assign(r, { sur, first, mi });
         if (joined) r.joined = joined; else delete r.joined;
-        // AHA's TaRL levels have Dropped (Midline and Endline); Withdrawn and Inactive have no level of their own.
+        // AHA's TaRL levels have Dropped (Midline and Endline). Withdrawn shows there by itself (lvOf); Inactive has no level.
         const lv = (from, to) => { if (KIND === 'tarl') for (const f of ['ml', 'el']) if (r[f] === from) r[f] = to; };
         if (out) { r.left = left; r.out = st; r.why = why; if (st === 'dropped') lv('No Assessment', 'Dropped'); else lv('Dropped', 'No Assessment'); }
         else { delete r.left; delete r.out; delete r.why; if (wasOut) lv('Dropped', 'No Assessment'); }
       }, { log: () => lines.forEach((l) => log(l, s.name)) });
       toast(lines.join(' · '), true);
     });
+  }
+  /** Selects a row's name and brings it into view (a new name goes to its A–Z place, not to the bottom). */
+  function showRow(i) {
+    if (i < 0 || compact()) return;
+    SEL = { r: i, f: 'sur' };
+    render();
+    selCell(SEL)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
   // ------------------------------------------------------------------ assessment columns (Plan 13, step 15)
@@ -1650,6 +1820,7 @@
   // ------------------------------------------------------------------ events
   document.addEventListener('click', (e) => {
     const t = e.target;
+    if (t.closest('[data-grip]')) return; // the handle only drags
     if (floating.length && !t.closest('.menu, .pop, .dialog')) {
       if (t.closest('.scrim')) { hideFloating(); return; }
       const keep = t.closest('td.mk, td.ed, [data-pea], th.d, td.no, [data-act], [data-tab], [data-part], [data-go]');
@@ -1662,6 +1833,8 @@
     if (part) { setPart(part.dataset.part === 'lev' ? 'lev' : 'att'); return; }
     const go = t.closest('[data-go]');
     if (go) { goTo(go.dataset.go); return; }
+    const pair = t.closest('[data-pair]');
+    if (pair) { S.sumPair = +pair.dataset.pair; render(); $(`[data-pair="${S.sumPair}"]`)?.focus(); return; }
     const act = t.closest('[data-act]');
     if (act) {
       const a = act.dataset.act, s = isSection() ? sec() : null;
@@ -1673,6 +1846,7 @@
       else if (a === 'acol' && s) acolDialog(null);
       else if (a === 'contacts') { CONTACT_ERR = ''; ASKED.clear(); render(); }
       else if (a === 'class' && s) classDialog();
+      else if (a === 'az' && s) sortAz();
       else if (a === 'undo') undo();
       else if (a === 'redo') redo();
       else if (a === 'keys') showKeys();
@@ -1711,7 +1885,7 @@
       return;
     }
     const fin = t.closest('[data-fin]');
-    if (fin) { const [k, i] = fin.dataset.fin.split('|'); const r = S.secs[k]?.rows[+i]; if (r) parent.postMessage({ type: 'enrol', section: k, row: +i, name: fullName(r), first: r.first, cls: S.secs[k].name }, location.origin); }
+    if (fin) { const [k, i] = fin.dataset.fin.split('|'); const r = S.secs[k]?.rows[+i]; if (r) parent.postMessage({ type: 'enrol', section: k, row: +i, name: fullName(r), sur: r.sur, first: r.first, cls: S.secs[k].name }, location.origin); }
   });
   document.addEventListener('mouseover', (e) => {
     const c = e.target.closest?.('#body td.mk.nt');
@@ -1727,8 +1901,8 @@
   function shortcutGroups() {
     return [
       ['Marking', [['P · E · A', 'Present, Excused or Absent on the selected day (Enter or ↓ goes to the next achiever)'], ['N', 'The reason (note) for the selected E or A'], ['Delete', 'Clear the selected mark'], ['F', 'Fill the rest of the day with P: the selected day, or today'], ['M', 'Mark today: the first achiever not marked yet'], ['C', 'Cancel a class on the selected day (the CDT form)']]],
-      ['Moving around', [['← ↑ → ↓', 'Move between cells (Enter goes down)'], ['Tab · Shift+Tab', 'Next or previous cell'], ['T', "Go to today's column"], ['L', `Switch between Attendance and ${PART2[0].replace('&amp;', '&')}`], ['[ · ]', 'Previous or next tab (Summary, CDT, the classes, Change history)']]],
-      HAS_LEVELS ? ['Learning Levels and Anecdote', [[`1 – ${LEVELS.length}`, `On a level cell, pick the level: ${LEVELS.map((l, n) => `${n + 1} ${lvName(l)}`).join(', ')}`], ['0', 'No Assessment'], ...(OUT_LEVELS.length ? [['D', 'Dropped (Midline and Endline)']] : []), ['F2', 'Open the level list, or edit the name or anecdote']]]
+      ['Moving around', [['← ↑ → ↓', 'Move between cells (Enter goes down)'], ['Tab · Shift+Tab', 'Next or previous cell'], ['Alt+↑ · Alt+↓', 'Move the achiever up or down in the list'], ['T', "Go to today's column"], ['L', `Switch between Attendance and ${PART2[0].replace('&amp;', '&')}`], ['[ · ]', 'Previous or next tab (Summary, CDT, the classes, Change history)']]],
+      HAS_LEVELS ? ['Learning Levels and Anecdote', [[`1 – ${LEVELS.length}`, `On a level cell, pick the level: ${LEVELS.map((l, n) => `${n + 1} ${lvName(l)}`).join(', ')}`], ['0', 'No Assessment'], ...(OUT_LEVELS.length ? [['D', 'Dropped (Midline and Endline)']] : []), ['W', 'Withdrawn (Midline and Endline): opens the details, for the day and the reason'], ['F2', 'Open the level list, or edit the name or anecdote']]]
         : NSC ? ['Scores and Anecdote', [[KIND === 'computer' ? '1 – 4' : '0 – 9', KIND === 'computer' ? 'On a score cell, the score (AHA\'s 1 to 4)' : 'On a score cell, the score (F2 types any number)'], ['Delete', 'Clear the selected score'], ['F2', 'Edit the score, the anecdote or the name']]]
           : MEAL ? ['Group, Assessments and Anecdote', [['F2', `Edit the ${GROUP_LABEL}, an assessment, the anecdote or the name`]]]
             : ['Anecdote', [['F2', 'Edit the anecdote or the name']]],
@@ -1776,6 +1950,12 @@
       if (low === 'z' && !e.shiftKey) { e.preventDefault(); undo(); return; }
       if (low === 'y' || (low === 'z' && e.shiftKey)) { e.preventDefault(); redo(); return; }
     }
+    if (key === 'Escape' && DRAG) { endDrag(false); return; }
+    if (e.altKey && !mod && (key === 'ArrowUp' || key === 'ArrowDown') && SEL && !floating.length && isSection() && !(compact() && S.view === 'list')) {
+      e.preventDefault(); moveRow(SEL.r, SEL.r + (key === 'ArrowUp' ? -1 : 1));
+      if (SEL) selCell(SEL)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      return;
+    }
     if (mod || e.altKey) return;
     if (key === 'Escape') { hideFloating(); return; }
     if (!floating.length && key === '?') { e.preventDefault(); showKeys(); return; }
@@ -1788,12 +1968,12 @@
       if (['P', 'E', 'A'].includes(K) && !locked) { e.preventDefault(); hideFloating(); choose(SEL.r, SEL.k, K); return; }
     }
     if (r && ROUND_KEYS.includes(SEL.f)) {
-      const pick = /^[1-9]$/.test(key) && +key <= LEVELS.length ? LEVELS[+key - 1] : key === '0' ? 'No Assessment' : low === 'd' && OUT_LEVELS.includes('Dropped') ? 'Dropped' : null;
+      const pick = /^[1-9]$/.test(key) && +key <= LEVELS.length ? LEVELS[+key - 1] : key === '0' ? 'No Assessment' : low === 'd' && OUT_LEVELS.includes('Dropped') ? 'Dropped' : low === 'w' ? WD : null;
       if (pick) {
         e.preventDefault(); hideFloating();
-        if (OUT_LEVELS.includes(pick) && SEL.f === 'bl') { toast(`Baseline cannot be ${pick}. For an achiever who left, click their No. and choose Dropped, Withdrawn or Inactive.`); return; }
+        if ((OUT_LEVELS.includes(pick) || pick === WD) && SEL.f === 'bl') { toast(`Baseline cannot be ${pick}. For an achiever who left, click their No. and choose Dropped, Withdrawn or Inactive.`); return; }
         setLevel(SEL.r, SEL.f, pick);
-        moveSel(1, 0);
+        if (pick !== WD) moveSel(1, 0);
         return;
       }
     }
@@ -1841,7 +2021,7 @@
   window.addEventListener('message', (e) => {
     if (e.origin !== location.origin || !e.data || e.data.type !== 'key') return;
     const d = e.data;
-    onKey({ key: String(d.key || ''), shiftKey: !!d.shiftKey, ctrlKey: !!d.ctrlKey, metaKey: !!d.metaKey, altKey: false, target: document.body, preventDefault() {} });
+    onKey({ key: String(d.key || ''), shiftKey: !!d.shiftKey, ctrlKey: !!d.ctrlKey, metaKey: !!d.metaKey, altKey: !!d.altKey, target: document.body, preventDefault() {} });
   });
   function markToday() {
     const s = sec();
@@ -1874,6 +2054,7 @@
   document.addEventListener('change', (e) => {
     const t = e.target;
     if (t.id === 'absMonth') { S.absMonth = t.value; render(false); return; }
+    if (t.id === 'sumMonth' || t.id === 'sumCls') { S[t.id] = t.value; render(); $(`#${t.id}`)?.focus(); return; }
     if (t.id === 'absAdd' && t.value) {
       const name = t.value, m = S.absMonth || monthOf(TODAY);
       const r = Object.values(S.secs).flatMap((s) => s.rows).find((x) => fullName(x) === name);
