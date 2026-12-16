@@ -23,6 +23,7 @@ const NAV: NavItem[] = [
   { link: '/app', label: 'Dashboard', exact: true, me: true, icon: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z' },
   { link: '/app/lessons', label: 'Lessons', icon: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11' },
   { link: '/app/learners', label: 'Learners', icon: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-4-5.6' },
+  { link: '/app/results', label: 'Results', icon: 'M4 20V11M10 20V4M16 20v-6M21 20H2' },
   { link: '/assessment', label: 'Assessments', icon: 'M4 5h16v11H8l-4 4zM8 10h8M8 13h5' },
   { link: '/trackers', label: 'Trackers', me: true, icon: 'M4 5h16v14H4zM4 10h16M4 15h16M10 5v14' },
   { link: '/app/time', label: 'My time log', icon: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2' },

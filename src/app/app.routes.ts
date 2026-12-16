@@ -41,6 +41,7 @@ export const routes: Routes = [
         title: T('Learner'),
         loadComponent: () => import('./pages/learner-detail/learner-detail').then((m) => m.LearnerDetail),
       },
+      { path: 'results', title: T('Class results'), loadComponent: () => import('./pages/results/results').then((m) => m.Results) },
       // Assessments have their own page now (/assessment), like the trackers.
       { path: 'assess', redirectTo: '/assessment' },
       { path: 'center-trackers', title: T('Trackers'), loadComponent: () => import('./pages/trackers/tracker-list').then((m) => m.TrackerList) },

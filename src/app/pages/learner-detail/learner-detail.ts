@@ -4,17 +4,20 @@ import { Confirm } from '../../core/confirm';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { apiMode } from '../../core/api';
+import { percent, rightLine, workScore } from '../../core/class-results';
 import { DataService } from '../../core/data.service';
-import { LEVELS, Learner, levelIndex } from '../../core/models';
+import { LEVELS, Learner, levelIndex, plural } from '../../core/models';
 import { partTimeLine } from '../../core/part-timers';
 import { Processing } from '../../core/processing';
 import { LineChart, LinePoint } from '../../shared/charts/line-chart';
 import { FormDialog } from '../../shared/form-dialog';
+import { PaperCheck } from '../../shared/paper-check';
+import { SentWorkList } from '../../shared/sent-work-list';
 
 /** Learner profile with reading-level path, reading speed and check history (WEB-03). */
 @Component({
   selector: 'pl-learner-detail',
-  imports: [RouterLink, DatePipe, FormsModule, LineChart, FormDialog],
+  imports: [RouterLink, DatePipe, FormsModule, LineChart, FormDialog, PaperCheck, SentWorkList],
   template: `
     @if (learner(); as l) {
       <a routerLink="/app/learners" class="back tap-area">← All learners</a>
@@ -79,12 +82,27 @@ import { FormDialog } from '../../shared/form-dialog';
         />
       </section>
 
-      <section class="card">
-        <h2>Lessons finished on the phone</h2>
+      <section class="card" id="finished">
+        <h2>Finished lessons</h2>
         @if (phoneLessons().length) {
+          <!-- Work on paper, once checked, counts beside work on the phone (Plan 11, AHA's answer to Q27). -->
+          <div class="progress">
+            <div class="p-box">
+              <span class="p-label">On the phone</span>
+              <strong>{{ pct(score().phone) }}</strong>
+              <span class="small muted">{{ rightLine(score().phone) ? rightLine(score().phone) + ' on the first try' : 'No answers yet' }}</span>
+              <span class="p-bar" aria-hidden="true"><span [style.width.%]="percent(score().phone) ?? 0"></span></span>
+            </div>
+            <div class="p-box">
+              <span class="p-label">On paper</span>
+              <strong>{{ pct(score().paper) }}</strong>
+              <span class="small muted">{{ paperSub() }}</span>
+              <span class="p-bar paper-bar" aria-hidden="true"><span [style.width.%]="percent(score().paper) ?? 0"></span></span>
+            </div>
+          </div>
           <div class="table-scroll">
           <table class="table stack-xs">
-            <thead><tr><th>Finished</th><th>Lesson</th><th>Practice</th><th class="hide-xs">Time</th></tr></thead>
+            <thead><tr><th>Finished</th><th>Lesson</th><th>On the phone</th><th>On paper</th><th class="hide-xs">Time</th></tr></thead>
             <tbody>
               @for (r of phoneLessons(); track r.id) {
                 <tr>
@@ -97,18 +115,12 @@ import { FormDialog } from '../../shared/form-dialog';
                     @for (w of r.paper; track w.page) {
                       <span class="paper small">
                         <span>📝 {{ w.title || 'Activity' }} · done on paper in {{ mins(w.seconds) }}</span>
-                        <label class="chk">
-                          Checked:
-                          <select class="select sm" [value]="w.checked ?? ''" (change)="checkPaper(r.id, w.page, $event)" [attr.aria-label]="'Right answers in ' + (w.title || 'the paper activity')">
-                            <option value="">not yet</option>
-                            @for (n of upTo(w.items); track n) { <option [value]="n" [selected]="w.checked === n">{{ n }}</option> }
-                          </select>
-                          of {{ w.items }} right
-                        </label>
+                        <pl-paper-check [resultId]="r.id" [page]="w.page" [items]="w.items" [checked]="w.checked" [activity]="w.title" />
                       </span>
                     }
                   </td>
-                  <td class="small">{{ r.questions ? r.correct + ' of ' + r.questions + ' right first try' : 'No questions' }}</td>
+                  <td class="small" data-label="On the phone">{{ rightLine(r.score.phone) || '—' }}</td>
+                  <td class="small" data-label="On paper">{{ rightLine(r.score.paper) || (r.score.toCheck ? '' : '—') }}@if (r.score.toCheck) { <span class="pill pill-sun">{{ r.score.toCheck }} to check</span> }</td>
                   <td class="small muted hide-xs">{{ r.minutes }}</td>
                 </tr>
               }
@@ -119,6 +131,13 @@ import { FormDialog } from '../../shared/form-dialog';
           <div class="empty">Nothing yet. Lessons this child finishes on the family phone show here after the phone's next check-in.</div>
         }
       </section>
+
+      @if (sent().length) {
+        <section class="card">
+          <h2>From the parent</h2>
+          <pl-sent-work-list [items]="sent()" [child]="false" />
+        </section>
+      }
 
       <section class="card">
         <h2>Checks</h2>
@@ -174,9 +193,14 @@ import { FormDialog } from '../../shared/form-dialog';
     .now-tag { background: var(--accent-tint); color: var(--title); border: 1px solid var(--accent-tint-2); }
     .timed { display: block; margin-top: 2px; color: var(--muted); }
     .paper { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 4px; color: var(--ink-2); }
-    .paper .chk { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
-    .paper .select.sm { min-height: 30px; padding: 2px 8px; width: auto; }
-    @media (pointer: coarse) { .paper .select.sm { min-height: 44px; } }
+    .progress { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
+    .p-box { display: grid; gap: 2px; align-content: start; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--white); }
+    .p-label { font-size: 13px; font-weight: 700; color: var(--muted); }
+    .p-box strong { font: 600 26px/1.2 var(--serif); color: var(--title); }
+    .p-bar { display: block; height: 8px; margin-top: 8px; border-radius: 999px; background: var(--cream-2); overflow: hidden; }
+    .p-bar span { display: block; height: 100%; border-radius: inherit; background: var(--teal); }
+    .paper-bar span { background: #d9a21b; }
+    @container page (max-width: 480px) { .progress { grid-template-columns: 1fr; } }
     .timed::before { content: '⏳ '; }
     .timed.late { color: var(--ink-2); }
     /* Phones: the level names fit under their circles; nothing to read under 12 px. */
@@ -203,13 +227,22 @@ export class LearnerDetail {
         completedAt: r.completedAt,
         title: titles.get(r.lessonId) || 'A lesson that was removed',
         version: r.lessonVersion,
-        correct: r.correct,
-        questions: r.questions,
+        score: workScore([r]),
         minutes: r.seconds < 60 ? `${r.seconds} s` : `${Math.round(r.seconds / 60)} min`,
         timed: (r.parts ?? []).map((p) => ({ line: partTimeLine(p), late: p.kind === 'answer' && !p.inTime })),
         paper: r.paper ?? [],
       }));
   });
+  /** Everything this child finished: right on the phone, and right on paper once checked. */
+  readonly score = computed(() => workScore(this.data.results().filter((r) => r.learnerId === this.id())));
+  readonly paperSub = computed(() => {
+    const s = this.score();
+    return [rightLine(s.paper), s.toCheck ? `${plural(s.toCheck, 'activity')} to check` : ''].filter(Boolean).join(' · ') || 'No paper activities yet';
+  });
+  /** Photos of written work and reading recordings the parent sent. */
+  readonly sent = computed(() => this.data.sentWork().filter((w) => w.learnerId === this.id()));
+  readonly percent = percent;
+  readonly rightLine = rightLine;
   readonly current = computed(() => (this.learner() ? levelIndex(this.learner()!.level) : -1));
   readonly baseline = computed(() => {
     const first = [...this.history()].reverse()[0];
@@ -265,21 +298,9 @@ export class LearnerDetail {
     return seconds < 60 ? `${seconds} s` : `${Math.round(seconds / 60)} min`;
   }
 
-  upTo(n: number): number[] {
-    return Array.from({ length: Math.max(0, n) + 1 }, (_, i) => i);
-  }
-
-  /** After checking the child's notebook or sheet: how many of the paper activity's questions were right. */
-  async checkPaper(resultId: string, page: string, event: Event): Promise<void> {
-    const v = (event.target as HTMLSelectElement).value;
-    const checked = v === '' ? null : Number(v);
-    await this.processing.run({
-      title: checked === null ? 'Clearing the check' : `Saving: ${checked} right`,
-      detail: 'Activity done on paper',
-      from: event,
-      run: () => this.data.checkPaper(resultId, page, checked),
-      done: { title: checked === null ? 'Check cleared' : 'Check saved', detail: checked === null ? 'Not checked yet' : `${checked} right` },
-    });
+  pct(s: { right: number; asked: number }): string {
+    const p = percent(s);
+    return p === null ? '—' : `${p}%`;
   }
 
   async remove(l: Learner, event?: Event): Promise<void> {
