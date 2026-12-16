@@ -70,15 +70,17 @@ const SPOTS: [number, number][] = [[20, 14], [80, 14], [20, 86], [80, 86], [15, 
           <div class="card story big"><ng-container [ngTemplateOutlet]="hear" [ngTemplateOutletContext]="{ $implicit: tr('Listen', 'Pakinggan') }" /><p>{{ it.text }}</p></div>
         }
         @case ('main') {
-          <div class="card story small"><p>{{ it.text }}</p></div>
           <p class="card ask">{{ it.prompt }}</p>
+          <div class="card story small"><p>{{ it.text }}</p></div>
         }
         @case ('words') {
           @if (kind() === 'picture') {
             <ng-container [ngTemplateOutlet]="pic" />
             <div class="chips">@for (e of mine('word'); track $index) { <span>{{ e.t }}</span> }@for (n of left(st.n); track n) { <i></i> }</div>
           } @else if (kind() === 'tictac') {
-            <p class="card letter">{{ st.has }}</p>
+            @if (done()) {
+              @for (c of (it.cards ?? []).slice(0, 2); track $index; let p = $index) { <p class="card both"><b [class.b]="p === 1">{{ c }}</b>{{ wordOf(p) }}</p> }
+            } @else { <p class="card letter">{{ st.has }}</p> }
           } @else { <ng-container [ngTemplateOutlet]="map" /> }
         }
         @case ('sentences') {
@@ -172,7 +174,7 @@ const SPOTS: [number, number][] = [[20, 14], [80, 14], [20, 86], [80, 86], [15, 
     .turns img { width: calc(var(--u) * 33); height: calc(var(--u) * 36); object-fit: contain; }
     .turns span { display: grid; font: 700 max(10px, calc(var(--u) * 12.5)) / 1.2 var(--font); color: var(--c-deep); }
     .turns b { font: 700 calc(var(--u) * 21) / 1.1 var(--c-title); color: var(--c-teal); }
-    .turns b.b, .ttt .b { color: #c2571a; }
+    .turns b.b, .both b.b, .ttt .b { color: #c2571a; }
     .ttt { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(var(--u) * 7); padding: 0 calc(var(--u) * 22); }
     .ttt button { height: calc(var(--u) * 80); border-radius: calc(var(--u) * 15); border: 3px solid var(--c-soft, var(--line)); background: #fff; font: 700 calc(var(--u) * 40) / 1 var(--c-title); color: var(--c-teal); }
     .ttt .win { background: var(--c-sun); border-color: var(--c-deep); }
@@ -180,6 +182,8 @@ const SPOTS: [number, number][] = [[20, 14], [80, 14], [20, 86], [80, 86], [15, 
     .picks { display: grid; gap: calc(var(--u) * 9); }
     .picks button { min-height: calc(var(--u) * 56); border-radius: calc(var(--u) * 17); border: 2px solid var(--c-soft, var(--line)); background: #fff; box-shadow: 0 4px 0 var(--c-soft, var(--line)); font: 700 calc(var(--u) * 25) var(--c-title); color: var(--ink); }
     .picks .on { background: var(--c-sun); border-color: var(--c-deep); }
+    .both { display: flex; align-items: center; gap: calc(var(--u) * 10); font: 700 calc(var(--u) * 25) / 1.2 var(--c-title); }
+    .both b { width: calc(var(--u) * 92); text-align: center; font: 700 calc(var(--u) * 46) / 1.15 var(--c-title); color: var(--c-teal); }
     .letter { text-align: center; font: 700 calc(var(--u) * 64) / 1.2 var(--c-title); color: var(--c-teal); }
 
     /* The mind map: the middle, and the words around it. */
@@ -287,6 +291,12 @@ export class ChildOwn implements OnInit {
     return [...words, ...Array(Math.max(0, (st?.do === 'words' ? st.n : 0) - words.length)).fill('')].slice(0, SPOTS.length) as string[];
   });
 
+  /** Tic Tac Toe, once it is done: the child's word for each of the two letters. */
+  wordOf(p: number): string {
+    const words = this.mine('word');
+    return words.slice(-2)[p]?.t ?? '';
+  }
+
   left(n: number): number[] {
     return Array.from({ length: Math.max(0, n - this.mine('word').length) }, (_, i) => i);
   }
@@ -306,6 +316,7 @@ export class ChildOwn implements OnInit {
   /** What to do now, in one line. */
   readonly line = computed(() => {
     const s = this.stage();
+    if (this.done() && this.writes()) return '';
     const n = this.entries().filter((e) => e.k === (s.do === 'words' ? 'word' : 'sentence')).length + 1;
     const of = 'n' in s && s.n > 1 ? ` (${Math.min(n, s.n)}/${s.n})` : '';
     switch (s.do) {

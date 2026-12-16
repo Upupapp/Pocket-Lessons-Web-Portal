@@ -133,7 +133,7 @@ import { Guide } from './guide';
     @if (done()) {
       <div class="sheet" role="status">
         <strong>{{ tr('✓ Great job! You are done.', '✓ Magaling! Tapos ka na.') }}</strong>
-        <span>{{ tr('Show your answers to your teacher or your parent.', 'Ipakita ang iyong sagot kay Teacher o sa magulang mo.') }}</span>
+        <span>{{ floor() ? tr('You can play it again with your family.', 'Puwede mo itong laruin ulit kasama ang pamilya mo.') : tr('Show your answers to your teacher or your parent.', 'Ipakita ang iyong sagot kay Teacher o sa magulang mo.') }}</span>
         <button type="button" class="cta" (click)="finished.emit()">{{ tr('CONTINUE', 'TULOY') }}</button>
       </div>
     } @else {

@@ -158,7 +158,7 @@ const PASS_MS = 420;
         @if (it.ask === 'make') { <p class="told sm">{{ tr('Tap a circle to put a stone in it. Tap a stone to take it back.', 'Pindutin ang bilog para maglagay ng bato. Pindutin ang bato para alisin.') }} {{ sum(put()) }} / {{ most }}</p> }
       }
       @case ('diary') {
-        <p class="card ask">{{ it.prompt }}</p>
+        <p class="card ask">{{ it.ask === 'own' && locked() && value() ? tr('“My favorite number is ' + value() + '.”', '“Ang paborito kong numero ay ' + value() + '.”') : it.prompt }}</p>
         <div class="book">
           @for (pg of pages; track pg.i) {
             <div [class]="'leaf l' + pg.i">
@@ -167,7 +167,7 @@ const PASS_MS = 420;
             </div>
           }
         </div>
-        @if (it.ask === 'own' ? !!value() : locked()) { <p class="card say">{{ tr('“My favorite number is ' + (value() || it.answer) + '.”', '“Ang paborito kong numero ay ' + (value() || it.answer) + '.”') }}</p> }
+        @if (it.ask === 'own' ? !!value() && !locked() : locked()) { <p class="card say">{{ tr('“My favorite number is ' + (value() || it.answer) + '.”', '“Ang paborito kong numero ay ' + (value() || it.answer) + '.”') }}</p> }
       }
       @case ('toss') {
         <div class="card ring-k">

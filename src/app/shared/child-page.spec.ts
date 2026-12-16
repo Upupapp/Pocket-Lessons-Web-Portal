@@ -323,6 +323,24 @@ describe('the child activity in the teacher preview', () => {
     expect((done.nativeElement as HTMLElement).querySelector('.back')).toBeNull();
   });
 
+  it('a number of the child’s own stands in the list at the end, not the teacher’s example', () => {
+    const f = mount({
+      type: 'set',
+      kind: 'diary',
+      title: 'Number Diary',
+      instruction: '',
+      answer: 'number',
+      items: [{ n: 1, prompt: 'Ang paborito kong numero ay 15. Ikaw?', answer: '15', ask: 'own' }],
+    });
+    // The first of the two pages: the tens.
+    press(f, 'Susunod na pahina');
+    press(f, 'SURIIN');
+    expect((f.nativeElement as HTMLElement).querySelector('.card.ask')?.textContent).toContain('ay 10');
+    press(f, 'TULOY');
+    expect((f.nativeElement as HTMLElement).querySelector('.sheetlist .a')?.textContent?.trim()).toBe('10');
+    expect(text(f)).not.toContain('Sagot mo');
+  });
+
   it('each step is reported, for the lesson to keep', () => {
     const f = mount(between);
     const seen: { at: number; done: boolean }[] = [];

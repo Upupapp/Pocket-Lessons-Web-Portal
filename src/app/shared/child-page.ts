@@ -795,7 +795,7 @@ export interface SetProgress {
           @for (it of s.items; track $index; let i = $index) {
             <div class="ln">
               <span class="no">{{ it.n }}.</span><span class="p">{{ it.prompt }}</span>
-              <span class="a">{{ written(it.answer) }}@if (results()[i]?.given; as g) { <small>{{ tr('Your answer:', 'Sagot mo:') }} {{ written(g) }}</small> }</span>
+              <span class="a">{{ written(ownAt(i) || it.answer) }}@if (missedAt(i); as g) { <small>{{ tr('Your answer:', 'Sagot mo:') }} {{ written(g) }}</small> }</span>
               <span [class]="results()[i]?.right ? 'ok' : 'ret'">{{ results()[i]?.right ? '✓' : '' }}</span>
             </div>
           }
@@ -1094,6 +1094,18 @@ export class ChildSet implements OnInit {
     return this.english() ? en : fil;
   }
 
+  /** The list at the end: the child's own number, where the question asked for one (the teacher's is only an example). */
+  ownAt(i: number): string {
+    const r = this.results()[i];
+    return r?.right && tellsOwnNumber(this.kind(), this.block().items[i]) ? (r.given ?? '') : '';
+  }
+
+  /** And what the child gave on an item they missed. */
+  missedAt(i: number): string {
+    const r = this.results()[i];
+    return r && !r.right ? (r.given ?? '') : '';
+  }
+
   /** An answer as it is written out: "300 + 20 + 8", "me-sa". */
   written(answer: string): string {
     return shownAnswer(this.kind(), answer);
@@ -1226,7 +1238,7 @@ export class ChildSet implements OnInit {
     if (right || tries >= 2) {
       this.results.update((r) => {
         const out = [...r];
-        out[this.at()] = { right, firstTry: first, ...(right ? {} : { given }) };
+        out[this.at()] = { right, firstTry: first, ...(right && !tellsOwnNumber(this.kind(), this.item()) ? {} : { given }) };
         return out;
       });
       this.answered.emit({ n: this.item().n, right, firstTry: first });

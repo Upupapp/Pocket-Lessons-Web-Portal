@@ -59,6 +59,9 @@ describe('AHA’s talking and writing activities', () => {
       expect(b[at], `${turn}`).toBeNull();
       b[at] = (turn % 2) as 0 | 1;
     }
+    // Two of the child's in a row and one box open: stopped on the guide's second turn, not on its third.
+    expect(guideMove([0, 0, null, null, 1, null, null, null, null], 3)).toBe(2);
+    expect(guideMove([0, 0, null, null, 1, null, 1, null, 0], 5)).not.toBe(2);
   });
 
   it('the picture, the text and the letters are asked for before publishing', () => {

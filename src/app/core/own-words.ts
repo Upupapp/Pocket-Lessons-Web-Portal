@@ -112,11 +112,11 @@ export function threeInARow(b: Board): number[] | null {
   return LINES.find(([x, y, z]) => b[x] !== null && b[x] === b[y] && b[y] === b[z]) ?? null;
 }
 
-/** The guide's move for a child who plays alone: it takes the middle or a free box, and only sometimes stops a row. */
+/** The guide's move for a child who plays alone: it takes the middle or a free box, and only sometimes stops a row (on its second and fourth turn), so a child can win. */
 export function guideMove(b: Board, turn: number): number {
   const free = b.flatMap((v, i) => (v === null ? [i] : []));
   const stop = LINES.map((l) => ({ mine: l.filter((i) => b[i] === 0).length, free: l.filter((i) => b[i] === null) })).find((l) => l.mine === 2 && l.free.length === 1);
-  if (stop && turn % 2 === 1) return stop.free[0];
+  if (stop && turn % 4 === 3) return stop.free[0];
   if (b[4] === null && turn > 1) return 4;
   return free[(turn * 5 + 2) % free.length];
 }
