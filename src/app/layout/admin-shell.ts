@@ -26,6 +26,7 @@ const NAV: NavItem[] = [
   { link: '/admin/trackers', label: 'Trackers', icon: 'M4 5h16v14H4zM4 10h16M4 15h16M10 5v14' },
   { link: '/admin/time-logs', label: 'Time logs', icon: 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11' },
   { link: '/admin/super-parents', label: 'Super Parents', icon: 'M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20a6 6 0 0 1 12 0M12 20a6 6 0 0 1 10 0' },
+  { link: '/admin/reports', label: 'Reports', icon: 'M6 3h9l4 4v14H6zM14 3v5h5M9 17v-3M12 17v-6M15 17v-2' },
   { link: '/admin/audit', label: 'Audit log', icon: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7' },
 ];
 

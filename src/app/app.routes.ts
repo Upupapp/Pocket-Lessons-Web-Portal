@@ -1,6 +1,6 @@
 import { Routes } from '@angular/router';
 import { LOCAL_ONLY_ROUTES } from './local-only.routes';
-import { adminGuard, anyStaffGuard, signedInGuard, signedOutGuard, startRedirect } from './core/guards';
+import { adminGuard, anyStaffGuard, reportsGuard, signedInGuard, signedOutGuard, startRedirect } from './core/guards';
 import { AdminShell } from './layout/admin-shell';
 import { Shell } from './layout/shell';
 import { StudioShell } from './layout/studio-shell';
@@ -48,6 +48,7 @@ export const routes: Routes = [
       { path: 'time', title: T('My time log'), loadComponent: () => import('./pages/time/my-time-log').then((m) => m.MyTimeLog) },
       { path: 'time-logs', title: T('Time logs'), loadComponent: () => import('./pages/time/time-review').then((m) => m.TimeReview) },
       { path: 'super-parents', title: T('Super Parents'), loadComponent: () => import('./pages/time/super-parents').then((m) => m.SuperParents) },
+      { path: 'reports', title: T('Reports'), canActivate: [reportsGuard], loadComponent: () => import('./pages/reports/reports').then((m) => m.Reports) },
       // Trackers have their own page now (/trackers), like the lesson editor.
       { path: 'trackers', redirectTo: '/trackers' },
     ],
@@ -118,6 +119,7 @@ export const routes: Routes = [
       { path: 'trackers', title: T('Trackers'), loadComponent: () => import('./pages/trackers/tracker-list').then((m) => m.TrackerList) },
       { path: 'time-logs', title: T('Time logs'), loadComponent: () => import('./pages/time/time-review').then((m) => m.TimeReview) },
       { path: 'super-parents', title: T('Super Parents'), loadComponent: () => import('./pages/time/super-parents').then((m) => m.SuperParents) },
+      { path: 'reports', title: T('Reports'), loadComponent: () => import('./pages/reports/reports').then((m) => m.Reports) },
       { path: 'audit', title: T('Audit log'), loadComponent: () => import('./pages/admin/audit').then((m) => m.AdminAuditPage) },
     ],
   },

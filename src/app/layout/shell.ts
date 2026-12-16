@@ -15,6 +15,8 @@ interface NavItem {
   exact?: boolean;
   /** Only for the Center Lead (who approves the center's hours). */
   lead?: boolean;
+  /** Only for the Center Lead and the M&E Officer (reports). */
+  wide?: boolean;
   /** Also for an M&E Officer, who follows centers' trackers and teaches no class. */
   me?: boolean;
 }
@@ -29,6 +31,7 @@ const NAV: NavItem[] = [
   { link: '/app/time', label: 'My time log', icon: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2' },
   { link: '/app/time-logs', label: 'Time logs', lead: true, icon: 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11' },
   { link: '/app/super-parents', label: 'Super Parents', icon: 'M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20a6 6 0 0 1 12 0M12 20a6 6 0 0 1 10 0' },
+  { link: '/app/reports', label: 'Reports', wide: true, me: true, icon: 'M6 3h9l4 4v14H6zM14 3v5h5M9 17v-3M12 17v-6M15 17v-2' },
 ];
 
 @Component({
@@ -202,7 +205,7 @@ export class Shell {
   readonly nav = computed(() => {
     const role = this.auth.user()?.role;
     const wide = role === 'Center Lead' || role === 'M&E Officer';
-    return NAV.filter((i) => (!i.lead || role === 'Center Lead') && (role !== 'M&E Officer' || i.me)).map((i) =>
+    return NAV.filter((i) => (!i.lead || role === 'Center Lead') && (!i.wide || wide) && (role !== 'M&E Officer' || i.me)).map((i) =>
       wide && i.link === '/trackers' ? { ...i, link: '/app/center-trackers' } : i,
     );
   });

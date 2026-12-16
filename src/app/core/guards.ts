@@ -23,6 +23,12 @@ export const adminGuard: CanActivateFn = (_route, state) => {
   return auth.isAdmin() ? true : inject(Router).createUrlTree(['/app']);
 };
 
+/** Reports are for Center Leads and M&E Officers (and the administrator, in /admin): teachers go to their dashboard. */
+export const reportsGuard: CanActivateFn = () => {
+  const role = inject(AuthService).user()?.role;
+  return role === 'Center Lead' || role === 'M&E Officer' ? true : inject(Router).createUrlTree(['/app']);
+};
+
 /** Signed-in staff skip the welcome and sign-in pages. */
 export const signedOutGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
