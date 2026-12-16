@@ -45,6 +45,7 @@ describe('suggesting a subject for an uploaded file', () => {
     expect(math).toEqual({ key: 'math', reason: 'The file says “Matematika”.' });
     expect(suggestSubject({ title: 'Ang Halaman', label: 'Science and Health · Grade 2', text: FIL }).key).toBe('science');
     expect(suggestSubject({ title: 'Po at Opo', label: 'GMRC 1', text: FIL }).key).toBe('gmrc');
+    expect(suggestSubject({ title: 'Kaya Ko', label: 'SEL · Grade 2', text: FIL }).key).toBe('gmrc');
     expect(suggestSubject({ title: 'Kulay at Indak', label: 'MAPEH', text: FIL }).key).toBe('arts');
   });
 
