@@ -1,27 +1,69 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Confirm } from '../../core/confirm';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { ROUND_NAME } from '../../core/aha-cards';
-import { apiMode } from '../../core/api';
+import { fmtDate } from '../../core/admin-models';
+import { NumLang, NumMarks, ROUND_NAME, Round } from '../../core/aha-cards';
+import { AlpMarks, AlpRound, pctText } from '../../core/alpabasa';
+import { api, apiMode } from '../../core/api';
 import { percent, rightLine, workScore } from '../../core/class-results';
 import { DataService } from '../../core/data.service';
-import { LITERACY, Move, MoveOptions, levelIn, levelWord, moveFrom, moveTo, moveWay, programOfCheck } from '../../core/literacy';
+import { LITERACY, Move, MoveOptions, levelIn, levelText, levelWord, moveFrom, moveTo, moveWay, programOfCheck } from '../../core/literacy';
 import { Assessment, LEVELS, Learner, levelIndex, plural } from '../../core/models';
 import { partTimeLine } from '../../core/part-timers';
 import { Processing, describeError } from '../../core/processing';
 import { LineChart, LinePoint } from '../../shared/charts/line-chart';
 import { FormDialog } from '../../shared/form-dialog';
+import { GivenCardDialog, GivenTest } from '../../shared/given-card';
 import { LevelChips } from '../../shared/level-chips';
 import { MoveDialog } from '../../shared/move-dialog';
 import { PaperCheck } from '../../shared/paper-check';
 import { SentWorkList } from '../../shared/sent-work-list';
 
+/** The child's tests on AHA's numeracy cards and with the Alpabasa items, as the server keeps them. */
+interface NumTest {
+  id: string;
+  date: string;
+  language: NumLang;
+  card: number;
+  round: Round;
+  level: string;
+  marks: NumMarks;
+  toolVersion: string | null;
+  note: string;
+  by: string;
+}
+interface AlpTest {
+  id: string;
+  date: string;
+  round: AlpRound;
+  category: string;
+  pct: number | null;
+  marks: AlpMarks;
+  toolVersion: string | null;
+  note: string;
+  by: string;
+}
+/** One line of "Checks": a reading check, a numeracy test or an Alpabasa test. */
+interface CheckLine {
+  id: string;
+  date: string;
+  name: string;
+  round?: Round;
+  /** A reading check, whose level has its program. */
+  reading?: Assessment;
+  level?: string;
+  result: string;
+  note: string;
+  /** Given on one of AHA's cards: "See the card". */
+  given?: GivenTest;
+}
+
 /** Learner profile with the path of each literacy program, moves, reading speed and check history (WEB-03). */
 @Component({
   selector: 'pl-learner-detail',
-  imports: [RouterLink, DatePipe, FormsModule, LineChart, FormDialog, LevelChips, MoveDialog, PaperCheck, SentWorkList],
+  imports: [RouterLink, DatePipe, FormsModule, LineChart, FormDialog, GivenCardDialog, LevelChips, MoveDialog, PaperCheck, SentWorkList],
   template: `
     @if (learner(); as l) {
       <a routerLink="/app/learners" class="back tap-area">← All learners</a>
@@ -184,23 +226,28 @@ import { SentWorkList } from '../../shared/sent-work-list';
 
       <section class="card">
         <h2>Checks</h2>
-        @if (history().length) {
+        @if (checks().length) {
           <div class="table-scroll">
           <table class="table stack-xs">
             <thead><tr><th>Date</th><th>Check</th><th>Level</th><th>Result</th><th class="hide-xs">Note</th></tr></thead>
             <tbody>
-              @for (a of history(); track a.id) {
+              @for (c of checks(); track c.id) {
                 <tr>
-                  <td>{{ a.date | date: 'd MMM y' }}</td>
-                  <td>{{ a.type === 'placement' ? 'TaRL Literacy' : 'Timed reading' }}@if (a.round) { <span class="small muted"> · {{ roundName[a.round] }}</span> }</td>
+                  <td>{{ c.date | date: 'd MMM y' }}</td>
+                  <td>{{ c.name }}@if (c.round) { <span class="small muted"> · {{ roundName[c.round] }}</span> }</td>
                   <td>
-                    @if (a.previousLevel && a.previousLevel !== a.level) { <span class="small muted">{{ word(programOf(a), a.previousLevel) }} → </span> }
-                    <pl-levels [program]="programOf(a)" [level]="a.level" />
+                    @if (c.reading; as a) {
+                      @if (a.previousLevel && a.previousLevel !== a.level) { <span class="small muted">{{ word(programOf(a), a.previousLevel) }} → </span> }
+                      <pl-levels [program]="programOf(a)" [level]="a.level" />
+                    } @else {
+                      <span class="lvl">{{ c.level }}</span>
+                    }
                   </td>
-                  <td class="small">
-                    @if (a.type === 'fluency') { {{ a.wcpm }} wcpm · {{ a.accuracy }}% } @else { — }
+                  <td class="small result">
+                    @if (c.result) { <span>{{ c.result }}</span> }
+                    @if (c.given; as g) { <button type="button" class="btn btn-ghost btn-sm" (click)="seeing.set(g)">See the card</button> } @else if (!c.result) { — }
                   </td>
-                  <td class="small muted hide-xs">{{ a.note || '—' }}</td>
+                  <td class="small muted hide-xs">{{ c.note || '—' }}</td>
                 </tr>
               }
             </tbody>
@@ -210,6 +257,7 @@ import { SentWorkList } from '../../shared/sent-work-list';
           <div class="empty">No assessments yet. Start with a TaRL Literacy Assessment to set a baseline.</div>
         }
       </section>
+      @if (seeing(); as g) { <pl-given-card [test]="g" (closed)="seeing.set(null)" /> }
     } @else {
       <div class="empty"><h2>Learner not found</h2><a routerLink="/app/learners">Back to learners</a></div>
     }
@@ -221,6 +269,7 @@ import { SentWorkList } from '../../shared/sent-work-list';
     .row { display: flex; gap: 10px; flex-wrap: wrap; }
     .table-scroll { overflow-x: auto; margin: 0 -4px; padding: 0 4px; }
     .table-scroll td:first-child { white-space: nowrap; }
+    .result > span + .btn { margin-left: 10px; }
     section { margin-bottom: 20px; }
     h2 { font-family: var(--serif); font-size: 20px; margin-bottom: 16px; }
     .prog + .prog { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
@@ -276,6 +325,59 @@ export class LearnerDetail {
   readonly roundName = ROUND_NAME;
   readonly learner = computed(() => this.data.learner(this.id()));
   readonly history = computed(() => this.data.assessmentsFor(this.id()));
+  /** The numeracy and Alpabasa tests are not among the reading checks: asked for with the child's page. */
+  private readonly numeracy = signal<NumTest[]>([]);
+  private readonly alpabasa = signal<AlpTest[]>([]);
+  /** Every check of the child, newest first. One given on AHA's card opens that card as it was, with the teacher's marks. */
+  readonly checks = computed<CheckLine[]>(() => {
+    const who = this.learner()?.name ?? '';
+    const sub = (x: { date: string; by: string }, level: string) =>
+      [who, fmtDate(x.date), x.by ? `by ${x.by}` : '', level].filter(Boolean).join(' · ');
+    const reading = this.history().map((a): CheckLine => {
+      const name = a.type === 'placement' ? 'TaRL Literacy' : 'Timed reading';
+      return {
+        id: a.id,
+        date: a.date,
+        name,
+        round: a.round,
+        reading: a,
+        result: a.type === 'fluency' ? `${a.wcpm} wcpm · ${a.accuracy}%` : '',
+        note: a.note,
+        given:
+          apiMode && a.card && a.language
+            ? {
+                title: `${name}${a.round ? ` · ${ROUND_NAME[a.round]}` : ''}`,
+                sub: sub(a, levelText(programOfCheck(a, this.learner()), a.level)),
+                key: { tool: 'literacy', lang: a.language, card: a.card },
+                version: a.toolVersion ?? null,
+                marks: a.marks ?? null,
+              }
+            : undefined,
+      };
+    });
+    const numeracy = this.numeracy().map((t): CheckLine => ({
+      id: t.id,
+      date: t.date,
+      name: 'TaRL Numeracy',
+      round: t.round,
+      level: t.level,
+      result: '',
+      note: t.note,
+      given: { title: `TaRL Numeracy · ${ROUND_NAME[t.round]}`, sub: sub(t, t.level), key: { tool: 'numeracy', lang: t.language, card: t.card }, version: t.toolVersion, marks: t.marks },
+    }));
+    const alpabasa = this.alpabasa().map((t): CheckLine => ({
+      id: t.id,
+      date: t.date,
+      name: 'Alpabasa',
+      round: t.round,
+      level: t.category,
+      result: pctText(t.pct),
+      note: t.note,
+      given: { title: `Alpabasa · ${ROUND_NAME[t.round]}`, sub: sub(t, `${t.category}, ${pctText(t.pct)}`), key: { tool: 'alpabasa', lang: 'fil', card: 1 }, version: t.toolVersion, marks: t.marks },
+    }));
+    return [...reading, ...numeracy, ...alpabasa].sort((a, b) => b.date.localeCompare(a.date));
+  });
+  readonly seeing = signal<GivenTest | null>(null);
   /** What the child finished on the family phone, newest first. */
   readonly phoneLessons = computed(() => {
     const titles = new Map(this.data.lessons().map((l) => [l.id, l.title]));
@@ -377,6 +479,21 @@ export class LearnerDetail {
     const n = this.speed().length;
     return n ? `Words correct per minute in each of ${this.learner()?.name.split(' ')[0]}'s ${n} timed reading${n === 1 ? '' : 's'}.` : '';
   });
+
+  constructor() {
+    effect(() => {
+      const id = this.id();
+      untracked(() => {
+        this.numeracy.set([]);
+        this.alpabasa.set([]);
+        if (!apiMode) return;
+        // Not reached (no signal): the page still has the reading checks.
+        const still = <T>(set: (v: T) => void) => (v: T) => this.id() === id && set(v);
+        api.get<NumTest[]>(`/numeracy-checks?learner=${encodeURIComponent(id)}`).then(still((v) => this.numeracy.set(v)), () => undefined);
+        api.get<AlpTest[]>(`/alpabasa-tests?learner=${encodeURIComponent(id)}`).then(still((v) => this.alpabasa.set(v)), () => undefined);
+      });
+    });
+  }
 
   startEdit(l: Learner): void {
     this.formError.set('');

@@ -1,7 +1,10 @@
 /**
  * AHA's TaRL Literacy Assessment Tools (Plan 05, step 8): three cards each in Filipino, Cebuano and English. The text
- * itself comes from the Pocket Lessons server (GET /assessments/cards), word for word as AHA wrote it.
+ * itself comes from the Pocket Lessons server (GET /assessments/cards): word for word as AHA wrote it, or as the
+ * teachers of the center edited it (Plan 14, step 9; "edited" says who and when).
  */
+import type { Edited } from './assessment-tools';
+
 export type AhaLang = 'fil' | 'ceb' | 'en';
 
 export interface AhaLanguage {
@@ -22,9 +25,11 @@ export interface AhaCard {
   story: string[];
   questions: string[];
   paragraph: string[];
-  /** Nine words (three rows of three) and ten letters (two rows of five). */
+  /** AHA's: nine words (three rows of three) and ten letters (two rows of five). */
   words: string[];
   letters: string[];
+  /** The center's edit in use; null: AHA's original. */
+  edited: Edited | null;
 }
 
 export interface AhaCards {
@@ -66,7 +71,7 @@ export interface NumLanguage {
 export interface NumCard {
   lang: NumLang;
   no: number;
-  /** 1-Digit: eight numbers, four rows of two. 2-Digit: ten numbers, five rows of two. */
+  /** AHA's: eight 1-digit numbers (four rows of two) and ten 2-digit ones (five rows of two). */
   oneDigit: number[];
   twoDigit: number[];
   /** [top, bottom]: top minus bottom. */
@@ -74,6 +79,8 @@ export interface NumCard {
   /** [dividend, divisor]: the number inside the bracket, and the one outside it. */
   division: [number, number][];
   problems: string[];
+  /** The center's edit in use; null: AHA's original. */
+  edited: Edited | null;
 }
 
 export interface NumCards {

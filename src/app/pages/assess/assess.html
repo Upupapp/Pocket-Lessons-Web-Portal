@@ -8,7 +8,14 @@
     <h1 class="tb-title">Assessments</h1>
     <span class="tb-sub">{{ subtitle() }}</span>
   </div>
+  @if (canEditTools() && !assessing()) {
+    <button type="button" class="btn btn-ghost btn-sm" (click)="editTools()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.2-4.6L16.4 4.2a1.7 1.7 0 0 1 2.4 0l1 1a1.7 1.7 0 0 1 0 2.4L8.6 18.8zM14 6.6l3.4 3.4" /></svg> <span>Edit <span class="hide-xs">the </span>tools</span></button>
+  }
 </header>
+
+@if (toolEdit(); as e) {
+  <pl-tool-editor [start]="e.start" [once]="e.once" (saved)="toolSaved($event)" (closed)="toolEdit.set(null)" />
+}
 
 <div class="work">
   <pl-wave-bg />
@@ -379,6 +386,7 @@
                   <button type="button" [class.on]="cardNo() === n" [attr.aria-pressed]="cardNo() === n" (click)="pickCard(n)">Card {{ n }}</button>
                 }
               </div>
+              <ng-container *ngTemplateOutlet="editButton; context: { what: 'card' }" />
             </div>
             <div class="pick" role="group" aria-label="Round">
               <span class="label">Round</span>
@@ -449,7 +457,7 @@
                         @for (q of c.questions; track $index; let i = $index) {
                           <li>
                             <span>{{ q }}</span>
-                            <button type="button" class="tick" [class.on]="questionsRight()[i]" [attr.aria-pressed]="questionsRight()[i]" (click)="toggleQuestion(i)">Answered right</button>
+                            <button type="button" class="tick" [class.on]="questionsRight()[i]" [attr.aria-pressed]="!!questionsRight()[i]" (click)="toggleQuestion(i)">Answered right</button>
                           </li>
                         }
                       </ol>
@@ -525,7 +533,7 @@
               </button>
             </div>
             <p class="sr-only" aria-live="polite">Part {{ litPart() + 1 }} of 4: {{ parts[litPart()].title }}</p>
-            <p class="source">From AHA’s TaRL Literacy Assessment Tools (FY 2026), word for word.</p>
+            <p class="source">{{ sourceLine(c.edited, 'From AHA’s TaRL Literacy Assessment Tools (FY 2026), word for word.') }}</p>
           } @else if (ahaProblem()) {
             <div class="sheet empty">{{ ahaProblem() }}</div>
           } @else {
@@ -551,6 +559,7 @@
                   <button type="button" [class.on]="cardNo() === n" [attr.aria-pressed]="cardNo() === n" (click)="pickCard(n)">Card {{ n }}</button>
                 }
               </div>
+              <ng-container *ngTemplateOutlet="editButton; context: { what: 'card' }" />
             </div>
             <div class="pick" role="group" aria-label="Round">
               <span class="label">Round</span>
@@ -570,7 +579,7 @@
                 <section class="part">
                   <header>
                     <h3>{{ num()?.heads?.oneDigit }}</h3>
-                    <span class="count">{{ oneRead().size }} of 8</span>
+                    <span class="count">{{ oneRead().size }} of {{ c.oneDigit.length }}</span>
                   </header>
                   <div class="tiles pairs">
                     @for (x of c.oneDigit; track $index; let i = $index) {
@@ -581,7 +590,7 @@
                 <section class="part">
                   <header>
                     <h3>{{ num()?.heads?.twoDigit }}</h3>
-                    <span class="count">{{ twoRead().size }} of 10</span>
+                    <span class="count">{{ twoRead().size }} of {{ c.twoDigit.length }}</span>
                   </header>
                   <div class="tiles pairs">
                     @for (x of c.twoDigit; track $index; let i = $index) {
@@ -597,7 +606,7 @@
                         <span>{{ p[0] }}</span>
                         <span><i aria-hidden="true">−</i>{{ p[1] }}</span>
                       </div>
-                      <button type="button" class="tick" [class.on]="subRight()[i]" [attr.aria-pressed]="subRight()[i]" (click)="toggleRight('sub', i)">Answered right</button>
+                      <button type="button" class="tick" [class.on]="subRight()[i]" [attr.aria-pressed]="!!subRight()[i]" (click)="toggleRight('sub', i)">Answered right</button>
                     </div>
                   }
                 </section>
@@ -608,7 +617,7 @@
                       <div class="div" [attr.aria-label]="p[0] + ' divided by ' + p[1]">
                         <span class="dv">{{ p[1] }}</span><span class="dd">{{ p[0] }}</span>
                       </div>
-                      <button type="button" class="tick" [class.on]="divRight()[i]" [attr.aria-pressed]="divRight()[i]" (click)="toggleRight('div', i)">Answered right</button>
+                      <button type="button" class="tick" [class.on]="divRight()[i]" [attr.aria-pressed]="!!divRight()[i]" (click)="toggleRight('div', i)">Answered right</button>
                     </div>
                   }
                 </section>
@@ -619,13 +628,13 @@
                   @for (q of c.problems; track $index; let i = $index) {
                     <li>
                       <span>{{ q }}</span>
-                      <button type="button" class="tick" [class.on]="probRight()[i]" [attr.aria-pressed]="probRight()[i]" (click)="toggleRight('prob', i)">Answered right</button>
+                      <button type="button" class="tick" [class.on]="probRight()[i]" [attr.aria-pressed]="!!probRight()[i]" (click)="toggleRight('prob', i)">Answered right</button>
                     </li>
                   }
                 </ol>
               </section>
             </article>
-            <p class="source">From AHA’s TaRL Numeracy Assessment Tools (FY 2026), as printed.</p>
+            <p class="source">{{ sourceLine(c.edited, 'From AHA’s TaRL Numeracy Assessment Tools (FY 2026), as printed.') }}</p>
           } @else if (numProblem()) {
             <div class="sheet empty">{{ numProblem() }}</div>
           } @else {
@@ -643,6 +652,7 @@
                   <button type="button" [class.on]="alpRound() === r" [attr.aria-pressed]="alpRound() === r" (click)="alpRound.set(r)">{{ alpRoundName[r] }}</button>
                 }
               </div>
+              <ng-container *ngTemplateOutlet="editButton; context: { what: 'items' }" />
             </div>
           </div>
 
@@ -748,7 +758,7 @@
                     }
                   </div>
                 </section>
-                <p class="source in-sheet">From AHA’s Center-based Alpabasa Assessment Tracker, item for item.</p>
+                <p class="source in-sheet">{{ sourceLine(a.edited, 'From AHA’s Center-based Alpabasa Assessment Tracker, item for item.') }}</p>
               </article>
             </div>
           } @else if (alpProblem()) {
@@ -980,6 +990,13 @@
     </footer>
   }
 </div>
+
+<!-- "Edit" beside the card or the items of the assessment open now. -->
+<ng-template #editButton let-what="what">
+  @if (canEditTools()) {
+    <button type="button" class="btn btn-ghost btn-sm" (click)="editCard()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.2-4.6L16.4 4.2a1.7 1.7 0 0 1 2.4 0l1 1a1.7 1.7 0 0 1 0 2.4L8.6 18.8zM14 6.6l3.4 3.4" /></svg> Edit {{ what }}</button>
+  }
+</ng-template>
 
 <!-- A done card's ways on: the tracker (assessed from its list; first when the teacher came from it), the dashboard, the next one. -->
 <ng-template #doneActions>

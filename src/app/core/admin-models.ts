@@ -407,6 +407,16 @@ export function describeAudit(e: Pick<AuditEntry, 'action' | 'entity'>): string 
       return "Changed the round months of a school year's programs";
     case 'tracker-link':
       return "Linked a tracker's rows to children";
+    case 'move-level':
+      return 'Recorded a move up a level';
+    case 'move-program':
+      return 'Recorded a move to another program';
+    case 'move-remove':
+      return 'Took back a recorded move';
+    case 'tool-edit':
+      return 'Edited an assessment tool';
+    case 'tool-original':
+      return "Brought back AHA's original of an assessment tool";
     case 'create':
       return `Added ${what}`;
     case 'update':

@@ -4,6 +4,8 @@
  * GET /alpabasa-tests/slides/:n); the scoring here follows the file's formulas, as the server does (it works out the
  * saved scores itself).
  */
+import type { Edited } from './assessment-tools';
+
 export interface AlpItem {
   /** As AHA's file heads the column. */
   label: string;
@@ -35,6 +37,8 @@ export interface AlpItems {
   decodable: { name: string; items: AlpItem[] };
   sight: { name: string; items: AlpItem[] };
   bbp: AlpBbp;
+  /** The center's edit of the items in use; null: AHA's original. */
+  edited: Edited | null;
 }
 
 export type Right = 0 | 1 | null;

@@ -539,6 +539,8 @@ export interface Assessment {
   card?: number;
   round?: Round;
   marks?: CardMarks;
+  /** The center's version of the card it was given on (Plan 14, step 10); none: AHA's original. */
+  toolVersion?: string | null;
 }
 
 export function uid(prefix: string): string {

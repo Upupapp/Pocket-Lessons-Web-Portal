@@ -24,6 +24,7 @@ import {
   scoreAlpabasa,
 } from '../../core/alpabasa';
 import { ApiError, api, apiMode } from '../../core/api';
+import { Edited, ToolKey, ToolName, editedAt } from '../../core/assessment-tools';
 import { LADDER, LITERACY, Literacy, cellLevel, levelCell, levelIn, levelText, levelWord, levelsText, programOfCheck, programOfLanguage, stepOf } from '../../core/literacy';
 import { Assessment, LEVELS, LEVEL_HINT, Learner, Level, NUMERACY_LEVELS, NumeracyLevel, daysSince, levelIndex, uid } from '../../core/models';
 import { ProcessError, Processing, describeError } from '../../core/processing';
@@ -31,6 +32,7 @@ import { downloadBlob } from '../../core/xlsx';
 import { WaveBand } from '../../shared/wave-band';
 import { WaveBg } from '../../shared/wave-bg';
 import { BbpCarousel } from './bbp-carousel';
+import { ToolEditor } from './tool-editor';
 
 type Mode = 'placement' | 'fluency' | 'numeracy' | 'alpabasa';
 
@@ -143,10 +145,14 @@ const OUT_NAME: Record<string, string> = { dropped: 'Dropped', withdrawn: 'Withd
  * A tracker's list (14 Dec): the register can list one TaRL or Alpabasa tracker instead of every child, its rows
  * against the tracker's rounds, names not in Students yet included. Assessing a row (here, or from the tracker page's
  * round cell) fills that row and round only, and asks before it replaces a level the row has.
+ *
+ * Teachers edit the cards and the items (Plan 14, steps 9 and 10; AHA's answer of 16 Dec): "Edit" beside the card, or
+ * "Edit the tools" from the register (tool-editor.ts). The page shows the card in use at the center, and a test says
+ * which version of it it was given on, as its marks are places on that card.
  */
 @Component({
   selector: 'pl-assess',
-  imports: [FormsModule, NgTemplateOutlet, RouterLink, WaveBand, WaveBg, BbpCarousel],
+  imports: [FormsModule, NgTemplateOutlet, RouterLink, WaveBand, WaveBg, BbpCarousel, ToolEditor],
   host: { '(window:beforeunload)': 'unload($event)' },
   templateUrl: './assess.html',
   styleUrl: './assess.scss',
@@ -159,6 +165,7 @@ export class Assess {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly carousel = viewChild(BbpCarousel);
+  private readonly editor = viewChild(ToolEditor);
 
   readonly modes = MODES;
   readonly modeInfo = computed(() => MODES.find((m) => m.key === this.mode())!);
@@ -383,7 +390,7 @@ export class Assess {
   readonly card = computed<AhaCard | undefined>(() => this.aha()?.cards.find((c) => c.lang === this.lang() && c.no === this.cardNo()));
   readonly heads = computed(() => this.aha()?.languages.find((l) => l.key === this.lang()));
   readonly storyRead = signal(false);
-  readonly questionsRight = signal<boolean[]>([false, false]);
+  readonly questionsRight = signal<boolean[]>([]);
   readonly paragraphRead = signal(false);
   readonly wordsRead = signal<Set<number>>(new Set());
   readonly lettersRead = signal<Set<number>>(new Set());
@@ -392,10 +399,10 @@ export class Assess {
     const q = this.questionsRight().filter(Boolean).length;
     return [
       this.storyRead() ? 'Story read' : 'Story not read',
-      `${q} of 2 questions right`,
+      `${q} of ${this.card()?.questions.length ?? 0} questions right`,
       this.paragraphRead() ? 'Paragraph read' : 'Paragraph not read',
-      `${this.wordsRead().size} of 9 words`,
-      `${this.lettersRead().size} of 10 letters`,
+      `${this.wordsRead().size} of ${this.card()?.words.length ?? 0} words`,
+      `${this.lettersRead().size} of ${this.card()?.letters.length ?? 0} letters`,
     ].join(' · ');
   });
 
@@ -406,13 +413,14 @@ export class Assess {
   readonly litPart = signal(0);
   readonly litParts = computed(() => {
     const h = this.heads();
+    const c = this.card();
     const q = this.questionsRight().filter(Boolean).length;
     const story = this.storyRead() || q > 0;
     return [
-      { key: 'story', title: h?.story ?? 'Story', marked: story, status: story ? `${this.storyRead() ? 'Read' : 'Not read'} · ${q} of 2 right` : 'Not marked yet' },
+      { key: 'story', title: h?.story ?? 'Story', marked: story, status: story ? `${this.storyRead() ? 'Read' : 'Not read'} · ${q} of ${c?.questions.length ?? 0} right` : 'Not marked yet' },
       { key: 'paragraph', title: h?.paragraph ?? 'Paragraph', marked: this.paragraphRead(), status: this.paragraphRead() ? 'Read' : 'Not marked yet' },
-      { key: 'words', title: h?.words ?? 'Words', marked: this.wordsRead().size > 0, status: `${this.wordsRead().size} of 9 read` },
-      { key: 'letters', title: h?.letters ?? 'Letters', marked: this.lettersRead().size > 0, status: `${this.lettersRead().size} of 10 read` },
+      { key: 'words', title: h?.words ?? 'Words', marked: this.wordsRead().size > 0, status: `${this.wordsRead().size} of ${c?.words.length ?? 0} read` },
+      { key: 'letters', title: h?.letters ?? 'Letters', marked: this.lettersRead().size > 0, status: `${this.lettersRead().size} of ${c?.letters.length ?? 0} read` },
     ];
   });
   /** How far the cards are dragged now (px), while the teacher swipes. */
@@ -430,20 +438,21 @@ export class Assess {
   readonly numTitle = computed(() => this.num()?.languages.find((l) => l.key === this.numLang())?.title ?? '');
   readonly oneRead = signal<Set<number>>(new Set());
   readonly twoRead = signal<Set<number>>(new Set());
-  readonly subRight = signal<boolean[]>([false, false]);
-  readonly divRight = signal<boolean[]>([false, false]);
-  readonly probRight = signal<boolean[]>([false, false]);
+  readonly subRight = signal<boolean[]>([]);
+  readonly divRight = signal<boolean[]>([]);
+  readonly probRight = signal<boolean[]>([]);
   readonly numLevel = signal<NumeracyLevel | ''>('');
   readonly numSaved = signal<{ level: NumeracyLevel; round: Round; card: string; filled: { tracker: string; cls: string }[] } | null>(null);
-  readonly numSummary = computed(() =>
-    [
-      `${this.oneRead().size} of 8 one-digit numbers`,
-      `${this.twoRead().size} of 10 two-digit numbers`,
-      `${this.subRight().filter(Boolean).length} of 2 subtractions`,
-      `${this.divRight().filter(Boolean).length} of 2 divisions`,
-      `${this.probRight().filter(Boolean).length} of 2 word problems`,
-    ].join(' · '),
-  );
+  readonly numSummary = computed(() => {
+    const c = this.numCard();
+    return [
+      `${this.oneRead().size} of ${c?.oneDigit.length ?? 0} one-digit numbers`,
+      `${this.twoRead().size} of ${c?.twoDigit.length ?? 0} two-digit numbers`,
+      `${this.subRight().filter(Boolean).length} of ${c?.subtraction.length ?? 0} subtractions`,
+      `${this.divRight().filter(Boolean).length} of ${c?.division.length ?? 0} divisions`,
+      `${this.probRight().filter(Boolean).length} of ${c?.problems.length ?? 0} word problems`,
+    ].join(' · ');
+  });
 
   // Alpabasa: AHA's items (from the server), the marks, the scores the file's formulas give, and the center's summary
   readonly alpRounds: AlpRound[] = ['bl', 'el'];
@@ -526,18 +535,7 @@ export class Assess {
     this.loadRegister();
     this.loadLists();
     if (apiMode) {
-      api.get<AhaCards>('/assessments/cards').then(
-        (c) => this.aha.set(c),
-        () => this.ahaProblem.set('AHA’s reading cards could not be loaded. Check your connection and open this page again.'),
-      );
-      api.get<NumCards>('/numeracy-checks/cards').then(
-        (c) => this.num.set(c),
-        () => this.numProblem.set('AHA’s numeracy cards could not be loaded. Check your connection and open this page again.'),
-      );
-      api.get<AlpItems>('/alpabasa-tests/items').then(
-        (c) => this.alp.set(c),
-        () => this.alpProblem.set('AHA’s Alpabasa Assessment could not be loaded. Check your connection and open this page again.'),
-      );
+      for (const tool of ['literacy', 'numeracy', 'alpabasa'] as const) void this.loadTool(tool);
       this.loadAlpSummary();
     } else {
       this.ahaProblem.set('AHA’s reading cards come from the Pocket Lessons server. Open the portal signed in to the server.');
@@ -547,6 +545,71 @@ export class Assess {
   }
 
   daysSince = daysSince;
+
+  /** The cards (or items) in use at the center: AHA's, with the center's own edits in them. */
+  private loadTool(tool: ToolName): Promise<void> {
+    const again = 'Check your connection and open this page again.';
+    if (tool === 'literacy')
+      return api.get<AhaCards>('/assessments/cards').then(
+        (c) => this.aha.set(c),
+        () => this.ahaProblem.set(`AHA’s reading cards could not be loaded. ${again}`),
+      );
+    if (tool === 'numeracy')
+      return api.get<NumCards>('/numeracy-checks/cards').then(
+        (c) => this.num.set(c),
+        () => this.numProblem.set(`AHA’s numeracy cards could not be loaded. ${again}`),
+      );
+    return api.get<AlpItems>('/alpabasa-tests/items').then(
+      (c) => this.alp.set(c),
+      () => this.alpProblem.set(`AHA’s Alpabasa Assessment could not be loaded. ${again}`),
+    );
+  }
+
+  // ---------- Editing AHA's tools (Plan 14, steps 9 and 10) ----------
+
+  /** The editor open now: the card it starts with, and whether it closes after one save (opened in an assessment). */
+  readonly toolEdit = signal<{ start: ToolKey; once: boolean } | null>(null);
+  /** Teachers and the Center Lead edit the tools, with the server there to keep the versions. */
+  readonly canEditTools = computed(() => apiMode && this.auth.user()?.role !== 'M&E Officer');
+
+  editTools(): void {
+    this.toolEdit.set({ start: { tool: 'literacy', lang: this.lang(), card: this.cardNo() }, once: false });
+  }
+
+  /** "Edit" beside the card of the assessment open now. Its marks are places on the card, so a saved edit clears them. */
+  async editCard(): Promise<void> {
+    if (this.dirty()) {
+      const ok = await this.confirm.ask({
+        title: 'Edit it in the middle of this assessment?',
+        detail: `The marks for ${this.who()?.name ?? 'this child'} are not saved yet. They are cleared when you save your edit.`,
+        action: 'Edit it now',
+        tone: 'go',
+        icon: 'alert',
+      });
+      if (!ok) return;
+    }
+    const m = this.mode();
+    this.toolEdit.set({
+      start: m === 'numeracy' ? { tool: 'numeracy', lang: this.numLang(), card: this.cardNo() } : m === 'alpabasa' ? { tool: 'alpabasa', lang: 'fil', card: 1 } : { tool: 'literacy', lang: this.lang(), card: this.cardNo() },
+      once: true,
+    });
+  }
+
+  /** A card was edited: the page shows it as it is now, and the assessment open starts on it. */
+  async toolSaved(k: ToolKey): Promise<void> {
+    if (this.assessing()) {
+      this.clearMarks();
+      this.alpMarks.set(emptyMarks());
+      this.resultLevel.set('');
+      this.numLevel.set('');
+    }
+    await this.loadTool(k.tool);
+  }
+
+  /** Under a card: from AHA's tools, or who edited it here and when. */
+  sourceLine(edited: Edited | null | undefined, aha: string): string {
+    return edited ? `Edited by ${edited.by} on ${editedAt(edited.at)}. AHA’s original is kept.` : aha;
+  }
 
   /** Marks given and not saved yet: changing the child or the assessment, or leaving, asks first. */
   readonly dirty = computed(() => {
@@ -579,12 +642,12 @@ export class Assess {
     });
   }
 
-  canLeave(): Promise<boolean> {
-    return this.askDrop('Leave without saving');
+  async canLeave(): Promise<boolean> {
+    return (await (this.editor()?.mayLeave() ?? true)) && this.askDrop('Leave without saving');
   }
 
   unload(e: BeforeUnloadEvent): void {
-    if (this.dirty()) e.preventDefault();
+    if (this.dirty() || this.editor()?.dirty()) e.preventDefault();
   }
 
   /** The register's results for the school year (from the server; in the browser-only demo, the reading checks kept here). */
@@ -736,14 +799,21 @@ export class Assess {
     this.clearMarks();
   }
 
-  /** Ticks one of two answers right (a numeracy card's subtractions, divisions or word problems). */
+  /** Ticks an answer right (a numeracy card's subtractions, divisions or word problems). */
   toggleRight(which: 'sub' | 'div' | 'prob', i: number): void {
-    const s = which === 'sub' ? this.subRight : which === 'div' ? this.divRight : this.probRight;
-    s.update((q) => q.map((v, k) => (k === i ? !v : v)));
+    const c = this.numCard();
+    if (which === 'sub') this.subRight.set(this.toggled(this.subRight(), i, c?.subtraction));
+    else if (which === 'div') this.divRight.set(this.toggled(this.divRight(), i, c?.division));
+    else this.probRight.set(this.toggled(this.probRight(), i, c?.problems));
   }
 
   toggleQuestion(i: number): void {
-    this.questionsRight.update((q) => q.map((v, k) => (k === i ? !v : v)));
+    this.questionsRight.set(this.toggled(this.questionsRight(), i, this.card()?.questions));
+  }
+
+  /** Right or not for each question or sum on the card, with one turned over (-1: none, for the save). */
+  private toggled(right: boolean[], i: number, onCard: unknown[] = []): boolean[] {
+    return onCard.map((_, k) => (k === i ? !right[k] : !!right[k]));
   }
 
   toggleIn(which: 'words' | 'letters' | 'one' | 'two', i: number): void {
@@ -813,15 +883,15 @@ export class Assess {
   clearMarks(): void {
     this.litPart.set(0);
     this.storyRead.set(false);
-    this.questionsRight.set([false, false]);
+    this.questionsRight.set([]);
     this.paragraphRead.set(false);
     this.wordsRead.set(new Set());
     this.lettersRead.set(new Set());
     this.oneRead.set(new Set());
     this.twoRead.set(new Set());
-    this.subRight.set([false, false]);
-    this.divRight.set([false, false]);
-    this.probRight.set([false, false]);
+    this.subRight.set([]);
+    this.divRight.set([]);
+    this.probRight.set([]);
   }
 
   // ---------- Alpabasa ----------
@@ -863,7 +933,7 @@ export class Assess {
     if (replace === null) return;
     const name = this.who()?.name ?? '';
     const id = uid('alp');
-    const body = { date: new Date().toISOString(), round, marks: this.alpMarks(), note: this.note.trim(), by: this.auth.user()?.name ?? 'Teacher' };
+    const body = { date: new Date().toISOString(), round, marks: this.alpMarks(), toolVersion: this.alp()?.edited?.id ?? null, note: this.note.trim(), by: this.auth.user()?.name ?? 'Teacher' };
     type Saved = { score: AlpScore; filled: Filled[] };
     let saved: Saved | undefined;
     await this.processing.run({
@@ -1029,9 +1099,10 @@ export class Assess {
       language: this.lang(),
       card: this.cardNo(),
       round,
+      toolVersion: this.card()?.edited?.id ?? null,
       marks: {
         story: this.storyRead(),
-        questions: this.questionsRight(),
+        questions: this.toggled(this.questionsRight(), -1, this.card()?.questions),
         paragraph: this.paragraphRead(),
         words: [...this.wordsRead()].sort((a, b) => a - b),
         letters: [...this.lettersRead()].sort((a, b) => a - b),
@@ -1115,12 +1186,13 @@ export class Assess {
       card: card.no,
       round,
       level,
+      toolVersion: card.edited?.id ?? null,
       marks: {
         oneDigit: [...this.oneRead()].sort((a, b) => a - b),
         twoDigit: [...this.twoRead()].sort((a, b) => a - b),
-        subtraction: this.subRight(),
-        division: this.divRight(),
-        problems: this.probRight(),
+        subtraction: this.toggled(this.subRight(), -1, card.subtraction),
+        division: this.toggled(this.divRight(), -1, card.division),
+        problems: this.toggled(this.probRight(), -1, card.problems),
       },
       note: this.note.trim(),
       by: this.auth.user()?.name ?? 'Teacher',
