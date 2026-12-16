@@ -105,7 +105,7 @@ const SPOTS: [number, number][] = [[20, 14], [80, 14], [20, 86], [80, 86], [15, 
         <button type="button" class="cta" (click)="finished.emit()">{{ tr('CONTINUE', 'TULOY') }}</button>
       </div>
     } @else {
-      @if (writes()) {
+      @if (writes() && !looking()) {
         <div class="write">
           @if (trouble() || note(); as t) { <p class="why" role="status">{{ t }}</p> }
           <p class="ans" [class.long]="typed().length > 18">{{ typed() }}<i class="caret"></i></p>
@@ -116,12 +116,12 @@ const SPOTS: [number, number][] = [[20, 14], [80, 14], [20, 86], [80, 86], [15, 
       }
       <div class="foot">
         @if (canBack()) { <button type="button" class="back" (click)="back.emit()" aria-label="Balik"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg></button> }
-        <button type="button" class="cta" (click)="go()" [disabled]="!ready()">{{ writes() ? tr('ADD', 'IDAGDAG') : lastStage() ? tr('DONE!', 'TAPOS NA!') : tr('CONTINUE', 'TULOY') }}</button>
+        <button type="button" class="cta" (click)="looking() ? whole.set(false) : go()" [disabled]="!looking() && !ready()">{{ looking() ? tr('WRITE', 'ISULAT') : writes() ? tr('ADD', 'IDAGDAG') : lastStage() ? tr('DONE!', 'TAPOS NA!') : tr('CONTINUE', 'TULOY') }}</button>
       </div>
     }
     <ng-template #hear let-words>@if (item().audioId) { <button type="button" class="lis" [class.on]="playing()" (click)="play()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" /></svg>{{ words }}</button> }</ng-template>
     <ng-template #pic>
-      @if (pictureId(); as id) { <button type="button" class="pict" [class.whole]="whole()" (click)="whole.set(!whole())" [attr.aria-label]="tr('Make the picture bigger', 'Palakihin ang larawan')"><pl-media-image [mediaId]="id" alt="" /></button> }
+      @if (pictureId(); as id) { <button type="button" class="pict" [class.whole]="whole()" (click)="whole.set(!whole())" [attr.aria-label]="whole() ? tr('Make the picture smaller', 'Paliitin ang larawan') : tr('Make the picture bigger', 'Palakihin ang larawan')"><pl-media-image [mediaId]="id" alt="" /><svg class="size" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="whole() ? 'M20 4l-6 6M14 5v5h5M4 20l6-6M10 19v-5H5' : 'M14 10l6-6M15 4h5v5M10 14l-6 6M9 20H4v-5'" /></svg></button> }
       @else { <p class="card nopic">{{ tr('The picture goes here.', 'Dito ang larawan.') }}</p> }
     </ng-template>
     <ng-template #map>
@@ -197,11 +197,12 @@ const SPOTS: [number, number][] = [[20, 14], [80, 14], [20, 86], [80, 86], [15, 
     .chips { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 6); }
     .chips span { padding: calc(var(--u) * 2) calc(var(--u) * 11) calc(var(--u) * 4); border-radius: 999px; background: #fff; border: 2px solid color-mix(in srgb, var(--c-teal) 45%, #fff); font: 700 calc(var(--u) * 16) / 1.3 var(--c-title); color: var(--ink); }
     .chips i { width: calc(var(--u) * 52); height: calc(var(--u) * 28); border-radius: 999px; border: 2px dashed color-mix(in srgb, var(--c-teal) 45%, #fff); }
-    .pict { display: block; width: 100%; height: calc(var(--u) * 138); padding: 0; border: 3px solid #fff; border-radius: calc(var(--u) * 15); overflow: hidden; background: #fff; flex: none; }
+    .pict { position: relative; display: block; width: 100%; height: calc(var(--u) * 138); padding: 0; border: 3px solid #fff; border-radius: calc(var(--u) * 15); overflow: hidden; background: #fff; flex: none; }
     .pict.whole { height: calc(var(--u) * 250); }
     .pict pl-media-image { display: block; width: 100%; height: 100%; }
     .pict ::ng-deep img { width: 100%; height: 100%; object-fit: cover; }
     .pict.whole ::ng-deep img { object-fit: contain; }
+    .pict .size { position: absolute; right: calc(var(--u) * 6); bottom: calc(var(--u) * 6); width: calc(var(--u) * 30); height: calc(var(--u) * 30); padding: calc(var(--u) * 7); box-sizing: border-box; border-radius: 50%; border: 2px solid var(--c-teal); background: #fff; fill: none; stroke: var(--c-deep); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
     .nopic { display: grid; place-items: center; height: calc(var(--u) * 110); border-style: dashed; color: var(--muted); font: 700 max(10px, calc(var(--u) * 14)) var(--font); }
     .sen { display: flex; gap: calc(var(--u) * 9); align-items: baseline; padding: calc(var(--u) * 5) calc(var(--u) * 11); font: 700 calc(var(--u) * 16) / 1.3 var(--c-title); }
     .sen b { color: var(--c-teal); }
@@ -257,6 +258,8 @@ export class ChildOwn implements OnInit {
   readonly note = signal('');
   readonly picked = signal<string | null>(null);
   readonly whole = signal(false);
+  /** The picture is enlarged to look at: the letters step aside until the child writes again. */
+  readonly looking = computed(() => this.whole() && this.writes());
   readonly done = signal(false);
   readonly playing = signal(false);
   private before: OwnEntry[] = [];
