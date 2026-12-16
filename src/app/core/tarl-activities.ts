@@ -38,6 +38,30 @@ export const TARL_KINDS: KindInfo[] = [
     en: { title: 'Numbers with Play Money', instruction: 'Put in play money to make the amount.' },
   },
   {
+    key: 'nine', group: 'numeracy', minutes: [10, 15], label: 'Addition/Subtraction Using Fine with Nine', short: 'Fine with Nine', fil: 'Siyam na Patpat',
+    hint: 'Start with nine sticks. Take some away or add some, then tell how many.', levels: 'Addition · Subtraction', icon: 'star', answer: 'number',
+    instruction: 'Pindutin ang mga patpat para tulungan kang magbilang.',
+    en: { title: 'Fine with Nine', instruction: 'Tap the sticks to help you count.' },
+  },
+  {
+    key: 'addsticks', group: 'numeracy', minutes: [10, 15], label: 'Addition/Subtraction Using Bundle & Sticks', short: 'Use Bundles & Sticks', fil: 'Bigkis at Patpat',
+    hint: 'Solve with bundles of ten and loose sticks: ten sticks make a bundle, and a bundle opens into ten.', levels: 'Addition · Subtraction', icon: 'pencil', answer: 'number',
+    instruction: 'Basahin ang kuwento. Gamitin ang mga patpat para masagot.',
+    en: { title: 'Bundles and Sticks', instruction: 'Read the story. Use the sticks to find the answer.' },
+  },
+  {
+    key: 'addmoney', group: 'numeracy', minutes: [10, 10], label: 'Addition/Subtraction Using Play Money', short: 'Use Play Money', fil: 'Dagdag at Bawas ng Pera',
+    hint: 'Solve with ₱100, ₱10 and ₱1 play money, changing ten for one or one for ten.', levels: 'Addition · Subtraction', icon: 'coin', answer: 'number',
+    instruction: 'Basahin ang kuwento. Gamitin ang perang laruan para masagot.',
+    en: { title: 'Adding and Subtracting Money', instruction: 'Read the story. Use the play money to find the answer.' },
+  },
+  {
+    key: 'oral', group: 'numeracy', minutes: [10, 15], label: 'Oral Addition/Subtraction Chart', short: 'Oral Chart', fil: 'Tsart ng Dagdag at Bawas',
+    hint: 'Say each answer aloud and fill the chart, one box at a time.', levels: 'Addition · Subtraction', icon: 'notes', answer: 'number',
+    instruction: 'Sabihin nang malakas ang sagot, saka ito i-type.',
+    en: { title: 'Oral Addition and Subtraction Chart', instruction: 'Say the answer aloud, then type it.' },
+  },
+  {
     key: 'mindmap', group: 'numeracy', minutes: [10, 15], label: 'Addition/Subtraction Using Mind Map', short: 'Mind Map', fil: 'Mind Map ng Numero',
     hint: 'Find the number pair that makes the number in the middle.', levels: 'Addition · Subtraction', icon: 'sun', answer: 'number',
     instruction: 'Anong numero ang kulang para mabuo ang nasa gitna?',
@@ -81,7 +105,7 @@ export const TARL_KINDS: KindInfo[] = [
   },
 ];
 
-export type TarlKind = 'chart' | 'clap' | 'expand' | 'money' | 'mindmap' | 'times' | 'syllables' | 'flip' | 'rhyme' | 'build' | 'correct';
+export type TarlKind = 'chart' | 'clap' | 'expand' | 'money' | 'nine' | 'addsticks' | 'addmoney' | 'oral' | 'mindmap' | 'times' | 'syllables' | 'flip' | 'rhyme' | 'build' | 'correct';
 
 const TARL_KEYS = new Set<string>(TARL_KINDS.map((k) => k.key));
 
@@ -116,6 +140,78 @@ export function expandCards(n: number): string[] {
   const extra: number[] = [];
   for (const v of tries) if (extra.length < 3 && v > 0 && v < 10 ** 4 && !own.includes(v) && !extra.includes(v)) extra.push(v);
   return [...own, ...extra].sort((a, b) => a - b).map(String);
+}
+
+// ------------------------------------------------------------------ Addition and subtraction
+
+/** Fine with Nine, bundles and sticks, play money, and the oral chart: two numbers, added or taken away. */
+export type SumKind = 'nine' | 'addsticks' | 'addmoney' | 'oral';
+
+export function isSum(kind: SetKind | undefined): kind is SumKind {
+  return kind === 'nine' || kind === 'addsticks' || kind === 'addmoney' || kind === 'oral';
+}
+
+/** "27 + 15", "52 − 27". */
+export function sumOf(it: SetItem): string {
+  return `${it.total ?? 0} ${it.op === 'take' ? '−' : '+'} ${it.take ?? 0}`;
+}
+
+/** The two numbers kept within what the picture can show, the question in words, and its answer. */
+function buildSum(kind: SumKind, it: SetItem, english: boolean): SetItem {
+  const away = it.op === 'take';
+  // Two digits of sticks, three of play money; on the oral chart one digit is added, or taken from up to two digits.
+  const most = kind === 'addmoney' ? 999 : 99;
+  const total = kind === 'nine' ? 9 : kind === 'oral' ? clamp(it.total ?? 1, 0, away ? 99 : 9) : clamp(it.total ?? 1, 1, away ? most : most - 1);
+  const other =
+    kind === 'oral' ? clamp(it.take ?? 1, 0, away ? Math.min(9, total) : 9) : clamp(it.take ?? 1, 1, kind === 'nine' ? 9 : away ? total : most - total);
+  const out: SetItem = { ...it, op: away ? 'take' : 'add', total, take: other, answer: String(away ? total - other : total + other) };
+  if (kind === 'oral') out.prompt = `${sumOf(out)} = ?`;
+  else if (kind === 'addmoney') {
+    if (english) out.prompt = away ? `You have ₱${total}. You spend ₱${other}. How much is left?` : `You have ₱${total}. You get ₱${other} more. How much in all?`;
+    else out.prompt = away ? `May ₱${total} ka. Gumastos ka ng ₱${other}. Magkano ang natira?` : `May ₱${total} ka. Nadagdagan ito ng ₱${other}. Magkano lahat?`;
+  } else if (english) out.prompt = away ? `There are ${total} sticks. Take away ${other}. How many are left?` : `There are ${total} sticks. Add ${other} more. How many altogether?`;
+  else out.prompt = away ? `May ${total} na patpat. Alisin ang ${other}. Ilan ang natira?` : `May ${total} na patpat. Dagdagan ng ${other}. Ilan lahat?`;
+  return out;
+}
+
+/** The places of the bundles (tens, ones) and of the play money (hundreds, tens, ones). */
+export function sumPlaces(kind: SetKind | undefined): number[] {
+  return kind === 'addmoney' ? [100, 10, 1] : [10, 1];
+}
+
+/**
+ * What lies in each place when the question opens. Adding: both numbers together (`first` of them from the first
+ * number), so ten of a place can be changed for one of the next. Taking away: the first number.
+ */
+export function matStart(kind: SetKind | undefined, it: SetItem): { count: number; first: number }[] {
+  return sumPlaces(kind).map((v) => {
+    const first = Math.floor((it.total ?? 0) / v) % 10;
+    return { first, count: first + (it.op === 'take' ? 0 : Math.floor((it.take ?? 0) / v) % 10) };
+  });
+}
+
+/** Up to `most` of the numbers along one side of the chart, with the one being worked out among them. */
+function side(all: number[], now: number, most: number): number[] {
+  const list = [...new Set(all)].sort((a, b) => a - b);
+  const from = Math.max(0, Math.min(list.indexOf(now) - most + 2, list.length - most));
+  return list.slice(from, from + most);
+}
+
+export type ChartCell = 'done' | 'now' | 'later' | 'none';
+
+/** The oral chart around question `at`: its rows (the first numbers) and columns (the numbers added or taken away). */
+export function oralChart(items: SetItem[], at: number): { rows: number[]; cols: number[]; cells: ChartCell[][]; answers: string[][] } {
+  const now = items[at];
+  const same = items.map((x, i) => ({ x, i })).filter((p) => p.x.op === now.op);
+  const rows = side(same.map((p) => p.x.total ?? 0), now.total ?? 0, 4);
+  const cols = side(same.map((p) => p.x.take ?? 0), now.take ?? 0, 5);
+  const on = (r: number, c: number) => same.filter((p) => p.x.total === r && p.x.take === c);
+  const state = (r: number, c: number): ChartCell => {
+    const here = on(r, c);
+    if (!here.length) return 'none';
+    return here.some((p) => p.i === at) ? 'now' : here.some((p) => p.i < at) ? 'done' : 'later';
+  };
+  return { rows, cols, cells: rows.map((r) => cols.map((c) => state(r, c))), answers: rows.map((r) => cols.map((c) => on(r, c)[0]?.x.answer ?? '')) };
 }
 
 // ------------------------------------------------------------------ Syllable Chart Reading
@@ -335,6 +431,11 @@ export function buildTarl(kind: TarlKind, it: SetItem, english = false): SetItem
       const n = clamp(int(it.answer), 1, 999);
       return { ...it, answer: String(n), prompt: `₱${n}` };
     }
+    case 'nine':
+    case 'addsticks':
+    case 'addmoney':
+    case 'oral':
+      return buildSum(kind, it, english);
     case 'mindmap': {
       const total = clamp(it.total ?? 10, 2, 20);
       const take = clamp(it.take ?? 1, 0, total);
@@ -408,6 +509,10 @@ const STARTERS: Record<TarlKind, Start[]> = {
   clap: [{ answer: '12' }, { answer: '23' }, { answer: '31' }],
   expand: [{ prompt: '47' }, { prompt: '328' }, { prompt: '605' }],
   money: [{ answer: '35' }, { answer: '142' }, { answer: '306' }],
+  nine: [{ op: 'take', take: 4 }, { op: 'add', take: 3 }, { op: 'take', take: 7 }],
+  addsticks: [{ op: 'add', total: 23, take: 14 }, { op: 'add', total: 27, take: 15 }, { op: 'take', total: 42, take: 17 }],
+  addmoney: [{ op: 'add', total: 124, take: 215 }, { op: 'add', total: 245, take: 138 }, { op: 'take', total: 352, take: 127 }],
+  oral: [3, 6].flatMap((total) => [2, 4, 5].map((take) => ({ op: 'add' as const, total, take }))),
   mindmap: [{ total: 10, take: 6 }, { total: 10, take: 3 }, { total: 10, take: 8 }],
   times: [{ groups: 2, total: 6 }, { groups: 3, total: 12 }, { groups: 5, total: 10 }],
   syllables: [{ prompt: 'mesa' }, { prompt: 'bola' }, { prompt: 'lapis' }],
@@ -481,6 +586,7 @@ export function nextTarl(kind: TarlKind, last: SetItem | undefined, n: number, e
       return buildTarl(kind, { ...empty, prompt: last?.prompt ?? '' }, english);
     default: {
       const it: SetItem = { ...empty, answer: last?.answer ?? '' };
+      if (last?.op) it.op = last.op;
       for (const f of ['total', 'take', 'groups'] as const) if (last?.[f] !== undefined) it[f] = last[f];
       return buildTarl(kind, it, english);
     }

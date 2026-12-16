@@ -180,7 +180,7 @@ export type AnswerType = 'number' | 'words' | 'choice';
 export const SET_KINDS = [
   'practice', 'count', 'hear', 'bundles', 'between', 'takeaway', 'share', 'story',
   // AHA's TaRL Numeracy Activity Guides, then its Literacy Activity Guides
-  'chart', 'clap', 'expand', 'money', 'mindmap', 'times',
+  'chart', 'clap', 'expand', 'money', 'nine', 'addsticks', 'addmoney', 'oral', 'mindmap', 'times',
   'syllables', 'flip', 'rhyme', 'build', 'correct',
 ] as const;
 export type SetKind = (typeof SET_KINDS)[number];
@@ -203,6 +203,8 @@ export interface SetItem {
   count?: number;
   /** Before, After, Between: where the missing number is. */
   ask?: 'before' | 'after' | 'between';
+  /** Addition and subtraction (Fine with Nine, bundles and sticks, play money, the oral chart): `take` is added to, or taken from, `total`. */
+  op?: 'add' | 'take';
   /** Take-Away and Fair Sharing: how many at the start. Mind Map: the number in the middle. Multiplication: all the sticks. */
   total?: number;
   /** Take-Away: how many leave. Mind Map: the part of the pair the child sees. */

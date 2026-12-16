@@ -17,6 +17,8 @@ import {
   splitSyllables,
   syllableChart,
   tarlProblem,
+  matStart,
+  oralChart,
   wrongWords,
 } from './tarl-activities';
 
@@ -37,7 +39,7 @@ describe('AHA’s TaRL activities', () => {
         expect(guideSeconds([{ blocks: [set] }]), k.key).toBe(k.minutes![1] * 60);
       }
     }
-    expect(KINDS.filter((k) => k.group).length).toBe(11);
+    expect(KINDS.filter((k) => k.group).length).toBe(15);
   });
 
   it('are sorted by AHA’s guides and learning levels, each activity in one place only', () => {
@@ -64,6 +66,34 @@ describe('AHA’s TaRL activities', () => {
     const it = buildItem('expand', item({ prompt: '328' }));
     expect(it.answer).toBe('300 20 8');
     expect(shownAnswer('expand', it.answer)).toBe('300 + 20 + 8');
+  });
+
+  it('addition and subtraction: the numbers fit the picture, and the words and the answer follow them', () => {
+    const made = (k: TarlKind, extra: Partial<SetItem>, en = false) => buildItem(k, item(extra), en);
+    expect(made('nine', { op: 'take', total: 30, take: 4 })).toMatchObject({ total: 9, take: 4, answer: '5', prompt: 'May 9 na patpat. Alisin ang 4. Ilan ang natira?' });
+    expect(made('nine', { op: 'add', take: 12 })).toMatchObject({ take: 9, answer: '18' });
+    expect(made('addsticks', { op: 'add', total: 27, take: 15 }, true)).toMatchObject({ answer: '42', prompt: 'There are 27 sticks. Add 15 more. How many altogether?' });
+    expect(made('addsticks', { op: 'add', total: 80, take: 60 })).toMatchObject({ take: 19, answer: '99' });
+    expect(made('addsticks', { op: 'take', total: 12, take: 40 })).toMatchObject({ take: 12, answer: '0' });
+    expect(made('addmoney', { op: 'take', total: 352, take: 127 })).toMatchObject({ answer: '225' });
+    expect(made('addmoney', { op: 'add', total: 4000, take: 5 })).toMatchObject({ total: 998, take: 1, answer: '999' });
+    expect(made('oral', { op: 'take', total: 15, take: 6 })).toMatchObject({ answer: '9', prompt: '15 − 6 = ?' });
+    expect(made('oral', { op: 'take', total: 4, take: 6 })).toMatchObject({ take: 4, answer: '0' });
+    // Both numbers lie in the places when adding; only the first when taking away.
+    expect(matStart('addsticks', made('addsticks', { op: 'add', total: 27, take: 15 }))).toEqual([{ first: 2, count: 3 }, { first: 7, count: 12 }]);
+    expect(matStart('addmoney', made('addmoney', { op: 'take', total: 352, take: 127 })).map((p) => p.count)).toEqual([3, 5, 2]);
+  });
+
+  it('the oral chart fills up one box at a time', () => {
+    const ch = oralChart(newKindSet('oral').items, 4);
+    expect([ch.rows, ch.cols]).toEqual([[3, 6], [2, 4, 5]]);
+    expect(ch.cells).toEqual([['done', 'done', 'done'], ['done', 'now', 'later']]);
+    expect(ch.answers[1][1]).toBe('10');
+    const many = Array.from({ length: 10 }, (_, i) => buildItem('oral', item({ n: i + 1, op: 'add', total: i, take: i })));
+    for (let at = 0; at < 10; at++) {
+      const c = oralChart(many, at);
+      expect(c.rows.length === 4 && c.cols.length === 5 && c.rows.includes(at) && c.cols.includes(at), `${at}`).toBe(true);
+    }
   });
 
   it('a word is split into Filipino syllables, and all of them are on the chart', () => {

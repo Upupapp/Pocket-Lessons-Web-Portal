@@ -67,7 +67,7 @@ export const AHA_GUIDES: { name: string; levels: AhaLevel[] }[] = [
     name: 'TaRL Numeracy',
     levels: [
       { level: 'Number Knowledge', kinds: byKey('chart', 'bundles', 'clap', 'expand', 'money') },
-      { level: 'Addition + Subtraction', kinds: byKey('mindmap') },
+      { level: 'Addition + Subtraction', kinds: byKey('nine', 'addsticks', 'addmoney', 'oral', 'mindmap') },
       { level: 'Multiplication + Division', kinds: byKey('times', 'share') },
     ],
   },

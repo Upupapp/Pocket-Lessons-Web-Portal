@@ -5,7 +5,7 @@ import { BLOCK_INFO, BLOCK_TYPES, MAX_BLOCKS, emptyBlock, headingTarget, moveInt
 import { AffirmBlock, Block, BlockType, SetBlock, SetItem, SetKind } from '../../core/models';
 import { AFFIRM_POSE_INFO, AFFIRM_STARTERS, affirmPose } from '../../core/affirm';
 import { KINDS, OBJECTS, buildItem, finishSet, kindInfo, nextItem, unevenShare } from '../../core/number-activities';
-import { BUILD_GAP, buildEnds, eachOf, isTarl, minutesLabel, othersOf, placed, shownAnswer, splitSyllables, tarlProblem } from '../../core/tarl-activities';
+import { BUILD_GAP, buildEnds, eachOf, isSum, isTarl, minutesLabel, othersOf, placed, shownAnswer, splitSyllables, tarlProblem } from '../../core/tarl-activities';
 import { Confirm } from '../../core/confirm';
 import { MediaTrash } from '../../core/media-trash';
 import { subjectIcon } from '../../core/subjects';
@@ -382,6 +382,17 @@ const ITEM_NAME: Record<BlockType, string> = {
                           <label>Number shown <input class="input sm n" type="number" min="0" [max]="it.total ?? 20" [value]="it.take" (change)="typed(k, i, 'take', $event)" placeholder="9" /></label>
                           <span class="ans-chip">Missing number: {{ it.answer }}</span>
                         }
+                        @case ('nine') {
+                          <label>What happens to the 9 sticks
+                            <select class="select sm" (change)="setOp(k, i, val($event))">
+                              <option value="take" [selected]="it.op === 'take'">Take away (bawas)</option>
+                              <option value="add" [selected]="it.op !== 'take'">Add (dagdag)</option>
+                            </select>
+                          </label>
+                          <label>How many (1 to 9) <input class="input sm n" type="number" min="1" max="9" [value]="it.take" (change)="typed(k, i, 'take', $event)" placeholder="4" /></label>
+                          <span class="ans-chip">Answer: {{ it.answer }}</span>
+                          <label class="grow">Story the child reads <input class="input sm" maxlength="300" [value]="it.prompt" (input)="setKindItem(k, i, { prompt: val($event) }, false)" placeholder="e.g. May 9 na patpat. Alisin ang 4. Ilan ang natira?" /></label>
+                        }
                         @case ('times') {
                           <label>Groups (1 to 10) <input class="input sm n" type="number" min="1" max="10" [value]="it.groups" (change)="typed(k, i, 'groups', $event)" placeholder="6" /></label>
                           <label>Sticks in each (1 to 10) <input class="input sm n" type="number" min="1" max="10" [value]="each(it)" (change)="typed(k, i, 'each', $event)" placeholder="2" /></label>
@@ -414,6 +425,20 @@ const ITEM_NAME: Record<BlockType, string> = {
                           <label>Right word <input class="input sm" maxlength="60" [value]="it.answer" (input)="setChoice(k, i, 'answer', val($event))" placeholder="e.g. lumalangoy" /></label>
                           <label>Other word 1 <input class="input sm" maxlength="60" [value]="ot[0]" (input)="setChoice(k, i, 0, val($event))" placeholder="e.g. tumatahol" /></label>
                           <label>Other word 2 <input class="input sm" maxlength="60" [value]="ot[1]" (input)="setChoice(k, i, 1, val($event))" placeholder="e.g. nagbabasa" /></label>
+                        }
+                      }
+                      @if (twoNumbers(kd)) {
+                        <label>First number <input class="input sm n" type="number" min="0" [max]="kd === 'addmoney' ? 999 : kd === 'oral' && it.op !== 'take' ? 9 : 99" [value]="it.total" (change)="typed(k, i, 'total', $event)" placeholder="27" /></label>
+                        <label>Add or take away
+                          <select class="select sm" (change)="setOp(k, i, val($event))">
+                            <option value="add" [selected]="it.op !== 'take'">Add (dagdag)</option>
+                            <option value="take" [selected]="it.op === 'take'">Take away (bawas)</option>
+                          </select>
+                        </label>
+                        <label>Second number <input class="input sm n" type="number" min="0" [max]="kd === 'addmoney' ? 999 : kd === 'oral' ? 9 : 99" [value]="it.take" (change)="typed(k, i, 'take', $event)" placeholder="15" /></label>
+                        <span class="ans-chip">Answer: {{ it.answer }}</span>
+                        @if (kd !== 'oral') {
+                          <label class="grow">Story the child reads <input class="input sm" maxlength="300" [value]="it.prompt" (input)="setKindItem(k, i, { prompt: val($event) }, false)" placeholder="e.g. May 27 na patpat. Dagdagan ng 15. Ilan lahat?" /></label>
                         }
                       }
                       @if (trouble) { <span class="warn-text">{{ trouble }}.</span> }
@@ -735,6 +760,16 @@ export class BlockEditor {
   readonly english = computed(() => /^english$/i.test(this.language().trim()));
   readonly tarl = isTarl;
   readonly problemOf = tarlProblem;
+
+  /** The kinds with two numbers the teacher writes (Fine with Nine always starts with nine). */
+  twoNumbers(kind: SetKind): boolean {
+    return isSum(kind) && kind !== 'nine';
+  }
+
+  setOp(k: number, i: number, v: string): void {
+    this.setKindItem(k, i, { op: v === 'take' ? 'take' : 'add' });
+  }
+
   readonly shownAs = shownAnswer;
   readonly each = eachOf;
   readonly others = othersOf;
@@ -750,6 +785,9 @@ export class BlockEditor {
       case 'hear':
         return 'Record the number (optional)';
       case 'story':
+      case 'nine':
+      case 'addsticks':
+      case 'addmoney':
         return 'Read the story aloud (optional)';
       case 'syllables':
       case 'rhyme':

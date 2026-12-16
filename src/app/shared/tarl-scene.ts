@@ -1,7 +1,8 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, DestroyRef, OnInit, computed, inject, input, model, signal } from '@angular/core';
 import { SetItem } from '../core/models';
 import { subjectIcon } from '../core/subjects';
-import { TarlKind, buildEnds, corrected, eachOf, expandCards, flashLetter, sharedEnding, wrongWords } from '../core/tarl-activities';
+import { TarlKind, buildEnds, corrected, eachOf, expandCards, flashLetter, matStart, oralChart, sharedEnding, sumOf, sumPlaces, wrongWords } from '../core/tarl-activities';
 
 /** What a mind map's bubble shows: a pair already found, the one being worked out, or one still to come. */
 interface Bubble {
@@ -16,8 +17,8 @@ const PLACES: [number, number][] = [[58, 22], [242, 22], [58, 110], [242, 110], 
 
 /**
  * The picture of one question of a TaRL activity (Plan 12; core/tarl-activities.ts), as on the phone
- * (lib/screens/child_tarl.dart): the number chart, the claps and snaps, the number and play money cards, the mind map,
- * the groups of sticks, the syllable chart, the nine flash cards, the rhyming word, the first and last letters, and the
+ * (lib/screens/child_tarl.dart): the number chart, the claps and snaps, the number and play money cards, the sticks
+ * and the money added or taken away, the oral chart, the mind map, the groups of sticks, the syllable chart, the nine flash cards, the rhyming word, the first and last letters, and the
  * sentence with a wrong word. Where the child answers on the picture itself, `value` is what they have answered so far.
  */
 @Component({
@@ -71,6 +72,35 @@ const PLACES: [number, number][] = [[58, 22], [242, 22], [58, 110], [242, 110], 
             </div>
           }
         </div>
+      }
+      @case ('nine') {
+        <p class="card story">{{ it.prompt }}</p>
+        <!-- Taking away: a tap takes a stick out. Adding: a tap puts one of the new sticks in. -->
+        <div class="nine-st" role="group" [attr.aria-label]="tr('Sticks', 'Mga patpat')">
+          @for (n of range(it.op === 'take' ? 9 : 9 + (it.take ?? 0)); track n) {
+            <button type="button" [class.out]="stickOut(n)" [class.new]="n >= 9" (click)="tapStick(n)" [disabled]="off() || (it.op !== 'take' && n < 9)" [attr.aria-label]="tr('Stick ' + (n + 1), 'Patpat ' + (n + 1))" [attr.aria-pressed]="chosen().includes(n)"><i></i></button>
+          }
+        </div>
+        <p class="sum-line"><b>{{ sum(it) }}</b></p>
+      }
+      @case ('addsticks') { <ng-container [ngTemplateOutlet]="mat" /> }
+      @case ('addmoney') { <ng-container [ngTemplateOutlet]="mat" /> }
+      @case ('oral') {
+        @let ch = chart();
+        <table class="oral" [attr.aria-label]="it.prompt">
+          <thead><tr><th class="op">{{ it.op === 'take' ? '−' : '+' }}</th>@for (c of ch.cols; track c) { <th [class.hit]="c === it.take">{{ c }}</th> }</tr></thead>
+          <tbody>
+            @for (r of ch.rows; track r; let y = $index) {
+              <tr>
+                <th [class.hit]="r === it.total">{{ r }}</th>
+                @for (c of ch.cols; track c; let x = $index) {
+                  <td [class]="ch.cells[y][x]">{{ ch.cells[y][x] === 'done' ? ch.answers[y][x] : ch.cells[y][x] === 'now' ? (locked() ? it.answer : typed() || '?') : '' }}</td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+        <p class="sum-line"><b>{{ it.prompt }}</b></p>
       }
       @case ('mindmap') {
         <svg class="map" viewBox="0 0 300 132" role="img" [attr.aria-label]="it.prompt">
@@ -140,7 +170,26 @@ const PLACES: [number, number][] = [[58, 22], [242, 22], [58, 110], [242, 110], 
         }
       }
     }
+    <!-- Bundles and sticks, or play money, in their places. Adding: ten of a place change for one of the next. Taking
+         away: a tap takes one out, and one opens into ten of the place after it. The child types the answer. -->
+    <ng-template #mat>
+      @let mi = item();
+      <p class="card story">{{ mi.prompt }}</p>
+      <div class="mat" [class.cash3]="kind() === 'addmoney'">
+        @for (p of mats(); track p.v; let k = $index) {
+          <div class="mcol">
+            <span class="lab">{{ placeName(p.v) }}</span>
+            <button type="button" class="pile" [class.tapped]="mi.op === 'take'" (click)="takeOut(k)" [disabled]="off() || mi.op !== 'take' || !canTake(k)" [attr.aria-label]="p.count + ' × ' + p.v + (mi.op === 'take' ? tr(', tap to take one away', ', pindutin para mag-alis ng isa') : '')">
+              @for (x of range(p.count); track x) { <i [class]="(kind() === 'addmoney' ? 'm' + p.v : p.v === 10 ? 'bun' : 'stk') + (x >= p.first ? ' b' : '')"></i> }
+            </button>
+            @if (changeLabel(k); as cl) { <button type="button" class="swap" (click)="change(k)" [disabled]="off() || !canChange(k)">{{ cl }}</button> } @else { <span class="swap none"></span> }
+          </div>
+        }
+      </div>
+      <p class="sum-line"><b>{{ sum(mi) }}</b>@if (mi.op === 'take') { <span>{{ tr('Taken away: ', 'Inalis: ') }}{{ kind() === 'addmoney' ? '₱' : '' }}{{ gone() }}</span> }</p>
+    </ng-template>
   `,
+  imports: [NgTemplateOutlet],
   styles: `
     :host { display: flex; flex-direction: column; gap: calc(var(--u) * 10); }
     p { margin: 0; }
@@ -194,6 +243,50 @@ const PLACES: [number, number][] = [[58, 22], [242, 22], [58, 110], [242, 110], 
     .place .more, .place .less { width: 100%; min-height: calc(var(--u) * 44); padding: 0; border-radius: calc(var(--u) * 12); border: 2px solid var(--c-teal); background: var(--c-tint, #eef6f2); font-size: calc(var(--u) * 19); font-weight: 700; color: var(--c-deep); cursor: pointer; }
     .place .less { min-height: calc(var(--u) * 34); background: #fff; border-color: var(--c-soft, var(--line)); }
     .place button:disabled { opacity: .35; cursor: default; }
+
+    /* Addition and subtraction: the story, then sticks or money to work it out with. */
+    .story { font: 700 calc(var(--u) * 19) / 1.3 var(--c-title); padding-block: calc(var(--u) * 7); }
+    .nine-st { display: grid; grid-template-columns: repeat(9, 1fr); gap: calc(var(--u) * 4) calc(var(--u) * 3); padding: calc(var(--u) * 6); border-radius: calc(var(--u) * 16); background: #fff; border: 2px solid var(--c-soft, var(--line)); }
+    .nine-st button { height: calc(var(--u) * 46); padding: 0; border: 0; border-radius: calc(var(--u) * 8); background: none; display: grid; place-items: center; cursor: pointer; }
+    .nine-st i { width: calc(var(--u) * 7); height: calc(var(--u) * 40); border-radius: calc(var(--u) * 3); background: linear-gradient(90deg, #e2ad66, #b97a2e); }
+    .nine-st .new i { background: linear-gradient(90deg, #7cc0a4, #2f7d5b); }
+    .nine-st .out i { background: none; border: 2px dashed #b09a78; box-sizing: border-box; }
+    .mat { display: grid; grid-template-columns: repeat(2, 1fr); border-radius: calc(var(--u) * 16); background: #fff; border: 2px solid var(--c-soft, var(--line)); overflow: hidden; }
+    .mat.cash3 { grid-template-columns: repeat(3, 1fr); }
+    .mcol { display: grid; align-content: start; gap: calc(var(--u) * 3); padding: calc(var(--u) * 3) calc(var(--u) * 5) calc(var(--u) * 5); min-width: 0; }
+    .mcol + .mcol { border-left: 2px dashed color-mix(in srgb, var(--c-teal) 35%, #fff); }
+    .mcol .lab { text-align: center; font: 700 max(10px, calc(var(--u) * 11)) / 1.5 var(--font); letter-spacing: .04em; color: #8a5a00; white-space: nowrap; }
+    .mat .pile { display: flex; flex-wrap: wrap; align-content: flex-start; justify-content: flex-start; gap: calc(var(--u) * 4) calc(var(--u) * 3); height: calc(var(--u) * 68); padding: calc(var(--u) * 3); border: 2px solid transparent; border-radius: calc(var(--u) * 10); background: none; }
+    .mat .pile.tapped:not(:disabled) { border-color: var(--c-teal); background: var(--c-tint, #eef6f2); cursor: pointer; }
+    .pile i { flex: none; box-sizing: border-box; }
+    .pile .stk { width: calc(var(--u) * 5); height: calc(var(--u) * 26); margin-right: calc(var(--u) * 4); border-radius: calc(var(--u) * 2); background: linear-gradient(90deg, #e2ad66, #b97a2e); }
+    .pile .stk:nth-child(5n) { margin-right: calc(var(--u) * 10); }
+    .pile .stk:nth-child(10n) { margin-right: 0; }
+    .pile .bun { width: calc(var(--u) * 22); height: calc(var(--u) * 26); border-radius: calc(var(--u) * 3); background: linear-gradient(180deg, transparent 42%, #c9503f 42% 58%, transparent 58%), repeating-linear-gradient(90deg, #b97a2e 0 calc(var(--u) * 1), #e2ad66 calc(var(--u) * 1) calc(var(--u) * 4)); }
+    .pile .stk.b { background: linear-gradient(90deg, #7cc0a4, #2f7d5b); }
+    .pile .bun.b { background: linear-gradient(180deg, transparent 42%, #c9503f 42% 58%, transparent 58%), repeating-linear-gradient(90deg, #2f7d5b 0 calc(var(--u) * 1), #7cc0a4 calc(var(--u) * 1) calc(var(--u) * 4)); }
+    .pile .m100, .pile .m10, .pile .m1 { width: calc(var(--u) * 12); height: calc(var(--u) * 12); border-radius: calc(var(--u) * 2); border: 1px solid rgba(0, 0, 0, .25); }
+    .pile .m1 { width: calc(var(--u) * 11); height: calc(var(--u) * 11); border-radius: 50%; margin-inline: calc(var(--u) * .5); }
+    .pile .m100 { background: #7a5aa8; }
+    .pile .m100.b { background: #bda6dc; }
+    .pile .m10 { background: #2f7d5b; }
+    .pile .m10.b { background: #8ccbb0; }
+    .pile .m1 { background: #b5782a; }
+    .pile .m1.b { background: #e9c07a; }
+    .swap { min-height: calc(var(--u) * 34); padding: 0 calc(var(--u) * 2); border-radius: calc(var(--u) * 10); border: 2px solid var(--c-teal); background: #fff; font-size: calc(var(--u) * 13.5); font-weight: 700; color: var(--c-deep); cursor: pointer; white-space: nowrap; }
+    .swap:disabled { opacity: .35; cursor: default; }
+    .swap.none { visibility: hidden; }
+
+    /* The oral chart: the first numbers down the side, what is added or taken away along the top. */
+    .oral { width: 100%; border-collapse: separate; border-spacing: calc(var(--u) * 3); table-layout: fixed; }
+    .oral th, .oral td { height: calc(var(--u) * 31); padding: 0; text-align: center; border-radius: calc(var(--u) * 8); font: 700 calc(var(--u) * 19) var(--c-title); color: var(--ink); }
+    .oral th { background: color-mix(in srgb, var(--c-teal) 16%, #fff); }
+    .oral th.hit { background: var(--c-deep); color: #fff; }
+    .oral th.op { background: none; color: var(--c-deep); font-size: calc(var(--u) * 24); }
+    .oral td { background: #fff; box-shadow: inset 0 0 0 2px var(--c-soft, var(--line)); }
+    .oral td.done { background: color-mix(in srgb, var(--c-teal) 10%, #fff); }
+    .oral td.now { background: var(--c-sun); box-shadow: inset 0 0 0 3px var(--c-deep); }
+    .oral td.none { background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-teal) 14%, #fff); }
 
     /* The mind map: the number in the middle, its pairs around it. */
     .map { width: 100%; display: block; }
@@ -312,12 +405,79 @@ export class TarlScene implements OnInit {
     });
   });
 
+  // ---------- Addition and subtraction ----------
+  readonly sum = sumOf;
+  /** Bundles and sticks, or play money: how many lie in each place now, and how many of them are the first number's. */
+  readonly mats = signal<{ v: number; count: number; first: number }[]>([]);
+  readonly gone = signal(0);
+  readonly chart = computed(() => (this.items().length ? oralChart(this.items(), this.at()) : oralChart([this.item()], 0)));
+
+  /** Drawn as an empty place: a stick taken away, or a new one not put in yet. */
+  stickOut(n: number): boolean {
+    return this.item().op === 'take' ? this.chosen().includes(n) : n >= 9 && !this.chosen().includes(n);
+  }
+
+  /** A stick taken out, or a new one put in; a second tap takes it back. No more come out than the question says. */
+  tapStick(n: number): void {
+    if (this.off()) return;
+    const c = this.chosen();
+    if (c.includes(n)) this.chosen.set(c.filter((x) => x !== n));
+    else if (c.length < (this.item().take ?? 0)) this.chosen.set([...c, n]);
+  }
+
+  placeName(v: number): string {
+    if (this.kind() === 'addmoney') return `₱${v}`;
+    return v === 10 ? this.tr('BUNDLES OF 10', 'BIGKIS NA 10') : this.tr('STICKS', 'PATPAT');
+  }
+
+  canTake(k: number): boolean {
+    const p = this.mats()[k];
+    return p.count > 0 && this.gone() + p.v <= (this.item().take ?? 0);
+  }
+
+  takeOut(k: number): void {
+    if (this.off() || !this.canTake(k)) return;
+    const v = this.mats()[k].v;
+    this.mats.update((m) => m.map((p, i) => (i === k ? { ...p, count: p.count - 1, first: p.count - 1 } : p)));
+    this.gone.update((g) => g + v);
+  }
+
+  /** Adding: "10 → ₱10" under every place but the first. Taking away: "₱10 → 10 × ₱1" under every place but the last. */
+  changeLabel(k: number): string {
+    const m = this.mats();
+    const away = this.item().op === 'take';
+    const to = m[away ? k + 1 : k - 1];
+    if (!to) return '';
+    if (this.kind() === 'addmoney') return away ? `₱${m[k].v} → 10 × ₱${to.v}` : `10 → ₱${to.v}`;
+    return away ? this.tr('1 bundle → 10', '1 bigkis → 10') : this.tr('10 → 1 bundle', '10 → 1 bigkis');
+  }
+
+  canChange(k: number): boolean {
+    const m = this.mats();
+    return this.item().op === 'take' ? m[k].count > 0 && m[k + 1].count < 10 : m[k].count >= 10;
+  }
+
+  change(k: number): void {
+    if (this.off() || !this.canChange(k)) return;
+    const away = this.item().op === 'take';
+    const to = away ? k + 1 : k - 1;
+    this.mats.update((m) =>
+      m.map((p, i) => {
+        if (i !== k && i !== to) return p;
+        const count = p.count + (i === k ? (away ? -1 : -10) : away ? 10 : 1);
+        return { ...p, count, first: away ? count : i === k ? Math.max(0, p.first - 10) : p.first };
+      }),
+    );
+  }
+
   constructor() {
     inject(DestroyRef).onDestroy(() => this.stop());
   }
 
   ngOnInit(): void {
     this.value.set('');
+    const places = sumPlaces(this.kind());
+    this.mats.set(matStart(this.kind(), this.item()).map((m, i) => ({ v: places[i], ...m })));
     // Clap & Snap starts by itself, as the teacher would.
     if (this.kind() === 'clap' && !this.locked()) this.later(() => void this.play(), 500);
   }
