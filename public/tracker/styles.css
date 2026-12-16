@@ -269,6 +269,34 @@ table.grid { border-collapse: separate; border-spacing: 0; table-layout: fixed; 
 .grid td.an { text-align: left; padding: 0 12px; color: var(--ink-2); text-overflow: ellipsis; }
 .grid td.an.empty { color: #a3ada8; }
 .grid tfoot td.lvt { text-align: left; padding: 0 12px; font-weight: 400; }
+/* Moves (Plan 14, step 8): the last one in the sheet, all of them in a pop-up, and a card in the Summary. */
+.grid td.mvc { text-align: left; padding: 0 4px; }
+.mvb { display: flex; align-items: center; gap: 7px; width: 100%; height: 30px; padding: 0 8px; border-radius: 8px; font-size: 13.5px; color: var(--ink); text-align: left; }
+.mvb:hover { background: var(--accent-tint); }
+.mvb.empty { color: #7f8a85; gap: 5px; }
+.mvb.empty svg.i { width: 14px; height: 14px; color: #a3ada8; }
+.mvb.empty:hover { color: var(--accent); }
+.mvb.empty:hover svg.i { color: var(--accent); }
+.mvt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mvd { flex: none; font-size: 12px; color: var(--muted); }
+.mvk { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--accent-tint); color: var(--accent); }
+.mvk svg.i { width: 13px; height: 13px; stroke-width: 2.4; }
+.mvk.up { background: var(--good-bg); color: var(--up); }
+.mvk.down { background: var(--bad-bg); color: var(--bad); }
+.grid tr.gone .mvb { color: var(--faint); }
+.mvl { display: grid; margin-top: 14px; border-top: 1px solid var(--line); }
+.mvi { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.mvi .mvk { width: 26px; height: 26px; }
+.mvi > div { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.mvi b { font-size: 14.5px; line-height: 1.35; color: var(--ink); }
+.mvi .ar { color: var(--muted); font-weight: 400; }
+.mvi div > span { font-size: 13px; color: var(--muted); }
+.mvi .nt { color: var(--ink-2); }
+.mvline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; font-size: 14px; color: var(--ink-2); }
+.mvline > span { flex: 1 1 190px; }
+.mvto { display: inline-flex; align-items: center; gap: 7px; }
+.st.mvs td.note { white-space: normal; min-width: 180px; max-width: 360px; color: var(--ink-2); }
+.st th.gl { border-left: 1px solid var(--line-strong); }
 /* Scores (Arts & Dance's questions, Basic Computer's areas): a number per cell, typed in; AHA's sums beside them. */
 .grid.sco th.lh { white-space: normal; line-height: 1.2; font-size: 12px !important; vertical-align: bottom; }
 .grid.sco th.l2 { text-align: center !important; }
@@ -335,7 +363,8 @@ table.grid { border-collapse: separate; border-spacing: 0; table-layout: fixed; 
 .pempty .btn { margin-top: 14px; }
 
 /* ---------- summary, CDT and change history: cards on the wave background ---------- */
-.page { display: grid; gap: 12px; align-content: start; padding-bottom: 8px; }
+/* One column that never grows with a wide table: the table scrolls inside its card instead. */
+.page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; padding-bottom: 8px; }
 .card { background: #fff; border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-raise); }
 .sumhead h2, .cdt-head h2 { font: 700 22px/1.15 var(--serif); color: var(--title); letter-spacing: -.01em; }
 .sumhead p, .cdt-head p { font-size: 13.5px; color: var(--muted); margin-top: 4px; }
@@ -367,6 +396,11 @@ table.st { border-collapse: collapse; width: 100%; font-size: 13.5px; }
 .st tr.tot td { font-weight: 700; background: var(--surface-2); border-bottom: 0; }
 .st .lvh { display: inline-flex; align-items: center; gap: 5px; white-space: normal; line-height: 1.2; text-align: left; }
 .st .lvh i { width: 9px; height: 9px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px rgba(15, 82, 65, .18); }
+/* A level as a column heading: the program on its own line, the level's name under it. */
+.st th .lvh { align-items: flex-start; }
+.st th .lvh i { margin-top: 3px; }
+.st th .lvh > span { min-width: 78px; }
+.st th .lp { display: block; }
 .st td.P { color: var(--good); } .st td.E { color: var(--warn); } .st td.A { color: var(--bad); }
 .rate { display: inline-flex; align-items: center; gap: 10px; }
 .rbar { width: 90px; height: 8px; border-radius: 99px; background: #e8ece9; overflow: hidden; }
@@ -467,6 +501,13 @@ table.st { border-collapse: collapse; width: 100%; font-size: 13.5px; }
 .menu .mi.mute svg.i { color: var(--muted); }
 .menu .sep { height: 1px; background: var(--line); margin: 5px 6px; }
 .menu .lv i { width: 11px; height: 11px; }
+/* Reading's levels in a Pagbasa tracker's level menu: folded, for the few who moved on to Reading (Plan 14, step 6). */
+.menu { max-height: calc(100vh - 16px); overflow: auto; overscroll-behavior: contain; }
+.menu .mmore svg.i { width: 13px; height: 13px; margin: 0 -1px; transition: transform .15s ease; }
+.menu .mmore[aria-expanded="true"] svg.i { transform: rotate(180deg); }
+.menu .mreads[hidden] { display: none; }
+.lp { color: var(--muted); font-weight: 400; }
+.menu .mi.on .lp, .st .lp { color: inherit; }
 
 .scrim { position: fixed; inset: 0; z-index: 45; background: rgba(20, 27, 24, .45); backdrop-filter: blur(2px); }
 .dialog {
@@ -548,6 +589,9 @@ table.st { border-collapse: collapse; width: 100%; font-size: 13.5px; }
   .dialog .ft { margin: 20px -18px 0; padding: 12px 18px; }
   .dialog .row2, .dialog .row3 { grid-template-columns: 1fr; }
   .keys { grid-template-columns: 1fr; }
+  /* Rounds to compare: three equal choices with their names on two lines, as wide as the card. */
+  .tc-h.row .seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: 100%; border-radius: 16px; }
+  .tc-h.row .seg button { height: auto; min-height: 44px; padding: 6px 8px; border-radius: 13px; line-height: 1.3; white-space: normal; }
 }
 @media (pointer: coarse) {
   .btn.sm { min-height: 44px; }

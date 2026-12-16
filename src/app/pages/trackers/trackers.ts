@@ -5,10 +5,13 @@ import { Subscription } from 'rxjs';
 import { api, ApiError, apiMode, OFFLINE_MESSAGE } from '../../core/api';
 import { AuthService } from '../../core/auth.service';
 import { Confirm } from '../../core/confirm';
+import { DataService } from '../../core/data.service';
+import { Move, MoveOptions, MoveSaved, RowPlace } from '../../core/literacy';
 import { describeError, Processing, ProcessError } from '../../core/processing';
 import { TRACKER_TYPES, typeInfo, typeKeyOf } from '../../core/tracker-types';
 import { downloadBlob } from '../../core/xlsx';
 import { FormDialog } from '../../shared/form-dialog';
+import { MoveDialog } from '../../shared/move-dialog';
 import { WaveBand } from '../../shared/wave-band';
 import { WaveBg } from '../../shared/wave-bg';
 import { FamilyPick, NewTracker } from './new-tracker';
@@ -36,6 +39,8 @@ interface TrackerFull extends TrackerSummary {
   schoolYear?: string | null;
   /** The months under its round headings (Plan 13, step 16): the administrator's for its program and year, else AHA's. */
   rounds?: Record<string, string> | null;
+  /** Recorded moves by class sheet, newest first (Plan 14, step 8). */
+  moves?: Record<string, Move[]>;
   data: unknown;
 }
 type SaveState = 'saved' | 'saving' | 'error';
@@ -48,7 +53,7 @@ type SaveState = 'saved' | 'saving' | 'error';
  */
 @Component({
   selector: 'pl-trackers',
-  imports: [DatePipe, RouterLink, FormDialog, WaveBand, WaveBg, NewTracker, TrackerLinks],
+  imports: [DatePipe, RouterLink, FormDialog, MoveDialog, WaveBand, WaveBg, NewTracker, TrackerLinks],
   template: `
     <header class="topbar">
       <pl-wave-band variant="bar" />
@@ -210,6 +215,10 @@ type SaveState = 'saved' | 'saving' | 'error';
           <button type="button" class="btn btn-primary" (click)="enrol(ed)" [disabled]="!finPick() || finBusy()">{{ finBusy() ? 'Enrolling…' : 'Enrol' }}</button>
         </div>
       </pl-form-dialog>
+    }
+    @if (moving(); as m) {
+      <!-- Up a level, or to another program (Plan 14, step 8): kept with the child, and shown in the sheet. -->
+      <pl-move-dialog [who]="{ target: m.target }" [options]="m.options" [place]="m.cls" (saved)="moved($event)" (closed)="moving.set(null)" />
     }
     @if (addingParents(); as ap) {
       <!-- ABKS and Suporta Eskwela Club: Super Parents from the center's family records (Plan 13, step 12). -->
@@ -395,6 +404,9 @@ export class Trackers implements OnInit, OnDestroy {
   readonly finBusy = signal(false);
   readonly finError = signal('');
   readonly redoLabel = signal('');
+  /** The row whose move is being recorded, with what can be chosen for it. */
+  readonly moving = signal<{ target: RowPlace; cls: string; options: MoveOptions } | null>(null);
+  private readonly data = inject(DataService);
   /** ABKS and Suporta Eskwela Club: the sheet asked for Super Parents from the family records (Plan 13, step 12). */
   readonly addingParents = signal<{ section: string; have: string[]; room: number; abks: boolean } | null>(null);
   readonly parentList = signal<FamilyPick[] | null>(null);
@@ -482,6 +494,10 @@ export class Trackers implements OnInit, OnDestroy {
       this.modalOpen.set(!!e.data.open);
     } else if (e.data.type === 'contacts') {
       void this.sendContacts(e.data.lids);
+    } else if (e.data.type === 'move') {
+      void this.openMove(e.data);
+    } else if (e.data.type === 'moveRemove') {
+      void this.takeBack(e.data);
     } else if (e.data.type === 'assess') {
       void this.assess(e.data);
     } else if (e.data.type === 'change') {
@@ -565,7 +581,7 @@ export class Trackers implements OnInit, OnDestroy {
    */
   @HostListener('document:keydown', ['$event'])
   passKey(e: KeyboardEvent): void {
-    if (this.state() !== 'ready' || this.creating()) return;
+    if (this.state() !== 'ready' || this.creating() || this.moving()) return;
     const t = e.target as HTMLElement | null;
     if (t?.closest('input, textarea, select, dialog, [contenteditable="true"]')) return;
     const mod = e.ctrlKey || e.metaKey;
@@ -641,6 +657,40 @@ export class Trackers implements OnInit, OnDestroy {
       this.finError.set(err instanceof ApiError || err instanceof ProcessError ? err.message : OFFLINE_MESSAGE);
     } finally {
       this.finBusy.set(false);
+    }
+  }
+
+  private post(message: object): void {
+    this.frame()?.nativeElement.contentWindow?.postMessage(message, location.origin);
+  }
+
+  /** "Record a move" on an achiever: the latest changes are saved first, so the server has the row as it is. */
+  private async openMove(d: { section: unknown; row: unknown; sur: unknown; first: unknown; cls: unknown }): Promise<void> {
+    const t = this.current();
+    if (!t || this.moving()) return;
+    const target: RowPlace = { trackerId: t.id, sheet: String(d.section), row: Number(d.row), sur: String(d.sur ?? ''), first: String(d.first ?? '') };
+    try {
+      if (!(await this.settle())) throw new ProcessError('The latest changes are not saved yet. Try again in a moment.');
+      this.moving.set({ target, cls: String(d.cls ?? ''), options: await this.data.moveOptions({ target }) });
+    } catch (err) {
+      this.post({ type: 'moveError', text: describeError(err) });
+    }
+  }
+
+  /** Saved: the sheet shows the move, and greys the row when it went to another program. */
+  moved(saved: MoveSaved): void {
+    const { target } = this.moving()!;
+    this.post({ type: 'moved', section: target.sheet, row: target.row, sur: target.sur, first: target.first, move: saved.move, out: saved.row });
+  }
+
+  /** A move recorded by mistake is taken back (the sheet asked first). */
+  private async takeBack(d: { id: unknown; section: unknown; row: unknown; sur: unknown; first: unknown }): Promise<void> {
+    try {
+      if (!(await this.settle())) throw new ProcessError('The latest changes are not saved yet. Try again in a moment.');
+      const r = await this.data.removeMove(String(d.id));
+      this.post({ type: 'moveRemoved', id: r.id, back: r.back, section: d.section, row: d.row, sur: d.sur, first: d.first });
+    } catch (err) {
+      this.post({ type: 'moveError', text: describeError(err) });
     }
   }
 
@@ -779,7 +829,7 @@ export class Trackers implements OnInit, OnDestroy {
     // From the Trackers page: the class sheet to open (?section=, "sum" is the Summary) and "Continue marking" (?mark=1).
     const q = this.route.snapshot.queryParamMap;
     const open = q.has('section') ? { section: q.get('section'), mark: q.get('mark') === '1' } : null;
-    win.postMessage({ type: 'load', doc: t.data, me: { name: this.auth.user()?.name ?? '' }, open, rounds: t.rounds ?? null }, location.origin);
+    win.postMessage({ type: 'load', doc: t.data, me: { name: this.auth.user()?.name ?? '' }, open, rounds: t.rounds ?? null, moves: t.moves ?? {} }, location.origin);
     this.state.set('ready');
     // Once used, the address loses them: opening the page again starts as usual.
     if (open) void this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });

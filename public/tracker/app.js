@@ -16,15 +16,16 @@
     window.addEventListener('message', (e) => {
       if (e.origin !== location.origin || !e.data || e.data.type !== 'load' || started) return;
       started = true;
-      start(e.data.doc, e.data.me, e.data.open, e.data.rounds);
+      start(e.data.doc, e.data.me, e.data.open, e.data.rounds, e.data.moves);
     });
     parent.postMessage({ type: 'ready' }, location.origin);
-  } else start(null, null, null, null);
+  } else start(null, null, null, null, null);
 
   // OPEN (from the portal's Trackers page or the dashboard): the class sheet to open first ("sum" is the Summary, "home"
   // the For Home Visitation list), and whether to start marking today straight away ("Continue marking").
-  // MONTHS_IN: the months under the round headings (Plan 13, step 16).
-  function start(DOC, MEINFO, OPEN, MONTHS_IN) {
+  // MONTHS_IN: the months under the round headings (Plan 13, step 16). MOVES_IN: the moves recorded for its achievers
+  // (Plan 14, step 8), by class sheet, newest first.
+  function start(DOC, MEINFO, OPEN, MONTHS_IN, MOVES_IN) {
   const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   // AHA's level lists ("📊 Data Validation"): reading (TaRL Reading and Pagbasa) and numeracy.
@@ -34,7 +35,6 @@
   // AHA's Filipino names for the reading levels (Q12), shown on Pagbasa trackers. The saved values stay
   // AHA's English names, as in AHA's own sheet, so the export and the other trackers read the same.
   const FIL_LEVELS = { Beginner: 'Beginner', Letter: 'Titik', Word: 'Salita', Paragraph: 'Maikling Talata', 'Short Story': 'Maikling Kwento', 'Short Story w/ Comprehension': 'Maikling Kwento na may Pang-unawa' };
-  let lvName = (v) => v;
   const ROUND = { bl: 'Baseline', ml: 'Midline', el: 'Endline' };
   // The months under the round headings (Plan 13, step 16): the administrator's for the program and school year, sent
   // with the tracker, else AHA's usual months (Q13). On screen only: the export keeps AHA's own headings.
@@ -43,6 +43,8 @@
   // How an achiever left the class (Plan 13, step 17; AHA's Q24), each with the day and the reason. A row with a day
   // and no status is Dropped, as before.
   const OUT = { dropped: 'Dropped', withdrawn: 'Withdrawn', inactive: 'Inactive' };
+  // Moved to another program (Plan 14, step 8): comes with a recorded move, never picked as a status.
+  const OUT_ALL = { ...OUT, moved: 'Moved' };
   // AHA's reasons for Excused and Absent (their answer to Q6). Marks made earlier keep the reason they have.
   const REASONS = ['Sick', 'Relocated', 'Schedule Conflict', 'Weather', 'Employment', 'Unavailability of Parents', 'Transportation'];
   // AHA's own CDT dropdown lists (Sunrise "Copy of CDT").
@@ -114,7 +116,6 @@
   };
   const TODAY = DS === 'example' ? '2026-12-02' : localIso(new Date());
   if (/numeracy/i.test(RAW.program || '')) LEVELS = NUM_LEVELS;
-  else if (/pagbasa/i.test(RAW.program || '')) lvName = (v) => FIL_LEVELS[v] || v;
   // Each program keeps what AHA's own file for it keeps (Plan 13): the TaRL programs and Alpabasa their levels, Arts and
   // Dance their scores, Basic Computer its areas at Baseline and Endline, Digital Lipad attendance and anecdotes.
   const PROG = RAW.program || '';
@@ -137,6 +138,23 @@
   // when no level was given before they left. It is worked out from their status and never kept as a level, so AHA's file
   // says No Assessment for them: its lists have no "Withdrawn".
   const WD = 'Withdrawn';
+  // AHA's two literacy programs have the same six levels, so a level says its program (Plan 14, step 6; AHA's point 6):
+  // "Pagbasa – Titik", "Reading – Letter". A Pagbasa tracker can also have a Reading level at Midline and Endline, for a
+  // child who moved on to Reading. It is kept as BWSM writes it in AHA's sheet, "Reading - Letter"; AHA's own list on that
+  // sheet has no such choice, so the export says No Assessment there and tells the teacher.
+  const LIT = KIND !== 'tarl' ? '' : /pagbasa/i.test(PROG) ? 'Pagbasa' : /reading/i.test(PROG) ? 'Reading' : '';
+  const onReading = (l) => `Reading - ${l}`;
+  /** What a level cell says: its program (TaRL Pagbasa and Reading only) and AHA's level. Null when it has no level. */
+  function levelOf(v) {
+    const on = LIT === 'Pagbasa' ? /^Reading\s*[-–]\s*(.+)$/.exec(v || '') : null, l = on ? on[1].trim() : v;
+    return LEVELS.includes(l) ? { p: on ? 'Reading' : LIT, l } : null;
+  }
+  /** Its step on the way up: after the last Pagbasa level comes Reading – Beginner, as in BWSM's tracker. -1: no level. */
+  const rung = (v) => { const x = levelOf(v); return x ? LEVELS.indexOf(x.l) + (LIT === 'Pagbasa' && x.p === 'Reading' ? LEVELS.length : 0) : -1; };
+  const lvText = (p, l) => (p ? `${p} – ${p === 'Pagbasa' ? FIL_LEVELS[l] || l : l}` : l);
+  const lvName = (v) => { const x = levelOf(v); return x ? lvText(x.p, x.l) : v; };
+  /** The same with the program in grey, so the level itself stands out. */
+  const lvHtml = (v) => { const x = levelOf(v); return x && x.p ? `<span class="lp">${x.p} – </span>${esc(lvText(x.p, x.l).slice(x.p.length + 3))}` : esc(lvName(v)); };
   // The level-progress columns: TaRL's three, Alpabasa's one (BL – EL).
   const PAIRS = KIND === 'alpabasa' ? [['bl', 'el', 'BL – EL', 'Baseline to Endline']]
     : [['bl', 'ml', 'BL – ML', 'Baseline to Midline'], ['ml', 'el', 'ML – EL', 'Midline to Endline'], ['bl', 'el', 'BL – EL', 'the whole year']];
@@ -244,7 +262,9 @@
         rows: s.rows.map((r) => ({
           sur: r.sur, first: r.first, mi: r.mi, marks: fullMarks(s, r), notes: r.notes, bl: r.bl, ml: r.ml, el: r.el, anec: r.anec,
           ...(r.sc && r.sc.some((v) => v != null) ? { sc: r.sc } : {}), ...(r.rec ? { rec: r.rec } : {}),
-          ...(r.joined ? { joined: r.joined } : {}), ...(r.left ? { left: r.left, ...(OUT[r.out] ? { out: r.out } : {}), ...(r.why ? { why: r.why } : {}) } : {}),
+          ...(r.joined ? { joined: r.joined } : {}), ...(r.left ? { left: r.left, ...(OUT_ALL[r.out] ? { out: r.out } : {}), ...(r.why ? { why: r.why } : {}) } : {}),
+          // Back in the class after a move: said on purpose, so a page left open since before the move cannot undo it.
+          ...(r.back && !r.left ? { back: true } : {}),
           ...(r.lid ? { lid: r.lid } : {}),
           // Added with "+ Add achiever" on a linked class sheet: the server makes them a child of the class (Plan 02).
           ...(r.add && !r.lid && s.classId ? { add: true } : {}),
@@ -284,7 +304,7 @@
           const r = Array.isArray(names) ? rowAt(s, i, names[i]?.[0], names[i]?.[1] ?? '') : s.rows[i];
           if (r && !r.lid) { r.lid = lid; delete r.add; }
         });
-        for (const r of s.rows) if (r.lid) delete r.add;
+        for (const r of s.rows) { if (r.lid) delete r.add; delete r.back; }
       }
       lastDoc = JSON.stringify(toDoc());
     });
@@ -327,6 +347,62 @@
         asked.forEach((l) => { CONTACTS[l] = got[l] && typeof got[l] === 'object' ? got[l] : null; });
       }
       if (S.tab === 'home') render();
+    });
+  }
+
+  // ------------------------------------------------------------------ moves (Plan 14, step 8; AHA's point 7)
+  // Up a level, or to another program, with the date, from and to, and a note. They are kept on the server with the child,
+  // not in the tracker's document, so the portal's own "Record a move" form saves them and tells this page.
+  const CAN_MOVE = DS === 'server' && !MEAL;
+  const MOVES = {};
+  for (const [k, list] of Object.entries(MOVES_IN && typeof MOVES_IN === 'object' ? MOVES_IN : {})) if (Array.isArray(list)) MOVES[k] = list.slice();
+  /** A row's moves, newest first: its child's, or the ones kept by its name while it is no child in Students yet. */
+  const movesOf = (s, r) => (MOVES[s.key] || []).filter((m) => (m.learnerId ? m.learnerId === r.lid : sameName(r, m.sur, m.first)));
+  const placeText = (program, cls) => [program, cls].filter(Boolean).join(' · ');
+  const moveFrom = (m) => (m.kind === 'level' ? lvText(m.fromProgram, m.fromLevel) : placeText(m.fromProgram, m.fromClass));
+  const moveTo = (m) => (m.kind === 'level' ? lvText(m.toProgram, m.toLevel) : placeText(m.toProgram, m.toClass));
+  /** up, down or over (to another program). */
+  const moveWay = (m) => {
+    const step = (p, l) => (p === 'Reading' ? READ_LEVELS.length : 0) + READ_LEVELS.indexOf(l);
+    return m.kind !== 'level' ? 'over' : step(m.toProgram, m.toLevel) > step(m.fromProgram, m.fromLevel) ? 'up' : 'down';
+  };
+  const moveIcon = (m) => `<span class="mvk ${moveWay(m)}">${ic({ up: 'up', down: 'dn', over: 'right' }[moveWay(m)])}</span>`;
+  /** Asks the portal for its "Record a move" form for this row. */
+  function askMove(i) {
+    const s = sec(), r = s.rows[i];
+    hideFloating();
+    parent.postMessage({ type: 'move', section: S.tab, row: i, sur: r.sur, first: r.first, name: fullName(r), cls: s.name }, location.origin);
+  }
+  if (CAN_MOVE) {
+    // Saved: the row keeps its move, and is greyed from that day when it went to another program. That is already kept on
+    // the server, so Undo does not go back past it.
+    window.addEventListener('message', (e) => {
+      if (e.origin !== location.origin || !e.data || e.data.type !== 'moved' || !e.data.move) return;
+      const s = S.secs[e.data.section], r = rowAt(s, e.data.row, e.data.sur, e.data.first), m = e.data.move, out = e.data.out;
+      if (!r) return;
+      MOVES[s.key] = [m, ...(MOVES[s.key] || [])].sort((a, b) => b.date.localeCompare(a.date));
+      if (out) {
+        r.left = out.left; r.out = 'moved'; r.why = out.why;
+        delete r.back;
+        UNDO.length = 0; REDO.length = 0;
+      }
+      log(`${fullName(r)} moved from ${moveFrom(m)} to ${moveTo(m)} on ${long(m.date)}`, s.name, { kind: 'moved' });
+      save(); render();
+      toast(`${r.first}: moved to ${moveTo(m)}.`);
+    });
+    // Taken back (recorded by mistake): the row is in the class again when its place there is open again.
+    window.addEventListener('message', (e) => {
+      if (e.origin !== location.origin || !e.data || e.data.type !== 'moveRemoved') return;
+      const s = S.secs[e.data.section], r = rowAt(s, e.data.row, e.data.sur, e.data.first);
+      const m = (MOVES[e.data.section] || []).find((x) => x.id === e.data.id);
+      for (const k of Object.keys(MOVES)) MOVES[k] = MOVES[k].filter((x) => x.id !== e.data.id);
+      if (r && e.data.back && r.out === 'moved') { delete r.left; delete r.out; delete r.why; UNDO.length = 0; REDO.length = 0; }
+      if (r && m) log(`${fullName(r)}: the move to ${moveTo(m)} on ${long(m.date)} was taken back`, s.name, { kind: 'moved' });
+      save(); render();
+      toast('The move was taken back.');
+    });
+    window.addEventListener('message', (e) => {
+      if (e.origin === location.origin && e.data && e.data.type === 'moveError') toast(String(e.data.text || 'That did not work. Try again.'));
     });
   }
 
@@ -402,16 +478,16 @@
   const leftOf = (r) => r.left || (KIND === 'tarl' && r.ml === 'Dropped' ? TODAY : '');
   const inClass = (r, iso) => (!r.joined || iso >= r.joined) && (!leftOf(r) || iso < leftOf(r));
   const dropped = (r) => !!leftOf(r) && leftOf(r) <= TODAY;
-  /** How the achiever left: dropped, withdrawn or inactive ('' while in the class). */
-  const outOf = (r) => (!leftOf(r) ? '' : r.left && OUT[r.out] ? r.out : 'dropped');
-  const outLabel = (r) => OUT[outOf(r)] || '';
+  /** How the achiever left: dropped, withdrawn, inactive or moved ('' while in the class). */
+  const outOf = (r) => (!leftOf(r) ? '' : r.left && OUT_ALL[r.out] ? r.out : 'dropped');
+  const outLabel = (r) => OUT_ALL[outOf(r)] || '';
   /** A round's level as it shows: the one given, or Withdrawn for a child withdrawn before one was given. */
   const lvOf = (r, f) => (HAS_LEVELS && f !== 'bl' && (!r[f] || r[f] === 'No Assessment') && dropped(r) && outOf(r) === 'withdrawn' ? WD : r[f]);
   /** "2 dropped · 1 withdrawn": the rows out of the class by today. */
   function outText(rows) {
-    const n = { dropped: 0, withdrawn: 0, inactive: 0 };
+    const n = { dropped: 0, withdrawn: 0, inactive: 0, moved: 0 };
     rows.forEach((r) => { if (dropped(r)) n[outOf(r)]++; });
-    return Object.keys(n).filter((k) => n[k]).map((k) => `${n[k]} ${OUT[k].toLowerCase()}`).join(' · ');
+    return Object.keys(n).filter((k) => n[k]).map((k) => `${n[k]} ${OUT_ALL[k].toLowerCase()}`).join(' · ');
   }
   const setMark = (s, i, k, m) => { const r = s.rows[i]; r.marks = r.marks.slice(0, k) + m + r.marks.slice(k + 1); };
   // CDT "Section" can name more than one class ("Sampaguita A and B").
@@ -439,7 +515,7 @@
   const blankPast = (s) => s.dates.map((_, k) => k).filter((k) => colState(s, k) === 'blank');
   const noRecords = (s, r) => ![...fullMarks(s, r)].some((m) => m !== '.') && !r.anec && !Object.keys(r.notes || {}).length
     && ['bl', 'ml', 'el'].every((f) => !r[f] || r[f] === 'No Assessment' || OUT_LEVELS.includes(r[f]))
-    && !(r.sc || []).some((v) => v != null) && !r.rec && !Object.values(r.as || {}).some(Boolean);
+    && !(r.sc || []).some((v) => v != null) && !r.rec && !Object.values(r.as || {}).some(Boolean) && !movesOf(s, r).length;
   // Absences in a row, counting only class days that have marks. AHA's rule (Q17) counts Excused and Absent alike.
   function streak(s, r) {
     let n = 0;
@@ -465,7 +541,7 @@
       if (r[b] === 'No Assessment' && (r[a] === 'No Assessment' || LEVELS.includes(r[a]))) return ['N/A', 'Not Applicable'];
       if (r[a] === 'No Assessment' && LEVELS.includes(r[b])) return ['0', '→ Retained'];
     } else if (r[a] === 'Dropped' || r[b] === 'Dropped') return ['N/A', 'Not Applicable'];
-    const ia = LEVELS.indexOf(r[a]), ib = LEVELS.indexOf(r[b]);
+    const ia = rung(r[a]), ib = rung(r[b]);
     if (ia < 0 || ib < 0) return null;
     const d = ib - ia;
     return [String(d), d > 0 ? '↑ Increased' : d === 0 ? '→ Retained' : '↓ Decreased'];
@@ -584,8 +660,8 @@
   // Alpabasa's three levels take every other step of the ramp, so they stay as far apart.
   const lvHex = (k) => (KIND === 'alpabasa' ? LVHEX[[1, 3, 5][k]] : LVHEX[k]);
   function lvCell(v) {
-    const k = LEVELS.indexOf(v);
-    if (k >= 0) return `<span class="lv"><i style="background:${lvHex(k)}"></i><span>${esc(lvName(v))}</span></span>`;
+    const x = levelOf(v);
+    if (x) return `<span class="lv"><i style="background:${lvHex(LEVELS.indexOf(x.l))}"></i><span>${lvHtml(v)}</span></span>`;
     if (OUT_LEVELS.includes(v) || v === WD) return `<span class="lv drop"><i></i><span>${esc(v)}</span></span>`;
     if (!v || v === 'No Assessment') return `<span class="lv none">—${ic('down', 'car')}</span>`;
     return `<span class="lv"><span>${esc(v)}</span></span>`;
@@ -598,15 +674,24 @@
     return d > 0 ? `<span class="pg up">${ic('up')}+${d} Increased</span>` : d === 0 ? `<span class="pg kept">${ic('right')}0 Retained</span>`
       : `<span class="pg down">${ic('dn')}−${-d} Decreased</span>`;
   }
+  /** The Moves cell: the last move (to where, or from where into this class) and its day; a click lists them all. */
+  function moveCell(s, r, i) {
+    const list = movesOf(s, r), m = list[0];
+    if (!m) return `<td class="mvc mstart">${dropped(r) ? '<span class="c-faint">—</span>' : `<button class="mvb empty" data-mvs="${i}" title="Up a level, or to another program">${ic('plus')}Record a move</button>`}</td>`;
+    const here = m.kind === 'program' && m.toClassId && m.toClassId === s.classId;
+    return `<td class="mvc mstart"><button class="mvb" data-mvs="${i}" title="${esc(`${moveFrom(m)} → ${moveTo(m)}`)}">${moveIcon(m)}<span class="mvt">${esc(here ? `From ${moveFrom(m)}` : moveTo(m))}</span>`
+      + `<span class="mvd">${short(m.date)}${list.length > 1 ? ` · ${list.length}` : ''}</span></button></td>`;
+  }
   function renderLev(s) {
     if (!HAS_LEVELS) return renderScores(s);
     const NW = nameCols();
-    const LVW = 178, PGW = 184, ANW = 290;
+    const LVW = LIT === 'Pagbasa' ? 236 : LIT ? 216 : 178, PGW = 184, MVW = 262, ANW = 290;
     const band = fzCell(0, 'grp', "Achiever's Name", 'th', '', NW.length) + '<th colspan="2" class="grp mstart">Attendance</th>'
-      + `<th colspan="${ROUNDS.length}" class="grp mstart">Learning level</th><th colspan="${PAIRS.length}" class="grp mstart">Learning progress</th><th class="mstart"></th><th class="fill"></th>`;
+      + `<th colspan="${ROUNDS.length}" class="grp mstart">Learning level</th><th colspan="${PAIRS.length}" class="grp mstart">Learning progress</th>${CAN_MOVE ? '<th class="mstart"></th>' : ''}<th class="mstart"></th><th class="fill"></th>`;
     const cols = nameHead() + '<th class="l2 mstart">No. of days<br>present</th><th class="l2">Equivalent<br>percentage</th>'
       + ROUNDS.map((f, j) => `<th class="lh${j === 0 ? ' mstart' : ''}"${j === 0 ? ' id="blHead"' : ''}>${ROUND[f]}<small>${esc(MONTHS_OF[f])}</small></th>`).join('')
       + PAIRS.map(([, , t, sub], j) => `<th class="lh${j === 0 ? ' mstart' : ''}">${t}<small>${sub}</small></th>`).join('')
+      + (CAN_MOVE ? `<th class="lh mstart">Moves<small>${LIT ? 'up a level, or to another program' : 'to another program'}</small></th>` : '')
       + '<th class="lh mstart">Anecdote</th><th class="fill"></th>';
     const body = s.rows.map((r, i) => {
       const gone = dropped(r), selF = (f) => (SEL && SEL.r === i && SEL.f === f ? ' sel' : '');
@@ -615,11 +700,14 @@
       tr += `<td class="calc mstart">${pres(r)}<span class="of"> / ${dn}</span></td><td class="calc">${dn ? `<span class="${gone ? 'c-faint' : rateCls(v)}">${pct2(v)}</span>` : '<span class="c-faint">—</span>'}</td>`;
       tr += ROUNDS.map((f, j) => `<td class="lvc ed${j === 0 ? ' mstart' : ''}${selF(f)}" data-r="${i}" data-f="${f}" title="${ROUND[f]}: click, or type 1 to ${LEVELS.length}">${lvCell(lvOf(r, f))}</td>`).join('');
       tr += PAIRS.map(([a, b], j) => `<td class="pgc${j === 0 ? ' mstart' : ''}">${pgCell(prog(r, a, b))}</td>`).join('');
+      if (CAN_MOVE) tr += moveCell(s, r, i);
       tr += `<td class="an ed mstart${selF('anec')}${r.anec ? '' : ' empty'}" data-r="${i}" data-f="anec" title="${esc(r.anec || 'Click to add an anecdote')}">${r.anec ? esc(r.anec) : 'Add an anecdote'}</td><td class="fill"></td>`;
       return `<tr${gone ? ' class="gone"' : ''}>${tr}</tr>`;
     }).join('');
     const totalP = s.rows.reduce((a, r) => a + pres(r), 0), sumDen = s.rows.reduce((a, r) => a + den(s, r), 0), secRate = sumDen ? (totalP / sumDen) * 100 : 0;
-    const rec = (f) => `${s.rows.filter((r) => LEVELS.includes(r[f])).length} of ${s.rows.filter((r) => !OUT_LEVELS.includes(r[f]) && lvOf(r, f) !== WD).length} recorded`;
+    // An achiever who moved away has no level to wait for in the rounds after.
+    const awaited = (r, f) => rung(r[f]) >= 0 || !(OUT_LEVELS.includes(r[f]) || lvOf(r, f) === WD || (dropped(r) && outOf(r) === 'moved'));
+    const rec = (f) => `${s.rows.filter((r) => rung(r[f]) >= 0).length} of ${s.rows.filter((r) => awaited(r, f)).length} recorded`;
     const moved = (a, b) => {
       const x = [0, 0, 0];
       for (const r of s.rows) { const p = prog(r, a, b); if (p && p[1] !== 'Not Applicable') x[+p[0] > 0 ? 0 : +p[0] === 0 ? 1 : 2]++; }
@@ -627,8 +715,8 @@
     };
     const foot = `<tr>${fzCell(0, 'lab', 'This class', 'td', '', NW.length)}<td class="mstart">${totalP}</td><td><span class="${rateCls(secRate)}">${pct2(secRate)}</span></td>`
       + ROUNDS.map((f, j) => `<td class="lvt${j === 0 ? ' mstart' : ''}">${rec(f)}</td>`).join('')
-      + PAIRS.map(([a, b], j) => `<td class="lvt${j === 0 ? ' mstart' : ''}">${moved(a, b)}</td>`).join('') + '<td class="mstart"></td><td class="fill"></td></tr>';
-    const widths = NW.concat(RW, ROUNDS.map(() => LVW), PAIRS.map(() => PGW), [ANW]);
+      + PAIRS.map(([a, b], j) => `<td class="lvt${j === 0 ? ' mstart' : ''}">${moved(a, b)}</td>`).join('') + `${CAN_MOVE ? '<td class="mstart"></td>' : ''}<td class="mstart"></td><td class="fill"></td></tr>`;
+    const widths = NW.concat(RW, ROUNDS.map(() => LVW), PAIRS.map(() => PGW), CAN_MOVE ? [MVW] : [], [ANW]);
     return `<table class="grid lev" style="width:${widths.reduce((a, b) => a + b, 0)}px"><colgroup>${widths.map((w) => `<col style="width:${w}px">`).join('')}<col></colgroup>
       <thead><tr class="mband">${band}</tr><tr class="cols">${cols}</tr></thead><tbody>${body}</tbody><tfoot>${foot}</tfoot></table>`;
   }
@@ -852,9 +940,12 @@
     const now = all.filter(({ r }) => inClass(r, TODAY)), yP = all.reduce((a, { r }) => a + pres(r), 0), yD = all.reduce((a, { s, r }) => a + den(s, r), 0);
     const yHi = now.filter(({ s, r }) => den(s, r) && (pres(r) / den(s, r)) * 100 >= 75).length;
     const F3 = ROUNDS, NR = ROUNDS.length;
-    const lvTot = Object.fromEntries(F3.map((f) => [f, Array(LEVELS.length + 2 + OUT_LEVELS.length).fill(0)]));
+    // The levels of the table: the tracker's own, then Reading's on a Pagbasa tracker once someone has one (step 6).
+    const toRead = LIT === 'Pagbasa' ? LEVELS.map(onReading) : [], some = (l, fs) => all.some(({ r }) => fs.some((f) => r[f] === l));
+    const LCOLS = [...LEVELS, ...(toRead.some((l) => some(l, F3)) ? toRead : [])];
+    const lvTot = Object.fromEntries(F3.map((f) => [f, Array(LCOLS.length + 2 + OUT_LEVELS.length).fill(0)]));
     const lv = keys.map((k) => F3.map((f, j) => {
-      const s = S.secs[k], row = [...LEVELS, 'No Assessment', ...OUT_LEVELS, WD].map((l) => s.rows.filter((r) => (lvOf(r, f) || 'No Assessment') === l).length);
+      const s = S.secs[k], row = [...LCOLS, 'No Assessment', ...OUT_LEVELS, WD].map((l) => s.rows.filter((r) => (lvOf(r, f) || 'No Assessment') === l).length);
       row.forEach((v, i) => { lvTot[f][i] += v; });
       return `<tr>${j === 0 ? `<td class="l" rowspan="${NR}"><b>${esc(s.name)}</b></td>` : ''}<td class="l">${ROUND[f]}</td>${row.map((v) => `<td>${v || '<span class="c-faint">0</span>'}</td>`).join('')}<td><b>${row.reduce((a, b) => a + b, 0)}</b></td></tr>`;
     }).join('')).join('');
@@ -862,13 +953,14 @@
     const prTot = [0, 1, 2, 3].map((i) => pr.reduce((a, c) => a + c[i], 0));
     // Each learning level on its own: the achievers who had it in the first round, and where they went from there.
     const cls = keys.includes(S.sumCls) ? S.sumCls : '', clsRows = (cls ? [cls] : keys).flatMap((k) => S.secs[k].rows);
-    const byLevel = LEVELS.map((l) => { const rs = clsRows.filter((r) => r[pa] === l); return { l, n: rs.length, c: moves(rs, pa, pb) }; });
+    const byLevel = [...LEVELS, ...(toRead.some((l) => some(l, [pa])) ? toRead : [])].map((l) => { const rs = clsRows.filter((r) => r[pa] === l); return { l, n: rs.length, c: moves(rs, pa, pb) }; });
     const first = moves(all.map(({ r }) => r), PAIRS[0][0], PAIRS[0][1]);
     const outs = outText(keys.flatMap((k) => S.secs[k].rows));
     const made = S.cdt.filter((c) => c.status === 'Done').length;
     const unused = RAW.unused || [];
     const unusedText = unused.length ? ` · ${unused.length > 1 ? `${unused[0]} to ${unused[unused.length - 1]} are` : `${unused[0]} is`} not used` : '';
-    const lvHead = (l, n) => `<th><span class="lvh"><i style="background:${lvHex(n)}"></i>${esc(lvName(l))}</span></th>`;
+    const lvTag = (l) => `<span class="lvh"><i style="background:${lvHex(rung(l) % LEVELS.length)}"></i><span>${lvHtml(l)}</span></span>`;
+    const lvHead = (l, n) => `<th${n === LEVELS.length ? ' class="gl"' : ''}>${lvTag(l)}</th>`;
     // The third figure: what the program records (levels moved, scores, or the achievers at 75%).
     const allRows = keys.flatMap((k) => S.secs[k].rows.filter((r) => !dropped(r)));
     let third;
@@ -883,13 +975,13 @@
     const PRHEAD = `<th><span class="pg up">${ic('up')}Increased</span></th><th><span class="pg kept">${ic('right')}Retained</span></th><th><span class="pg down">${ic('dn')}Decreased</span></th><th title="No level yet in one of the two rounds, or the achiever left">Not Applicable</th>`;
     const levels = !HAS_LEVELS ? '' : `
       <section class="card tcard"><div class="tc-h"><h3>Learning levels</h3><p>${F3.map((f) => `${ROUND[f]} (${esc(MONTHS_OF[f])})`).join(', ')}, in each class.</p></div>
-        <div class="tscroll"><table class="st"><thead><tr><th class="l">Class</th><th class="l">Assessment</th>${LEVELS.map(lvHead).join('')}<th>No Assessment</th>${[...OUT_LEVELS, WD].map((o) => `<th>${o}</th>`).join('')}<th>Total</th></tr></thead><tbody>${lv}
+        <div class="tscroll"><table class="st"><thead><tr><th class="l">Class</th><th class="l">Assessment</th>${LCOLS.map(lvHead).join('')}<th>No Assessment</th>${[...OUT_LEVELS, WD].map((o) => `<th>${o}</th>`).join('')}<th>Total</th></tr></thead><tbody>${lv}
         ${F3.map((f, j) => `<tr class="tot">${j === 0 ? `<td class="l" rowspan="${NR}">TOTAL</td>` : ''}<td class="l">${ROUND[f]}</td>${lvTot[f].map((v) => `<td>${v}</td>`).join('')}<td>${lvTot[f].reduce((a, b) => a + b, 0)}</td></tr>`).join('')}</tbody></table></div></section>
       <section class="card tcard"><div class="tc-h row"><div><h3>Progress status</h3><p>How many achievers moved up, stayed or moved down a level from ${pairName}.</p></div>
         ${PAIRS.length > 1 ? `<span class="seg" role="group" aria-label="Rounds to compare">${PAIRS.map(([a, b], j) => `<button data-pair="${j}" class="${a === pa && b === pb ? 'on' : ''}" aria-pressed="${a === pa && b === pb}">${ROUND[a]} → ${ROUND[b]}</button>`).join('')}</span>` : ''}</div>
         <div class="tc-s"><h4>For each learning level</h4>${keys.length > 1 ? `<label class="select"><select id="sumCls" aria-label="Class"><option value="">All classes</option>${keys.map((k) => `<option value="${esc(k)}" ${k === cls ? 'selected' : ''}>${esc(S.secs[k].name)}</option>`).join('')}</select>${ic('down')}</label>` : ''}</div>
         <div class="tscroll"><table class="st"><thead><tr><th class="l">Level at ${ROUND[pa]}</th><th>Achievers</th>${PRHEAD}<th class="l bar"></th></tr></thead><tbody>
-        ${byLevel.map(({ l, n, c }, j) => `<tr${n ? '' : ' class="zero"'}><td class="l"><span class="lvh"><i style="background:${lvHex(j)}"></i>${esc(lvName(l))}</span></td><td>${n}</td>${c.map((v) => `<td>${v}</td>`).join('')}<td class="l bar">${moveBar(c)}</td></tr>`).join('')}
+        ${byLevel.map(({ l, n, c }) => `<tr${n ? '' : ' class="zero"'}><td class="l">${lvTag(l)}</td><td>${n}</td>${c.map((v) => `<td>${v}</td>`).join('')}<td class="l bar">${moveBar(c)}</td></tr>`).join('')}
         <tr class="tot"><td class="l">TOTAL</td>${[byLevel.reduce((a, x) => a + x.n, 0), ...[0, 1, 2, 3].map((i) => byLevel.reduce((a, x) => a + x.c[i], 0))].map((v) => `<td>${v}</td>`).join('')}<td class="l bar">${moveBar([0, 1, 2].map((i) => byLevel.reduce((a, x) => a + x.c[i], 0)))}</td></tr></tbody></table></div>
         <div class="tc-s"><h4>For each class</h4></div>
         <div class="tscroll"><table class="st"><thead><tr><th class="l">Class</th>${PRHEAD}</tr></thead><tbody>
@@ -906,7 +998,22 @@
       <section class="card tcard"><div class="tc-h row"><div><h3>Attendance${mon ? ` · ${monthLabel(mon)}` : ''}</h3><p>Rates are present ÷ enrolled ${WHOS}, over the ${MEAL ? 'sessions' : 'class days'} that have marks (AHA's answer: ÷ enrolled, not ÷ 50).</p></div>
         <label class="select" title="Show one month">${ic('cal')}<select id="sumMonth" aria-label="Month"><option value="">All months</option>${months.map((m) => `<option value="${m}" ${m === mon ? 'selected' : ''}>${monthLabel(m)}</option>`).join('')}</select>${ic('down')}</label></div>
         <div class="tscroll"><table class="st"><thead><tr><th class="l">Class</th><th class="l">Teacher</th><th class="l">Schedule</th><th>${MEAL ? 'Super Parents' : 'Achievers'}</th><th>Sessions marked</th><th>P</th><th>E</th><th>A</th><th class="l">Attendance rate</th><th>${MEAL ? 'Super Parents' : 'Achievers'} at 75% or more</th></tr></thead><tbody>${att}
-        <tr class="tot"><td class="l" colspan="3">${esc(RAW.center)} · ${esc(RAW.program)}</td><td>${tN}</td><td></td><td class="P">${tP}</td><td class="E">${tE}</td><td class="A">${tA}</td><td class="l">${tDen ? rateBar(tRate) : '<span class="c-faint">—</span>'}</td><td>${tHi} of ${tN}</td></tr></tbody></table></div></section>${levels}</div>`;
+        <tr class="tot"><td class="l" colspan="3">${esc(RAW.center)} · ${esc(RAW.program)}</td><td>${tN}</td><td></td><td class="P">${tP}</td><td class="E">${tE}</td><td class="A">${tA}</td><td class="l">${tDen ? rateBar(tRate) : '<span class="c-faint">—</span>'}</td><td>${tHi} of ${tN}</td></tr></tbody></table></div></section>${levels}${movesCard(keys)}</div>`;
+  }
+  /** Every recorded move of the tracker's achievers, newest first (Plan 14, step 8). On screen only, as the moves are ours. */
+  function movesCard(keys) {
+    if (!CAN_MOVE) return '';
+    const seen = new Set();
+    const list = keys.flatMap((k) => S.secs[k].rows.flatMap((r) => movesOf(S.secs[k], r).map((m) => ({ m, r, s: S.secs[k] }))))
+      .filter(({ m }) => !seen.has(m.id) && seen.add(m.id)).sort((a, b) => b.m.date.localeCompare(a.m.date));
+    if (!list.length && !LIT) return '';
+    const n = (way) => list.filter(({ m }) => moveWay(m) === way).length, up = n('up'), over = n('over');
+    const words = [up ? `${up} up a level` : '', over ? `${over} to or from another program` : ''].filter(Boolean).join(' · ');
+    return `<section class="card tcard"><div class="tc-h"><h3>Moves</h3><p>${list.length ? `${words || `${list.length} recorded`}. Kept in Pocket Lessons only: AHA's file has no place for them.`
+      : 'No move recorded yet. To record one, up a level or to another program, click “Record a move” beside an achiever in Learning Levels &amp; Anecdote.'}</p></div>
+      ${list.length ? `<div class="tscroll"><table class="st mvs"><thead><tr><th class="l">Date</th><th class="l">Achiever</th><th class="l">Class</th><th class="l">From</th><th class="l">To</th><th class="l">Note</th><th class="l">Recorded by</th></tr></thead><tbody>
+        ${list.map(({ m, r, s }) => `<tr><td class="l">${short(m.date)}, ${ymd(m.date)[0]}</td><td class="l"><b>${esc(fullName(r))}</b></td><td class="l">${esc(s.name)}</td><td class="l">${esc(moveFrom(m))}</td>
+          <td class="l"><span class="mvto">${moveIcon(m)}${esc(moveTo(m))}</span></td><td class="l note">${m.note ? esc(m.note) : '<span class="c-faint">—</span>'}</td><td class="l">${esc(m.by)}</td></tr>`).join('')}</tbody></table></div>` : ''}</section>`;
   }
 
   // ------------------------------------------------------------------ Alpabasa finishers (Plan 13, step 8)
@@ -1443,10 +1550,16 @@
     const m = document.createElement('div');
     m.className = 'menu';
     m.setAttribute('role', 'menu');
-    const sub = [f !== 'bl' && LEVELS.includes(r.bl) ? `Baseline: ${esc(lvName(r.bl))}` : '', `type 1 to ${LEVELS.length}`].filter(Boolean).join(' · ');
+    const sub = [f !== 'bl' && rung(r.bl) >= 0 ? `Baseline: ${esc(lvName(r.bl))}` : '', `type 1 to ${LEVELS.length}`].filter(Boolean).join(' · ');
+    const item = (l, n, key) => `<button class="mi${r[f] === l ? ' on' : ''}" data-l="${esc(l)}" role="menuitem"><span class="lv"><i style="background:${lvHex(n)}"></i></span><span class="tx">${lvHtml(l)}</span>`
+      + `${f !== 'bl' && r.bl === l ? '<span class="tag">Baseline</span>' : ''}${key ? `<kbd>${n + 1}</kbd>` : ''}</button>`;
+    // A Pagbasa tracker's Midline and Endline can be a Reading level: for a child who moved on to Reading (step 6). Open at
+    // once when they have one, or when the round before ended on the last steps of Pagbasa.
+    const more = LIT === 'Pagbasa' && f !== 'bl', last = Math.max(rung(r.bl), f === 'el' ? rung(r.ml) : -1);
+    const open = more && (rung(r[f]) >= LEVELS.length || (rung(r[f]) < 0 && last >= LEVELS.indexOf('Short Story')));
     m.innerHTML = `<div class="mh"><b>${ROUND[f]} · ${esc(fullName(r))}</b><span>${sub}</span></div>`
-      + LEVELS.map((l, n) => `<button class="mi${r[f] === l ? ' on' : ''}" data-l="${esc(l)}" role="menuitem"><span class="lv"><i style="background:${lvHex(n)}"></i></span><span class="tx">${esc(lvName(l))}</span>`
-        + `${f !== 'bl' && r.bl === l ? '<span class="tag">Baseline</span>' : ''}<kbd>${n + 1}</kbd></button>`).join('')
+      + LEVELS.map((l, n) => item(l, n, true)).join('')
+      + (more ? `<button class="mi mute mmore" data-more="1" aria-expanded="${open}">${ic('down')}<span class="tx">Moved on to Reading</span></button><div class="mreads"${open ? '' : ' hidden'}>${LEVELS.map((l, n) => item(onReading(l), n, false)).join('')}</div>` : '')
       + `<div class="sep"></div><button class="mi mute${lvOf(r, f) === 'No Assessment' ? ' on' : ''}" data-l="No Assessment" role="menuitem"><span class="lv none"><i></i></span><span class="tx">No Assessment</span><kbd>0</kbd></button>`
       + (f !== 'bl' ? OUT_LEVELS.map((o) => `<button class="mi mute${r[f] === o ? ' on' : ''}" data-l="${o}" role="menuitem"><span class="lv drop"><i></i></span><span class="tx">${o}</span><kbd>${o[0]}</kbd></button>`).join('')
         + `<button class="mi mute${lvOf(r, f) === WD ? ' on' : ''}" data-l="${WD}" role="menuitem" title="Opens their details, for the day and the reason"><span class="lv drop"><i></i></span><span class="tx">${WD}${outOf(r) === 'withdrawn' ? '' : '…'}</span><kbd>W</kbd></button>` : '')
@@ -1456,6 +1569,14 @@
     document.body.appendChild(m); floating.push(m);
     place(m, cell, 'right');
     m.addEventListener('click', (e) => {
+      const mr = e.target.closest('[data-more]');
+      if (mr) {
+        const box = m.querySelector('.mreads');
+        box.hidden = !box.hidden;
+        mr.setAttribute('aria-expanded', String(!box.hidden));
+        place(m, cell, 'right');
+        return;
+      }
       if (e.target.closest('[data-assess]')) {
         hideFloating();
         parent.postMessage({ type: 'assess', section: S.tab, row: i, round: f, sur: r.sur, first: r.first }, location.origin);
@@ -1548,6 +1669,7 @@
     const all = fullDates(s), firstDay = all[0] || TODAY;
     const joinedDefault = isNew ? (firstDay < TODAY ? TODAY : '') : r.joined || '';
     const wasOut = !isNew && !!leftOf(r), st0 = want && !isNew ? want : wasOut ? outOf(r) : 'in';
+    const isMoved = st0 === 'moved', mv = isNew || !CAN_MOVE ? [] : movesOf(s, r);
     const empty = !isNew && noRecords(s, r);
     const d = openDialog(`<h2>${isNew ? `Add ${MEAL ? 'a' : 'an'} ${WHO}` : `${MEAL ? 'Super Parent' : 'Achiever'} details`}</h2>
       <div class="sub">${esc(s.name)} · ${isNew ? `${s.order === 'own' ? `No. ${s.rows.length + 1}` : 'goes to its A–Z place'} · class days before they join stay empty and are not counted`
@@ -1558,14 +1680,16 @@
         <label class="flabel">M.I.<input class="field" id="aMi" value="${esc(r.mi)}" maxlength="10"></label></div>
       <label class="flabel">In the class from<input class="field" type="date" id="aJoin" value="${joinedDefault}"><span class="hint">Leave it empty if they were there from the first class (${long(firstDay)}).</span></label>
       ${isNew ? '' : `<span class="flabel">Status</span>
-        <div class="radios">${[['in', 'In the class'], ...Object.entries(OUT)].map(([v, t]) => `<label><input type="radio" name="aSt" value="${v}" ${st0 === v ? 'checked' : ''}> ${t}</label>`).join('')}</div>
-        <div class="row2 aout"${st0 === 'in' ? ' hidden' : ''}><label class="flabel">From<input class="field" type="date" id="aLeft" value="${r.left || TODAY}"></label>
+        <div class="radios">${(isMoved ? [['in', 'Back in this class'], ['moved', `Moved${r.why ? ` ${esc(r.why.replace(/^To /, 'to '))}` : ''}, from ${long(r.left)}`]] : [['in', 'In the class'], ...Object.entries(OUT)]).map(([v, t]) => `<label><input type="radio" name="aSt" value="${v}" ${st0 === v ? 'checked' : ''}> ${t}</label>`).join('')}</div>
+        ${isMoved ? '<span class="hint">“Back in this class” keeps their place in the other program too. A move recorded by mistake is taken back under Moves.</span>' : `<div class="row2 aout"${st0 === 'in' ? ' hidden' : ''}><label class="flabel">From<input class="field" type="date" id="aLeft" value="${r.left || TODAY}"></label>
           <label class="flabel">Reason<input class="field" id="aWhy" value="${esc(r.why || '')}" maxlength="200" placeholder="e.g. The family moved away"></label></div>
         <span class="hint">Every past mark, level and note stays; class days from that day are not counted.${KIND === 'tarl' ? ' Dropped and Withdrawn also show as their Midline and Endline levels, when none was given.' : KIND === 'alpabasa' ? ' Withdrawn also shows as their Endline level, when none was given.' : ''} The export has them only where AHA's file has a choice for them.${empty ? '' : ' "Remove row" is only for a row added by mistake, before it has any records.'}</span>`}
+        ${CAN_MOVE ? `<span class="flabel">Moves</span><div class="mvline"><span>${mv.length ? `${mv.length} recorded · last: ${esc(moveTo(mv[0]))}, ${short(mv[0].date)}` : LIT ? 'Up a level, or to another program' : 'To another program'}</span>
+          ${mv.length ? '<button class="btn sm" data-x="moves">See the moves</button>' : ''}${wasOut ? '' : `<button class="btn sm" data-x="move">${ic('plus')}Record a move</button>`}</div>` : ''}`}
       <div class="err" hidden></div>
       <div class="ft">${isNew ? '' : `<button class="btn ghost danger-t" data-x="remove" ${empty ? '' : 'disabled'}>Remove row</button>`}<span class="sp"></span>
         <button class="btn ghost" data-x="close">Cancel</button><button class="btn primary" data-x="save">${isNew ? `Add ${WHO}` : 'Save'}</button></div>`);
-    d.addEventListener('change', (e) => { if (e.target.name === 'aSt') d.querySelector('.aout').hidden = e.target.value === 'in'; });
+    d.addEventListener('change', (e) => { const box = d.querySelector('.aout'); if (e.target.name === 'aSt' && box) box.hidden = e.target.value === 'in'; });
     if (want) setTimeout(() => $('#aWhy')?.focus(), 0);
     d.addEventListener('click', async (e) => {
       const x = e.target.closest('[data-x]');
@@ -1578,6 +1702,8 @@
         setTimeout(() => { const b = $(`.dialog [data-x="${x.dataset.x}"]`); (b && !b.disabled ? b : $('.dialog .mv:not(:disabled)'))?.focus(); }, 0);
         return;
       }
+      if (x.dataset.x === 'move') { askMove(i); return; }
+      if (x.dataset.x === 'moves') { movesDialog(i); return; }
       if (x.dataset.x === 'remove') {
         const nm = fullName(r);
         if (!await confirmBox(`Remove ${nm}?`, 'Only for a row added by mistake: the row goes, and the achievers below it move up one number. You can undo it.', 'Remove row')) return;
@@ -1588,11 +1714,11 @@
       }
       if (x.dataset.x !== 'save') return;
       const sur = $('#aSur').value.trim(), first = $('#aFirst').value.trim(), mi = normMi($('#aMi').value.trim()), joined = $('#aJoin').value || '';
-      const st = isNew ? 'in' : d.querySelector('input[name="aSt"]:checked').value, out = st !== 'in';
-      const left = out ? $('#aLeft').value || '' : '', why = out ? $('#aWhy').value.trim() : '';
+      const st = isNew ? 'in' : d.querySelector('input[name="aSt"]:checked').value, out = st !== 'in', stays = st === 'moved';
+      const left = stays ? r.left : out ? $('#aLeft').value || '' : '', why = stays ? r.why || '' : out ? $('#aWhy').value.trim() : '';
       if (!sur || !first) return dlgErr(d, 'Type the surname and the first name.');
       if (out && !left) return dlgErr(d, st === 'inactive' ? 'Pick the day they became inactive.' : 'Pick the day they left.');
-      if (out && !why) return dlgErr(d, st === 'dropped' ? 'Write why they dropped.' : st === 'withdrawn' ? 'Write why they were withdrawn.' : 'Write why they are inactive.');
+      if (out && !stays && !why) return dlgErr(d, st === 'dropped' ? 'Write why they dropped.' : st === 'withdrawn' ? 'Write why they were withdrawn.' : 'Write why they are inactive.');
       if (joined && left && left <= joined) return dlgErr(d, 'The day they left must come after the day they joined.');
       const newName = fullName({ sur, first, mi });
       if (isNew) {
@@ -1612,7 +1738,7 @@
       const lines = [], oldName = fullName(r);
       if (oldName !== newName) lines.push(`Name changed: ${oldName} → ${newName}`);
       if ((r.joined || '') !== joined) lines.push(joined ? `${newName}: in the class from ${long(joined)}` : `${newName}: in the class from the first class`);
-      if (out && (!wasOut || (r.left || '') !== left || outOf(r) !== st || (r.why || '') !== why)) lines.push(`${newName} marked ${OUT[st]} from ${long(left)}: ${why}`);
+      if (out && (!wasOut || (r.left || '') !== left || outOf(r) !== st || (r.why || '') !== why)) lines.push(`${newName} marked ${OUT_ALL[st]} from ${long(left)}: ${why}`);
       if (!out && wasOut) lines.push(`${newName} is back in the class`);
       if (!lines.length) { hideFloating(); return; }
       change(lines.length === 1 ? lines[0] : `${newName}: details changed`, s.name, () => {
@@ -1621,10 +1747,32 @@
         // AHA's TaRL levels have Dropped (Midline and Endline). Withdrawn shows there by itself (lvOf); Inactive has no level.
         const lv = (from, to) => { if (KIND === 'tarl') for (const f of ['ml', 'el']) if (r[f] === from) r[f] = to; };
         if (out) { r.left = left; r.out = st; r.why = why; if (st === 'dropped') lv('No Assessment', 'Dropped'); else lv('Dropped', 'No Assessment'); }
-        else { delete r.left; delete r.out; delete r.why; if (wasOut) lv('Dropped', 'No Assessment'); }
+        else { delete r.left; delete r.out; delete r.why; if (wasOut) lv('Dropped', 'No Assessment'); if (isMoved) r.back = true; }
       }, { log: () => lines.forEach((l) => log(l, s.name)) });
       toast(lines.join(' · '), true);
     });
+  }
+  /** An achiever's moves, newest first; one recorded by mistake can be taken back by who recorded it or the Center Lead. */
+  function movesDialog(i) {
+    const s = sec(), r = s.rows[i], list = movesOf(s, r);
+    const d = openDialog(`<h2>Moves</h2><div class="sub">${esc(fullName(r))} · ${esc(s.name)}</div>
+      <div class="mvl">${list.map((m) => `<div class="mvi">${moveIcon(m)}<div><b>${esc(moveFrom(m))} <span class="ar">→</span> ${esc(moveTo(m))}</b><span>${long(m.date)}${m.by ? ` · ${esc(m.by)}` : ''}</span>${m.note ? `<span class="nt">${esc(m.note)}</span>` : ''}</div>
+        ${m.canRemove ? `<button class="btn sm ghost" data-rm="${esc(m.id)}" title="For a move recorded by mistake">Take back</button>` : ''}</div>`).join('')}</div>
+      <div class="ft"><span class="sp"></span><button class="btn ghost" data-x="close">Close</button>${leftOf(r) ? '' : `<button class="btn primary" data-x="move">${ic('plus')}Record a move</button>`}</div>`);
+    d.addEventListener('click', async (e) => {
+      const rm = e.target.closest('[data-rm]'), x = e.target.closest('[data-x]');
+      if (rm) {
+        const m = list.find((v) => v.id === rm.dataset.rm);
+        const text = m.kind === 'level' ? `Their level goes back to what it was before: ${moveFrom(m)} → ${moveTo(m)}, ${long(m.date)}.`
+          : `Their place in ${moveFrom(m)} opens again${m.toClass ? `, and the place in ${moveTo(m)} goes` : ''}.`;
+        if (!await confirmBox('Take back this move?', text, 'Take back')) return;
+        parent.postMessage({ type: 'moveRemove', id: m.id, section: s.key, row: i, sur: r.sur, first: r.first }, location.origin);
+        return;
+      }
+      if (!x) return;
+      if (x.dataset.x === 'move') askMove(i); else hideFloating();
+    });
+    setTimeout(() => d.querySelector('.ft .btn:last-child')?.focus(), 0);
   }
   /** Selects a row's name and brings it into view (a new name goes to its A–Z place, not to the bottom). */
   function showRow(i) {
@@ -1823,7 +1971,7 @@
     if (t.closest('[data-grip]')) return; // the handle only drags
     if (floating.length && !t.closest('.menu, .pop, .dialog')) {
       if (t.closest('.scrim')) { hideFloating(); return; }
-      const keep = t.closest('td.mk, td.ed, [data-pea], th.d, td.no, [data-act], [data-tab], [data-part], [data-go]');
+      const keep = t.closest('td.mk, td.ed, [data-pea], th.d, td.no, [data-act], [data-tab], [data-part], [data-go], [data-mvs]');
       hideFloating();
       if (!keep) return;
     }
@@ -1853,6 +2001,8 @@
       else if (a === 'toastx') { const el = $('.toast'); if (el) el.hidden = true; }
       return;
     }
+    const mvs = t.closest('[data-mvs]');
+    if (mvs) { const i = +mvs.dataset.mvs, s = sec(); if (movesOf(s, s.rows[i]).length) movesDialog(i); else askMove(i); return; }
     const cd = t.closest('[data-cdt]');
     if (cd) { cdtDialog({ index: +cd.dataset.cdt }); return; }
     const ac = t.closest('[data-acol]');
