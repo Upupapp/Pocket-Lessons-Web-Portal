@@ -1,4 +1,5 @@
-import { Component, computed, input, output } from '@angular/core';
+import { Component, computed, inject, input, output } from '@angular/core';
+import { AhaSong, AhaSongs, songFrom, stillAha } from '../../core/aha-songs';
 import { Song, SongVerse } from '../../core/models';
 import { songOrder } from '../../core/song';
 
@@ -9,6 +10,21 @@ import { songOrder } from '../../core/song';
 @Component({
   selector: 'pl-song-editor',
   template: `
+    @if (blank() && choices().length) {
+      <!-- Still empty: one click starts from one of AHA's own class songs (the words come from the server). -->
+      <div class="aha" role="group" aria-labelledby="aha-songs">
+        <span class="fl-l" id="aha-songs">Start from one of AHA’s songs</span>
+        <div class="aha-list">
+          @for (s of choices(); track s.key) {
+            <button type="button" class="aha-song" (click)="start(s)">
+              <b>{{ s.title }}</b>
+              <small>{{ s.when }}</small>
+              <small>Tune: {{ s.tune }}</small>
+            </button>
+          }
+        </div>
+      </div>
+    }
     <label class="fl">
       <span class="fl-l">Song title <small>(optional)</small></span>
       <input class="input b" [value]="song().title ?? ''" (input)="setTitle(val($event))" placeholder="e.g. Sampung Daliri" maxlength="80" />
@@ -51,6 +67,16 @@ import { songOrder } from '../../core/song';
   `,
   styles: `
     :host { display: grid; gap: 10px; }
+    .aha { display: grid; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--accent-tint, #edf5f0); border: 1px solid var(--accent-tint-2, #d6e7dd); }
+    .aha-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
+    .aha-song {
+      display: grid; gap: 2px; align-content: start; text-align: left; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--accent); background: #fff;
+      color: var(--ink-2); font: inherit; cursor: pointer;
+    }
+    .aha-song b { font-size: 14px; color: var(--title); }
+    .aha-song small { font-size: 12.5px; line-height: 1.35; }
+    .aha-song:hover { background: var(--accent-tint, #edf5f0); }
+    .aha-song:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
     .fl { display: grid; gap: 4px; }
     .fl-l { font-size: 12.5px; font-weight: 700; color: var(--ink-2); }
     .fl-l small { font-weight: 400; color: var(--muted); }
@@ -92,7 +118,26 @@ import { songOrder } from '../../core/song';
 })
 export class SongEditor {
   readonly song = input.required<Song>();
+  /** The lesson's language: AHA's songs in it come first. */
+  readonly language = input<string>('');
   readonly changed = output<Song>();
+  private readonly aha = inject(AhaSongs);
+
+  /** Nothing written yet. */
+  readonly blank = computed(() => !this.song().title?.trim() && !this.song().verses.some((v) => v.lines.some((l) => l.trim())));
+  readonly choices = computed(() => {
+    const own = /^english$/i.test(this.language().trim()) ? 'English' : 'Filipino';
+    return [...this.aha.list()].sort((a, b) => Number(b.language === own) - Number(a.language === own));
+  });
+
+  constructor() {
+    this.aha.load();
+  }
+
+  /** One of AHA's songs, word for word (Undo takes it back). */
+  start(s: AhaSong): void {
+    this.changed.emit(songFrom(s));
+  }
 
   /** "1 · Chorus · 2 · Chorus": the order the phone sings the verses in. */
   readonly order = computed(() => songOrder(this.song()));
@@ -115,6 +160,8 @@ export class SongEditor {
   private emit(verses: SongVerse[], title = this.song().title): void {
     const song: Song = { verses };
     if (title?.trim()) song.title = title;
+    const aha = this.song().aha;
+    if (aha && stillAha({ ...song, aha }, this.aha.list())) song.aha = aha;
     this.changed.emit(song);
   }
 
