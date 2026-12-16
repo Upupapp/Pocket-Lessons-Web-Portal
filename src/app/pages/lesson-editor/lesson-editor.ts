@@ -63,7 +63,8 @@ import { ENGLISH_SECTIONS, SECTIONS, routineSection, usesEnglishNames } from '..
 import { MAX_BLOCKS, emptyBlock, newPage, pageMediaIds } from '../../core/math-builder';
 import { TemplateKey, isRoutineTemplate, movePartPages, partNote, renamePart, templateLesson } from '../../core/lesson-templates';
 import { Ribbon, RibbonAction, RibbonState, RibbonTab } from './ribbon';
-import { kindInfo, newKindSet } from '../../core/number-activities';
+import { guideSeconds, kindInfo, newKindSet } from '../../core/number-activities';
+import { dayToOffer, lessonMinutes } from '../../core/day-length';
 import { isActivityPage, styleLabel } from '../../core/play-order';
 import { Processing } from '../../core/processing';
 import { media } from '../../core/storage';
@@ -81,10 +82,12 @@ import { requestSummary } from '../../core/class-request';
 import { ClassRequestDialog } from './class-request';
 import { MissingPanel, PublishState, UnitRow } from './missing-panel';
 import { RecordAll } from './record-all';
+import { DayField } from '../../shared/day-field';
 import { LanguageField } from '../../shared/language-field';
 import { WordTiming } from './word-timing';
 import { SongEditor } from './song-editor';
 import { songText } from '../../core/song';
+import { todayPh } from '../../core/time';
 import { pageTextSize, stepTextScale, storedTextScale, takesTextSize, textChoices, textScaleOf } from '../../core/text-size';
 import { NewLesson } from './new-lesson';
 import { WaveBg } from '../../shared/wave-bg';
@@ -132,7 +135,7 @@ function snip(text: string): string {
 
 @Component({
   selector: 'pl-lesson-editor',
-  imports: [FormsModule, DatePipe, RouterLink, VoiceRecorder, MediaImage, LessonPreview, MissingPanel, RecordAll, FormDialog, ClassRequestDialog, BlockEditor, LanguageField, WordTiming, SongEditor, Ribbon, NewLesson, TopMore, WaveBg, WaveBand],
+  imports: [FormsModule, DatePipe, RouterLink, VoiceRecorder, MediaImage, LessonPreview, MissingPanel, RecordAll, FormDialog, ClassRequestDialog, BlockEditor, DayField, LanguageField, WordTiming, SongEditor, Ribbon, NewLesson, TopMore, WaveBg, WaveBand],
   templateUrl: './lesson-editor.html',
   styleUrls: [
     './lesson-editor.scss',
@@ -462,8 +465,7 @@ export class LessonEditor {
       case 'shuffle-questions':
         return this.setShuffleQuestions(a.on);
       case 'classes':
-        this.classesOpen.set(true);
-        return;
+        return this.openClasses();
       case 'missing':
         return this.openPanel();
       case 'shortcuts':
@@ -483,10 +485,8 @@ export class LessonEditor {
   publishNow(event?: Event): void {
     switch (this.publishState()) {
       case 'ready':
-        void this.publish(event);
-        return;
       case 'anyway':
-        return this.askPublishAnyway();
+        return this.askPublish();
       case 'blocked':
         return this.openPanel();
     }
@@ -543,7 +543,7 @@ export class LessonEditor {
   }
 
   private activityPage(kind: SetKind): LessonPage {
-    const blocks: Block[] = [newKindSet(kind)];
+    const blocks: Block[] = [newKindSet(kind, /^english$/i.test(this.lesson()?.language.trim() ?? ''))];
     return { id: uid('pg'), text: blocksText(blocks), blocks };
   }
 
@@ -654,7 +654,7 @@ export class LessonEditor {
   readonly timerSummary = timerSummary;
   readonly timerLabel = timerLabel;
   /** The timer pop-up: the part it is for (by name), and its title. */
-  readonly timerDialog = signal<null | { section: string; title: string; had: boolean; suggested: RoutineTime | null }>(null);
+  readonly timerDialog = signal<null | { section: string; title: string; had: boolean; suggested: (RoutineTime & { guide?: boolean }) | null }>(null);
   readonly timerForm = signal<{ seconds: number; custom: boolean; min: number; sec: number; kind: TimerKind; timeUp: TimeUp }>({
     seconds: 120,
     custom: false,
@@ -672,9 +672,15 @@ export class LessonEditor {
   // AHA's suggested times for the routine's parts (Plan 07, step 3; Q34), kept by the administrator on the server.
   readonly routineTimes = signal<RoutineTime[]>([]);
 
-  /** AHA's suggested time for a part of the routine (by its Filipino or English name), if there is one. */
-  suggestedOf(pt: LessonPart | null): RoutineTime | null {
-    return suggestedTime(this.routineTimes(), pt?.section);
+  /**
+   * AHA's suggested time for a part of the routine (by its Filipino or English name); for any other named part, the
+   * time AHA's activity guides give its activities (Plan 12). Null when AHA gives neither.
+   */
+  suggestedOf(pt: LessonPart | null): (RoutineTime & { guide?: boolean }) | null {
+    const routine = suggestedTime(this.routineTimes(), pt?.section);
+    if (routine || !pt?.section) return routine;
+    const seconds = Math.min(TIMER_MAX, guideSeconds(this.lesson()?.pages.slice(pt.from, pt.to + 1) ?? []));
+    return seconds ? { part: pt.section as RoutineTime['part'], en: pt.title, seconds, kind: 'answer', timeUp: 'finish', guide: true } : null;
   }
 
   /** The lesson's parts whose timer is not AHA's suggested time yet (none, or another time). */
@@ -1026,7 +1032,7 @@ export class LessonEditor {
   // ---------- What's missing ----------
   private readonly panel = viewChild(MissingPanel);
   readonly settings = this.data.settings;
-  readonly issues = computed(() => (this.lesson() ? lessonIssues(this.lesson()!, this.bytes(), this.sendable().length > 0) : []));
+  readonly issues = computed(() => (this.lesson() ? lessonIssues(this.lesson()!, this.bytes(), this.sendable().length > 0, this.data.dayMinutes(this.lesson()!)) : []));
   readonly requiredMissing = computed(() => this.issues().filter((i) => i.required).length);
   readonly publishState = computed<PublishState>(() => {
     const l = this.lesson();
@@ -1046,7 +1052,7 @@ export class LessonEditor {
       label: x.kind === 'checkpoint' ? 'Checkpoint' : `Part ${i + 1}`,
       published: x.status === 'published',
       current: x.id === cur.id,
-      issues: lessonIssues(x, this.data.packBytes(x), this.sendable().length > 0),
+      issues: lessonIssues(x, this.data.packBytes(x), this.sendable().length > 0, this.data.dayMinutes(x)),
     }));
   });
   /** A short message at the bottom of the editor (inside the What's missing list while it is open). */
@@ -1058,12 +1064,16 @@ export class LessonEditor {
   readonly panelOpen = signal(false);
   readonly recordAllOpen = signal(false);
   readonly recordAllStart = signal(0);
-  readonly anywayOpen = signal(false);
-  /** What "Publish anyway" will leave out, with what the child gets. */
+  /** The publish pop-up: who gets the lesson, the day it is for, and anything left for later. */
+  readonly publishOpen = signal(false);
+  /** The day in that pop-up (kept on the lesson when it is published). */
+  readonly publishDay = signal(todayPh());
+  /** What publishing now leaves out, with what the child gets (with the day chosen in the pop-up). */
   readonly skipList = computed(() => {
     const l = this.lesson();
     if (!l) return [];
-    return failingChecks(l, this.bytes()).map((key) => ({
+    const day = this.publishDay();
+    return failingChecks({ ...l, day }, this.bytes(), this.data.dayMinutes(l, day)).map((key) => ({
       key,
       label: CHECK_LABELS[key],
       count: this.issues().filter((i) => i.check === key).length,
@@ -1152,7 +1162,7 @@ export class LessonEditor {
     if (t.startsWith('pg-')) this.select(t.slice(3));
     else if (t.startsWith('act-') || t === 'sec-acts') this.select('questions');
     else if (t === 'f-subject' || t === 'f-source') this.detailsOpen.set(true);
-    else if (t === 'sec-classes') return this.classesOpen.set(true);
+    else if (t === 'sec-classes' || t === 'sec-day') this.openClasses();
     else if (t === 'sec-pack') return this.ribbonTab.set('review');
     setTimeout(() => this.glow(where), 90);
   }
@@ -1800,6 +1810,15 @@ export class LessonEditor {
     this.patch({ classIds: this.data.classes().map((c) => c.id).filter((c) => set.has(c)) });
   }
 
+  /** The lengths a teacher can choose: 5 to 45 minutes (AHA's day on the phone is 20 to 45). */
+  readonly lengths = computed(() => [...new Set([5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30, 35, 40, 45, this.lesson()?.minutes ?? 10])].sort((a, b) => a - b));
+  /** The part timers add up to more than the length the teacher chose: that is what counts for the day. */
+  readonly timersLonger = computed(() => {
+    const l = this.lesson();
+    const n = l ? lessonMinutes(l) : 0;
+    return l && n > l.minutes ? n : 0;
+  });
+
   /** The reading level is a label on the lesson; who gets it is decided by class. */
   setLevel(level: Level): void {
     this.patch({ level, assignedLevels: [level] });
@@ -1807,20 +1826,55 @@ export class LessonEditor {
 
   // ---------- Save and publish ----------
 
-  /** "Publish anyway": first the pop-up that says what is left out and what the child gets. */
-  askPublishAnyway(): void {
-    if (this.publishState() === 'anyway') this.anywayOpen.set(true);
+  /** The classes and the day, in one pop-up; a lesson sent for the first time starts on today. */
+  openClasses(): void {
+    const l = this.lesson();
+    if (l) this.publishDay.set(dayToOffer(l));
+    this.classesOpen.set(true);
   }
 
+  /** A day chosen in "Send to classes" is kept on the lesson at once. */
+  setDay(day: string): void {
+    this.publishDay.set(day);
+    this.patch({ day });
+  }
+
+  /** Publish asks first: which classes get the lesson, the day it is for, and what is left for later. */
+  askPublish(): void {
+    const l = this.lesson();
+    if (!l || this.requiredMissing() || this.publishState() === 'published') return;
+    this.publishDay.set(dayToOffer(l));
+    this.publishOpen.set(true);
+  }
+
+  readonly publishTitle = computed(() => {
+    const l = this.lesson();
+    if (this.skipList().length) return 'Publish anyway?';
+    return l?.publishedAt ? `Publish version ${(l.version ?? 1) + 1}?` : 'Publish this lesson?';
+  });
+  readonly publishLead = computed(() => {
+    const l = this.lesson();
+    const n = (l?.classIds ?? []).length;
+    return (
+      `“${l?.title || 'Untitled lesson'}” goes to the family phones of the children in ${n === 1 ? 'this class' : 'these classes'} at their next check-in.` +
+      (l?.publishedAt ? ' It takes the place of the version they have now.' : '') +
+      (this.skipList().some((s) => s.key !== 'day') ? ' When you finish the rest, publish again and they get the new version.' : '')
+    );
+  });
+  readonly publishAction = computed(() => {
+    const n = (this.lesson()?.classIds ?? []).length;
+    return this.skipList().length ? 'Publish anyway' : `Publish to ${n} ${n === 1 ? 'class' : 'classes'}`;
+  });
+
   /**
-   * Publishing behind the loader: checked, packed, saved, then sent to the chosen classes.
-   * `skipped`: the parts left for later ("Publish anyway"); never a required one (the server refuses those too).
+   * Publishing behind the loader: checked, packed, saved, then sent to the chosen classes, for the day in the pop-up.
+   * What is left for later ("Publish anyway") goes with it; never a required part (the server refuses those too).
    */
-  async publish(event?: Event, skipped: CheckKey[] = []): Promise<void> {
-    if (!this.ready() && (!skipped.length || this.requiredMissing())) return;
-    // "Publish anyway" has asked already in its own pop-up; a plain Publish asks here, saying who gets it.
-    if (!skipped.length && !(await this.askPublish())) return;
-    this.anywayOpen.set(false);
+  async publish(event?: Event): Promise<void> {
+    if (!this.publishOpen() || this.requiredMissing()) return;
+    const skipped: CheckKey[] = this.skipList().map((s) => s.key);
+    this.publishOpen.set(false);
+    if (this.lesson()!.day !== this.publishDay()) this.patch({ day: this.publishDay() });
     this.flush();
     const l = this.lesson()!;
     let published: Lesson | undefined;
@@ -1850,24 +1904,6 @@ export class LessonEditor {
         title: `Published version ${published?.version ?? 1}${skipped.length ? ' · some parts left for later' : ''}`,
         detail: `Children in ${this.classNames() || 'the chosen classes'} get it on their family phones at the next check-in.`,
       }),
-    });
-  }
-
-  /** The second check before publishing: the classes whose family phones get the lesson. */
-  private askPublish(): Promise<boolean> {
-    const l = this.lesson()!;
-    const ids = l.classIds ?? [];
-    const classes = this.data.classes().filter((c) => ids.includes(c.id));
-    const again = !!l.publishedAt;
-    const n = classes.length;
-    return this.confirm.ask({
-      title: again ? `Publish version ${(l.version ?? 1) + 1}?` : 'Publish this lesson?',
-      detail:
-        `“${l.title || 'Untitled lesson'}” goes to the family phones of the children in ${n === 1 ? 'this class' : 'these classes'} at their next check-in.` +
-        (again ? ' It takes the place of the version they have now.' : ''),
-      list: classes.map((c) => `${c.name} · ${c.children} ${c.children === 1 ? 'child' : 'children'}`),
-      action: n ? `Publish to ${n} ${n === 1 ? 'class' : 'classes'}` : 'Publish lesson',
-      tone: 'go',
     });
   }
 
@@ -1902,7 +1938,7 @@ export class LessonEditor {
               const bytes = this.data.packBytes(x);
               const needed = lessonIssues(x, bytes, this.sendable().length > 0).filter((p) => p.required);
               if (needed.length) return void notDone.push(`${label} (${needed[0].what.toLowerCase()})`);
-              const published = this.data.publish(x, failingChecks(x, bytes));
+              const published = this.data.publish(x, failingChecks(x, bytes, this.data.dayMinutes(x)));
               if (x.id === cur.id) this.lesson.set(structuredClone(published));
               done.push(label);
             });

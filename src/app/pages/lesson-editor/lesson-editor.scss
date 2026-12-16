@@ -200,6 +200,7 @@
 }
 .class-text { display: grid; gap: 2px; min-width: 0; }
 .asked { color: var(--good); font-weight: 700; }
+.day-part { margin: 12px 0 4px; }
 .skip-list { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 10px; }
 .skip-list li { padding: 10px 12px; border-radius: 10px; background: var(--warn-bg, #fbf3dc); }
 .skip-list li span { display: block; font-size: 13.5px; color: var(--ink-2); margin-top: 2px; }

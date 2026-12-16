@@ -5,10 +5,12 @@
  */
 import { Activity, Lesson, MAX_CHOICES, MAX_PAIRS, MIN_CHOICES, MIN_PAIRS, PACK_LIMIT_BYTES, uid } from './models';
 import { needsVoice, partName } from './lesson-parts';
+import { DAY_MAX_MINUTES } from './day-length';
 import { clock, shortTimers } from './part-timers';
 import type { SubjectKey } from './subjects';
+import { tarlProblem } from './tarl-activities';
 
-export type CheckKey = 'pages' | 'title' | 'subject' | 'source' | 'text' | 'voice' | 'timer' | 'activities' | 'checkpoint' | 'review' | 'class' | 'size';
+export type CheckKey = 'pages' | 'title' | 'subject' | 'source' | 'text' | 'voice' | 'timer' | 'activities' | 'checkpoint' | 'review' | 'class' | 'day' | 'size';
 
 /**
  * These can never be skipped: there would be nothing to play, no world to show it in, nobody would get it,
@@ -28,6 +30,7 @@ export const CHECK_LABELS: Record<CheckKey, string> = {
   checkpoint: 'Checkpoint has questions',
   review: 'Suggested questions are checked',
   class: 'Sent to at least one class',
+  day: 'The day stays within 45 minutes',
   size: 'Pack is under 2 MB',
 };
 
@@ -44,6 +47,7 @@ export const IF_SKIPPED: Record<CheckKey, string> = {
   checkpoint: 'The checkpoint plays as a normal story lesson, with no quiz.',
   review: 'The suggested questions are used as they are.',
   class: '',
+  day: 'A child may need the family phone for longer than AHA’s 45 minutes that day. The lessons stay on the phone, so they can go on the next day.',
   size: '',
 };
 
@@ -110,15 +114,19 @@ function questionProblem(a: Activity): string {
 }
 
 /**
- * Every missing part of the lesson, required ones first.
- * canSendToClass: the teacher has at least one class to send to (otherwise the fix is "Ask your administrator").
+ * A lesson with a story: at least one reading page with words. AHA's own class songs need no source. Keep in step with
+ * the server (pack-checks.ts).
  */
-/** A lesson with a story: at least one reading page with words. Keep in step with the server (pack-checks.ts). */
 export function hasStory(lesson: Lesson): boolean {
-  return lesson.pages.some((p) => needsVoice(p) && !!p.text?.trim());
+  return lesson.pages.some((p) => needsVoice(p) && !p.song?.aha && !!p.text?.trim());
 }
 
-export function lessonIssues(lesson: Lesson, bytes: number, canSendToClass: boolean): Issue[] {
+/**
+ * Every missing part of the lesson, required ones first.
+ * canSendToClass: the teacher has at least one class to send to (otherwise the fix is "Ask your administrator").
+ * day: the minutes of the busiest class on the lesson's day (core/day-length.ts).
+ */
+export function lessonIssues(lesson: Lesson, bytes: number, canSendToClass: boolean, day = 0): Issue[] {
   const out: Issue[] = [];
   const checkpoint = lesson.kind === 'checkpoint';
   const qWord = checkpoint ? 'Question' : 'Activity';
@@ -155,6 +163,19 @@ export function lessonIssues(lesson: Lesson, bytes: number, canSendToClass: bool
           what: `Question ${uneven.map((it) => it.n).join(', ')} does not share out evenly`,
           target: `pg-${p.id}`,
           focus: 'input',
+        });
+      }
+      // AHA's TaRL activities: a question the child could not answer (the wrong word is not in the sentence, …).
+      const odd = paper ? [] : b.items.map((it) => ({ n: it.n, what: tarlProblem(b.kind, it) })).filter((x) => x.what);
+      if (odd.length) {
+        out.push({
+          id: `tarl-${p.id}`,
+          check: 'activities',
+          required: true,
+          where: `Page ${i + 1} · ${b.title}`,
+          what: `Question ${odd[0].n}: ${odd[0].what}${odd.length > 1 ? ` (and ${odd.length - 1} more)` : ''}`,
+          target: `pg-${p.id}`,
+          focus: '.kitem.warn input',
         });
       }
       if (!b.items.length || empty.length) {
@@ -213,6 +234,9 @@ export function lessonIssues(lesson: Lesson, bytes: number, canSendToClass: bool
       index: s.first,
     });
   }
+  if (day > DAY_MAX_MINUTES) {
+    out.push({ id: 'day', check: 'day', required: false, where: 'The day of the lesson', what: `${day} minutes for a class that day: AHA gives 20 to ${DAY_MAX_MINUTES}`, target: 'sec-day' });
+  }
   if (checkpoint && !lesson.activities.some((a) => !a.auto)) {
     out.push({ id: 'checkpoint', check: 'checkpoint', required: false, where: 'Checkpoint questions', what: lesson.activities.length ? 'Check the suggested questions' : 'No questions yet', target: 'sec-acts', fix: lesson.activities.length ? undefined : 'suggest' });
   }
@@ -225,8 +249,8 @@ export function lessonIssues(lesson: Lesson, bytes: number, canSendToClass: bool
 }
 
 /** The pack check card: one line per check, as before, now with its key and kind. */
-export function packChecks(lesson: Lesson, bytes: number): PackCheck[] {
-  const issues = lessonIssues(lesson, bytes, true);
+export function packChecks(lesson: Lesson, bytes: number, day = 0): PackCheck[] {
+  const issues = lessonIssues(lesson, bytes, true, day);
   const count = (k: CheckKey) => issues.filter((i) => i.check === k).length;
   const line = (key: CheckKey, detail?: string): PackCheck => ({ key, label: CHECK_LABELS[key], ok: count(key) === 0, required: REQUIRED_CHECKS.includes(key), detail: count(key) ? detail : undefined });
   const checks = [
@@ -242,6 +266,7 @@ export function packChecks(lesson: Lesson, bytes: number): PackCheck[] {
     ...(lesson.kind === 'checkpoint' ? [line('checkpoint', 'Add the story questions')] : []),
     ...(lesson.activities.some((a) => a.auto) ? [line('review', `${count('review')} suggested question(s) to check`)] : []),
     line('class', 'Choose classes below'),
+    ...(lesson.day ? [line('day', `${day} minutes that day`)] : []),
     line('size'),
   ];
   if (!lesson.pages.length) {
@@ -251,8 +276,8 @@ export function packChecks(lesson: Lesson, bytes: number): PackCheck[] {
 }
 
 /** The keys of the checks the lesson fails (what "Publish anyway" skips). */
-export function failingChecks(lesson: Lesson, bytes: number): CheckKey[] {
-  return packChecks(lesson, bytes)
+export function failingChecks(lesson: Lesson, bytes: number, day = 0): CheckKey[] {
+  return packChecks(lesson, bytes, day)
     .filter((c) => !c.ok)
     .map((c) => c.key);
 }

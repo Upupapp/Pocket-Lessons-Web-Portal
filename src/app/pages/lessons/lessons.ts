@@ -614,7 +614,7 @@ export class Lessons {
 
   /** Parts left for later in a lesson published with "Publish anyway". */
   missing(l: Lesson): number {
-    return lessonIssues(l, this.data.packBytes(l), true).length;
+    return lessonIssues(l, this.data.packBytes(l), true, this.data.dayMinutes(l)).length;
   }
 
   stateLabel(l: Lesson): string {

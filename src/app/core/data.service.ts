@@ -14,6 +14,7 @@ import {
   MIN_CHOICES,
   NumeracyLevel,
   PACK_LIMIT_BYTES,
+  SentWork,
   SetItem,
   TRASH_DAYS,
   Unit,
@@ -28,6 +29,7 @@ import { baselineDay, baselineLevel, neverChecked, sampleHistory } from './sampl
 import type { SubjectKey } from './subjects';
 import { CheckKey, PackCheck, packChecks as checkLesson } from './lesson-checks';
 import { withPaperCheck } from './paper';
+import { dayMinutes } from './day-length';
 import type { Recording } from '../shared/voice-recorder';
 
 /** Every question of the lesson's numbered activities. */
@@ -217,16 +219,20 @@ interface CenterData {
   assessments: Assessment[];
   classes?: ClassInfo[];
   results?: LessonResult[];
+  sentWork?: SentWork[];
   settings?: TeacherSettings;
 }
 
 /** The pilot preview's classes at Better World Tondo (the same groups the server's sample data has). */
 function previewClasses(learners: Learner[]): ClassInfo[] {
-  const count = (lv: Level[]) => learners.filter((l) => lv.includes(l.level)).length;
+  const group = (lv: Level[]) => {
+    const learnerIds = learners.filter((l) => lv.includes(l.level)).map((l) => l.id);
+    return { children: learnerIds.length, learnerIds };
+  };
   return [
-    { id: 'cls_seed_a', name: 'Group A', program: 'TaRL English', level: 'Letter', schedule: 'Mon to Fri · 1:00 PM', teacherName: 'Ana Reyes', children: count(['Beginner', 'Letter']), mine: true, canSend: true },
-    { id: 'cls_seed_b', name: 'Group B', program: 'TaRL Filipino', level: 'Word', schedule: 'Mon to Fri · 3:00 PM', teacherName: 'Ana Reyes', children: count(['Word']), mine: true, canSend: true },
-    { id: 'cls_seed_c', name: 'Group C', program: 'Pagbasa', level: 'Paragraph', schedule: 'Mon to Fri · 4:30 PM', children: count(['Paragraph', 'Short Story', 'Short Story w/ Comprehension']), mine: false, canSend: false },
+    { id: 'cls_seed_a', name: 'Group A', program: 'TaRL English', level: 'Letter', schedule: 'Mon to Fri · 1:00 PM', teacherName: 'Ana Reyes', ...group(['Beginner', 'Letter']), mine: true, canSend: true },
+    { id: 'cls_seed_b', name: 'Group B', program: 'TaRL Filipino', level: 'Word', schedule: 'Mon to Fri · 3:00 PM', teacherName: 'Ana Reyes', ...group(['Word']), mine: true, canSend: true },
+    { id: 'cls_seed_c', name: 'Group C', program: 'Pagbasa', level: 'Paragraph', schedule: 'Mon to Fri · 4:30 PM', ...group(['Paragraph', 'Short Story', 'Short Story w/ Comprehension']), mine: false, canSend: false },
   ];
 }
 
@@ -248,6 +254,8 @@ export class DataService {
   /** The center's classes (lessons are sent to classes) and what children finished on the family phones. */
   readonly classes = signal<ClassInfo[]>([]);
   readonly results = signal<LessonResult[]>([]);
+  /** Photos of written work and reading recordings the parents sent, newest first. */
+  readonly sentWork = signal<SentWork[]>([]);
   readonly settings = signal<TeacherSettings>({ computerVoice: false });
 
   /** False while the signed-in center's records are loading from the server. */
@@ -344,6 +352,7 @@ export class DataService {
     this.trashedUnits.set([]);
     this.classes.set([]);
     this.results.set([]);
+    this.sentWork.set([]);
     this.syncError.set('');
     this.ready.set(false);
     if (userId) void this.load();
@@ -362,6 +371,7 @@ export class DataService {
       this.assessments.set(d.assessments);
       this.classes.set(d.classes ?? []);
       this.results.set(d.results ?? []);
+      this.sentWork.set(d.sentWork ?? []);
       this.settings.set(d.settings ?? { computerVoice: false });
       this.ready.set(true);
     } catch (err) {
@@ -848,7 +858,12 @@ export class DataService {
   }
 
   packChecks(lesson: Lesson): PackCheck[] {
-    return checkLesson(lesson, this.packBytes(lesson));
+    return checkLesson(lesson, this.packBytes(lesson), this.dayMinutes(lesson));
+  }
+
+  /** The minutes of the lesson's day for the busiest class it goes to, with the other lessons of that day. */
+  dayMinutes(lesson: Lesson, day: string | undefined = lesson.day): number {
+    return dayMinutes(lesson, this.lessons(), day);
   }
 
   /**
@@ -865,6 +880,12 @@ export class DataService {
       this.results.set(before);
       throw err;
     }
+  }
+
+  /** Removes a photo or recording a parent sent (a photo that shows the child: only the written work is photographed). */
+  async removeSentWork(id: string): Promise<void> {
+    if (apiMode) await api.delete(`/sent-work/${encodeURIComponent(id)}`);
+    this.sentWork.update((all) => all.filter((w) => w.id !== id));
   }
 
   /**

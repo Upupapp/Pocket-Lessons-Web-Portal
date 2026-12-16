@@ -505,7 +505,7 @@ export class Overview {
       .lessons()
       .filter((l) => l.status === 'published' && (l.skippedChecks ?? []).length)
       .map((lesson) => {
-        const issues = lessonIssues(lesson, this.data.packBytes(lesson), true);
+        const issues = lessonIssues(lesson, this.data.packBytes(lesson), true, this.data.dayMinutes(lesson));
         const kinds = [...new Set(issues.map((i) => CHECK_LABELS[i.check].toLowerCase()))];
         return { lesson, count: issues.length, what: kinds.join(' · ') };
       }),

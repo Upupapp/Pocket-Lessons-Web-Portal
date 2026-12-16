@@ -354,7 +354,7 @@
               <div class="page-main">
                 @if (p.song) {
                   <!-- A Sing-Along Page: the song's verses (the Chorus written once), then the teacher's singing. -->
-                  <pl-song-editor [song]="p.song" (changed)="patchSong(i, $event)" />
+                  <pl-song-editor [song]="p.song" [language]="l.language" (changed)="patchSong(i, $event)" />
                 } @else {
                   <label class="fl-l" [attr.for]="'txt-' + p.id">Words the child reads on this page</label>
                   <textarea
@@ -518,7 +518,7 @@
           <div class="t-suggest">
             <span>
               <b>AHA’s suggested time: {{ timerLabel(sg.seconds) }}</b>
-              <small>{{ sg.kind === 'break' ? 'A break' : sg.timeUp === 'move-on' ? 'Then the lesson moves on to the next part' : 'Then the child may finish' }}</small>
+              <small>{{ sg.guide ? 'From AHA’s Activity Guides, for the activities in this part. ' : '' }}{{ sg.kind === 'break' ? 'A break' : sg.timeUp === 'move-on' ? 'Then the lesson moves on to the next part' : 'Then the child may finish' }}</small>
             </span>
             <button type="button" class="btn btn-ghost" (click)="useSuggestedInForm(sg)">Use it</button>
           </div>
@@ -634,9 +634,12 @@
         <label class="field">
           <span>Length</span>
           <select class="select" [ngModel]="l.minutes" (ngModelChange)="patch({ minutes: +$event })">
-            @for (m of [5, 6, 7, 8, 9, 10, 12, 15]; track m) { <option [value]="m">{{ m }} minutes</option> }
+            @for (m of lengths(); track m) { <option [value]="m">{{ m }} minutes</option> }
           </select>
-          <span class="hint">5 to 10 minutes fits cooler hours and short phone time.</span>
+          <span class="hint">
+            @if (timersLonger(); as tl) { Its part timers add up to {{ tl }} minutes, so {{ tl }} counts. }
+            A child can use the family phone about 20 to 45 minutes a day, all lessons together.
+          </span>
         </label>
         @if (!isCheckpoint()) {
           <!-- Spaced review words (UpUp proposal) -->
@@ -697,6 +700,10 @@
           <p class="small muted">Also sent to {{ c.name }}{{ c.teacherName ? ' (' + c.teacherName + '’s class)' : '' }}.</p>
         }
       </div>
+      @if ((l.classIds ?? []).length) {
+        <!-- The day the lesson is for, and each class's minutes that day (Plan 12; AHA's 20 to 45 a day). -->
+        <pl-day-field id="sec-day" class="day-part" [lesson]="l" [day]="publishDay()" (dayChange)="setDay($event)" />
+      }
       <div class="dlg-actions">
         <button type="button" class="btn btn-primary" (click)="classesDlg.close()">Done</button>
       </div>
@@ -729,16 +736,20 @@
     />
   }
 
-  @if (anywayOpen()) {
-    <pl-form-dialog #anyway title="Publish anyway?" eyebrow="Some parts are left for later" lead="Families get this version now. When you finish the rest, publish again and they get the new version at their next check-in." (closed)="anywayOpen.set(false)">
-      <ul class="skip-list">
-        @for (s of skipList(); track s.key) {
-          <li><strong>{{ s.label }}</strong>@if (s.count > 1) { · {{ s.count }} }<span>{{ s.effect }}</span></li>
-        }
-      </ul>
+  @if (publishOpen()) {
+    <!-- Before publishing: who gets it, the day it is for with each class's minutes, and what is left for later. -->
+    <pl-form-dialog #publishDlg [title]="publishTitle()" [lead]="publishLead()" (closed)="publishOpen.set(false)">
+      @if (skipList().length) {
+        <ul class="skip-list">
+          @for (s of skipList(); track s.key) {
+            <li><strong>{{ s.key === 'day' ? 'More than 45 minutes that day' : s.label }}</strong>@if (s.count > 1) { · {{ s.count }} }<span>{{ s.effect }}</span></li>
+          }
+        </ul>
+      }
+      <pl-day-field class="day-part" [lesson]="l" [day]="publishDay()" (dayChange)="publishDay.set($event)" />
       <div class="dlg-actions">
-        <button type="button" class="btn btn-ghost" (click)="anyway.close()">Not yet</button>
-        <button type="button" class="btn btn-primary" (click)="publish($event, skipList().map(x => x.key))">Publish anyway</button>
+        <button type="button" class="btn btn-ghost" (click)="publishDlg.close()">Not yet</button>
+        <button type="button" class="btn btn-primary" (click)="publish($event)">{{ publishAction() }}</button>
       </div>
     </pl-form-dialog>
   }
@@ -791,8 +802,8 @@
     (fixOne)="computerVoice($event)"
     (fixAll)="computerVoiceAll()"
     (openLesson)="openOtherLesson($event)"
-    (publish)="publish()"
-    (publishAnyway)="askPublishAnyway()"
+    (publish)="askPublish()"
+    (publishAnyway)="askPublish()"
     (publishUnit)="publishUnit()"
     (undo)="undo()"
   />
