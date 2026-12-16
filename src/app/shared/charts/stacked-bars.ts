@@ -17,6 +17,7 @@ export interface StackRow {
           @if (caption()) { <p class="cap">{{ caption() }}</p> }
         </div>
         <div class="tools">
+          <ng-content select="[tools]" />
           <button type="button" class="tbl" (click)="table.set(!table())" [attr.aria-pressed]="table()">{{ table() ? 'Chart' : 'Table' }}</button>
         </div>
       </figcaption>

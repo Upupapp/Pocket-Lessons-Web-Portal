@@ -3,21 +3,25 @@ import { Component, computed, inject, input, signal } from '@angular/core';
 import { Confirm } from '../../core/confirm';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { ROUND_NAME } from '../../core/aha-cards';
 import { apiMode } from '../../core/api';
 import { percent, rightLine, workScore } from '../../core/class-results';
 import { DataService } from '../../core/data.service';
-import { LEVELS, Learner, levelIndex, plural } from '../../core/models';
+import { LITERACY, Move, MoveOptions, levelIn, levelWord, moveFrom, moveTo, moveWay, programOfCheck } from '../../core/literacy';
+import { Assessment, LEVELS, Learner, levelIndex, plural } from '../../core/models';
 import { partTimeLine } from '../../core/part-timers';
-import { Processing } from '../../core/processing';
+import { Processing, describeError } from '../../core/processing';
 import { LineChart, LinePoint } from '../../shared/charts/line-chart';
 import { FormDialog } from '../../shared/form-dialog';
+import { LevelChips } from '../../shared/level-chips';
+import { MoveDialog } from '../../shared/move-dialog';
 import { PaperCheck } from '../../shared/paper-check';
 import { SentWorkList } from '../../shared/sent-work-list';
 
-/** Learner profile with reading-level path, reading speed and check history (WEB-03). */
+/** Learner profile with the path of each literacy program, moves, reading speed and check history (WEB-03). */
 @Component({
   selector: 'pl-learner-detail',
-  imports: [RouterLink, DatePipe, FormsModule, LineChart, FormDialog, PaperCheck, SentWorkList],
+  imports: [RouterLink, DatePipe, FormsModule, LineChart, FormDialog, LevelChips, MoveDialog, PaperCheck, SentWorkList],
   template: `
     @if (learner(); as l) {
       <a routerLink="/app/learners" class="back tap-area">← All learners</a>
@@ -36,7 +40,7 @@ import { SentWorkList } from '../../shared/sent-work-list';
       </div>
 
       @if (editing(); as e) {
-        <pl-form-dialog #fd [title]="'Change ' + l.name" lead="Their reading level changes with each TaRL Literacy Assessment." (closed)="editing.set(null)">
+        <pl-form-dialog #fd [title]="'Change ' + l.name" lead="Their levels change with each TaRL Literacy Assessment and each recorded move." (closed)="editing.set(null)">
           <form (ngSubmit)="saveEdit($event)" novalidate>
             <div class="dlg-grid">
               <label class="field span"><span>Name</span><input class="input" name="n" [(ngModel)]="e.name" maxlength="60" autocomplete="off" /></label>
@@ -55,19 +59,58 @@ import { SentWorkList } from '../../shared/sent-work-list';
         </pl-form-dialog>
       }
 
+      <!-- AHA's point 6 (16 December 2026): Pagbasa and Reading are two programs, and a child keeps a level in each. -->
       <section class="card">
-        <h2>Reading level path</h2>
-        <ol class="path">
-          @for (lv of levels; track lv; let i = $index) {
-            <li [class.reached]="i <= current()" [class.now]="i === current()" [class.base]="i === baseline()">
-              <span class="dot">{{ i + 1 }}</span>
-              <span class="lv">{{ lv }}</span>
-              @if (i === current()) { <span class="tag now-tag">Now</span> }
-              @if (i === baseline() && baseline() !== current()) { <span class="tag">Baseline</span> }
-            </li>
-          }
-        </ol>
+        <h2>Literacy levels</h2>
+        @for (p of paths(); track p.program) {
+          <div class="prog">
+            <h3>{{ p.program }}</h3>
+            @if (p.current >= 0) {
+              <ol class="path">
+                @for (lv of p.levels; track lv; let i = $index) {
+                  <li [class.reached]="i <= p.current" [class.now]="i === p.current" [class.base]="i === p.baseline">
+                    <span class="dot">{{ i + 1 }}</span>
+                    <span class="lv">{{ lv }}</span>
+                    @if (i === p.current) { <span class="tag now-tag">Now</span> }
+                    @if (i === p.baseline && p.baseline !== p.current) { <span class="tag">Baseline</span> }
+                  </li>
+                }
+              </ol>
+            } @else {
+              <p class="small muted">Not assessed yet. {{ p.program === 'Reading' ? 'The English card' : 'The Filipino or Cebuano card' }} of the TaRL Literacy Assessment sets it.</p>
+            }
+          </div>
+        }
       </section>
+
+      <!-- Up a level, or to another program (Plan 14, step 8; AHA's point 7). -->
+      <section class="card" id="moves">
+        <div class="card-top">
+          <h2>Moves</h2>
+          <button type="button" class="btn btn-ghost btn-sm" (click)="openMove()">Record a move</button>
+        </div>
+        @if (moveError()) { <p class="dlg-error" role="alert">{{ moveError() }}</p> }
+        @if (moves().length) {
+          <ul class="moves">
+            @for (m of moves(); track m.id) {
+              <li>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="arrow(m)" /></svg>
+                <div>
+                  <strong>{{ moveFrom(m) }} <span class="muted" aria-hidden="true">→</span><span class="sr">to</span> {{ moveTo(m) }}</strong>
+                  <span class="small muted">{{ m.date | date: 'd MMM y' }}{{ m.by ? ' · by ' + m.by : '' }}</span>
+                  @if (m.note) { <span class="small">{{ m.note }}</span> }
+                </div>
+                @if (m.canRemove) { <button type="button" class="btn btn-ghost btn-sm" (click)="takeBack(m)" [disabled]="taking()">Take back</button> }
+              </li>
+            }
+          </ul>
+        } @else {
+          <div class="empty">No moves yet. Record one when {{ l.name.split(' ')[0] }} moves up a level or to another program.</div>
+        }
+      </section>
+      @if (moving(); as m) {
+        <pl-move-dialog [who]="{ learnerId: l.id }" [options]="m" (closed)="moving.set(null)" />
+      }
 
       <section class="card">
         <pl-line-chart
@@ -149,10 +192,10 @@ import { SentWorkList } from '../../shared/sent-work-list';
               @for (a of history(); track a.id) {
                 <tr>
                   <td>{{ a.date | date: 'd MMM y' }}</td>
-                  <td>{{ a.type === 'placement' ? 'Reading level' : 'Timed reading' }}</td>
+                  <td>{{ a.type === 'placement' ? 'TaRL Literacy' : 'Timed reading' }}@if (a.round) { <span class="small muted"> · {{ roundName[a.round] }}</span> }</td>
                   <td>
-                    @if (a.previousLevel && a.previousLevel !== a.level) { <span class="small muted">{{ a.previousLevel }} → </span> }
-                    <span class="lvl" [attr.data-level]="a.level">{{ a.level }}</span>
+                    @if (a.previousLevel && a.previousLevel !== a.level) { <span class="small muted">{{ word(programOf(a), a.previousLevel) }} → </span> }
+                    <pl-levels [program]="programOf(a)" [level]="a.level" />
                   </td>
                   <td class="small">
                     @if (a.type === 'fluency') { {{ a.wcpm }} wcpm · {{ a.accuracy }}% } @else { — }
@@ -180,6 +223,17 @@ import { SentWorkList } from '../../shared/sent-work-list';
     .table-scroll td:first-child { white-space: nowrap; }
     section { margin-bottom: 20px; }
     h2 { font-family: var(--serif); font-size: 20px; margin-bottom: 16px; }
+    .prog + .prog { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
+    h3 { font: 700 15px var(--font); color: var(--ink-2); margin-bottom: 12px; }
+    .card-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; margin-bottom: 14px; }
+    .card-top h2 { margin: 0; }
+    .moves { list-style: none; margin: 0; padding: 0; }
+    .moves li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 12px 0; border-top: 1px solid var(--line); }
+    .moves li:first-child { border-top: 0; padding-top: 2px; }
+    .moves li > div { display: grid; gap: 2px; }
+    .moves strong { font-size: 15px; line-height: 1.4; }
+    .moves svg { width: 34px; height: 34px; padding: 8px; border-radius: 50%; background: var(--accent-tint); fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     .path { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); position: relative; }
     .path li { display: grid; justify-items: center; align-content: start; gap: 6px; position: relative; text-align: center; }
     .path li::before { content: ''; position: absolute; top: 18px; left: -50%; width: 100%; height: 4px; background: var(--line); z-index: 0; }
@@ -203,8 +257,13 @@ import { SentWorkList } from '../../shared/sent-work-list';
     @container page (max-width: 480px) { .progress { grid-template-columns: 1fr; } }
     .timed::before { content: '⏳ '; }
     .timed.late { color: var(--ink-2); }
-    /* Phones: the level names fit under their circles; nothing to read under 12 px. */
-    @media (max-width: 599px) { .lv, .tag { font-size: 12px; } }
+    /* Phones: the path runs down the card, so a long level name has the whole line; nothing to read under 12 px. */
+    @media (max-width: 599px) {
+      .path { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+      .path li { grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; justify-items: start; gap: 14px; text-align: left; }
+      .path li::before { top: calc(-50% - 6px); left: 18px; width: 4px; height: calc(100% + 12px); }
+      .tag { font-size: 12px; }
+    }
   `,
 })
 export class LearnerDetail {
@@ -213,7 +272,8 @@ export class LearnerDetail {
   private readonly processing = inject(Processing);
   private readonly confirm = inject(Confirm);
   readonly id = input.required<string>();
-  readonly levels = LEVELS;
+  readonly word = levelWord;
+  readonly roundName = ROUND_NAME;
   readonly learner = computed(() => this.data.learner(this.id()));
   readonly history = computed(() => this.data.assessmentsFor(this.id()));
   /** What the child finished on the family phone, newest first. */
@@ -243,11 +303,62 @@ export class LearnerDetail {
   readonly sent = computed(() => this.data.sentWork().filter((w) => w.learnerId === this.id()));
   readonly percent = percent;
   readonly rightLine = rightLine;
-  readonly current = computed(() => (this.learner() ? levelIndex(this.learner()!.level) : -1));
-  readonly baseline = computed(() => {
-    const first = [...this.history()].reverse()[0];
-    return first ? levelIndex(first.previousLevel ?? first.level) : -1;
-  });
+  /** A check's program: the card's language says it. */
+  readonly programOf = (a: Assessment) => programOfCheck(a, this.learner());
+  /** The way up in each program: where the child is now, and where their first check in it found them. */
+  readonly paths = computed(() =>
+    LITERACY.map((program) => {
+      const level = levelIn(this.learner(), program);
+      const first = [...this.history()].reverse().find((a) => this.programOf(a) === program);
+      return {
+        program,
+        levels: LEVELS.map((lv) => levelWord(program, lv)),
+        current: level ? levelIndex(level) : -1,
+        baseline: first ? levelIndex(first.previousLevel ?? first.level) : -1,
+      };
+    }),
+  );
+
+  // ---- Moves ----
+  readonly moves = computed(() => this.data.movesOf(this.id()));
+  readonly moving = signal<MoveOptions | null>(null);
+  readonly moveError = signal('');
+  readonly taking = signal(false);
+  readonly moveFrom = moveFrom;
+  readonly moveTo = moveTo;
+  arrow(m: Move): string {
+    return { up: 'M12 20V4M5 11l7-7 7 7', down: 'M12 4v16M5 13l7 7 7-7', over: 'M4 12h16M13 5l7 7-7 7' }[moveWay(m)];
+  }
+
+  async openMove(): Promise<void> {
+    this.moveError.set('');
+    try {
+      this.moving.set(await this.data.moveOptions({ learnerId: this.id() }));
+    } catch (err) {
+      this.moveError.set(describeError(err));
+    }
+  }
+
+  async takeBack(m: Move): Promise<void> {
+    const name = this.learner()?.name ?? 'The child';
+    const ok = await this.confirm.ask({
+      title: 'Take back this move?',
+      detail: m.kind === 'level' ? `${name}'s ${m.toProgram} level goes back to what it was before it.` : `${name} goes back to ${m.fromClass || m.fromProgram}.`,
+      list: [`${moveFrom(m)} → ${moveTo(m)}`],
+      action: 'Take back the move',
+      icon: 'alert',
+    });
+    if (!ok) return;
+    this.moveError.set('');
+    this.taking.set(true);
+    try {
+      await this.data.removeMove(m.id);
+    } catch (err) {
+      this.moveError.set(describeError(err));
+    } finally {
+      this.taking.set(false);
+    }
+  }
   readonly editing = signal<Learner | null>(null);
   readonly formError = signal('');
 
@@ -306,7 +417,7 @@ export class LearnerDetail {
   async remove(l: Learner, event?: Event): Promise<void> {
     const ok = await this.confirm.ask({
       title: `Remove ${l.name}?`,
-      detail: 'All their reading checks are removed with them.',
+      detail: 'All their reading checks and moves are removed with them.',
       warning: 'This cannot be undone.',
       action: 'Remove child',
     });

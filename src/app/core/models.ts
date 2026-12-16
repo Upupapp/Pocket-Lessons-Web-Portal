@@ -133,7 +133,11 @@ export interface Learner {
   id: string;
   name: string;
   grade: 1 | 2 | 3 | 4;
+  /** The level set last, in either program (the one older phones read). */
   level: Level;
+  /** The level in each of AHA's literacy programs (core/literacy.ts); none: not assessed in it yet. */
+  pagbasaLevel?: Level | null;
+  readingLevel?: Level | null;
   caregiver: string;
   createdAt: string;
 }

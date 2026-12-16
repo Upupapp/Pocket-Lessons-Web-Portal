@@ -21,6 +21,7 @@ const R0 = 50;
           <h2>{{ title() }}</h2>
           @if (caption()) { <p class="cap">{{ caption() }}</p> }
         </div>
+        <div class="tools"><ng-content select="[tools]" /></div>
       </figcaption>
       @if (total() === 0) {
         <p class="none">{{ empty() }}</p>

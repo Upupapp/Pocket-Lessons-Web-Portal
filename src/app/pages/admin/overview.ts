@@ -6,11 +6,13 @@ import { AdminService, adminError } from '../../core/admin.service';
 import { AuthService } from '../../core/auth.service';
 import { requestSummary } from '../../core/class-request';
 import { activityByDay, familyPhoneParts, levelsByCenter, staffParts } from '../../core/insights';
+import { Literacy, levelWord, mainProgram } from '../../core/literacy';
 import { LEVELS } from '../../core/models';
 import { CHART } from '../../shared/charts/chart-kit';
 import { DonutChart } from '../../shared/charts/donut';
 import { LineChart } from '../../shared/charts/line-chart';
 import { StackedBars } from '../../shared/charts/stacked-bars';
+import { ProgramSwitch } from '../../shared/program-switch';
 
 interface Everything {
   overview: AdminOverview;
@@ -24,7 +26,7 @@ interface Everything {
 /** A-02 Administrator overview: every center at a glance, what needs attention, recent activity. */
 @Component({
   selector: 'pl-admin-overview',
-  imports: [RouterLink, DatePipe, LineChart, DonutChart, StackedBars],
+  imports: [RouterLink, DatePipe, LineChart, DonutChart, StackedBars, ProgramSwitch],
   template: `
     <div class="page-head">
       <div>
@@ -85,14 +87,16 @@ interface Everything {
       <div class="grid wide">
         <section class="card">
           <pl-stacked-bars
-            title="Reading levels by center"
-            caption="Children learning at each center, from Beginner to Story."
+            title="Literacy levels by center"
+            [caption]="'Children learning at each center, by their level in ' + program() + '.'"
             [rows]="levelRows()"
-            [partNames]="levelNames"
+            [partNames]="levelNames()"
             [colors]="levelColors"
             rowName="Center"
-            zeroText="No children yet"
-          />
+            [zeroText]="'No ' + program() + ' levels yet'"
+          >
+            <pl-program-switch tools [value]="program()" (valueChange)="picked.set($event)" />
+          </pl-stacked-bars>
         </section>
         <section class="card">
           <pl-donut
@@ -168,13 +172,16 @@ export class AdminOverviewPage {
   readonly ago = ago;
   readonly requestSummary = requestSummary;
   readonly firstName = () => (this.auth.user()?.name ?? '').split(' ')[0];
-  readonly levelNames = [...LEVELS];
+  /** The program whose levels show: the one picked, else the one most children have a level in. */
+  readonly picked = signal<Literacy | null>(null);
+  readonly program = computed(() => this.picked() ?? mainProgram(this.all()?.students ?? []));
+  readonly levelNames = computed(() => LEVELS.map((level) => levelWord(this.program(), level)));
   readonly levelColors = CHART.levels;
 
   readonly activity = computed(() => activityByDay(this.all()?.audit ?? [], 14));
   readonly phones = computed(() => familyPhoneParts(this.all()?.families ?? []));
   readonly accounts = computed(() => staffParts(this.all()?.staff ?? []));
-  readonly levelRows = computed(() => levelsByCenter(this.all()?.centers ?? [], this.all()?.students ?? []));
+  readonly levelRows = computed(() => levelsByCenter(this.all()?.centers ?? [], this.all()?.students ?? [], this.program()));
 
   constructor() {
     Promise.all([this.admin.overview(), this.admin.centers(), this.admin.students(), this.admin.families(), this.admin.staff(), this.admin.audit(undefined, 500)]).then(

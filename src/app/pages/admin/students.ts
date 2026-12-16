@@ -5,6 +5,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AdminCenter, AdminClass, AdminStudent, ENROLL_LABEL, Enrollment, EnrollStatus, OUT_STATUSES, StudentPatch, fmtDate, formalName } from '../../core/admin-models';
 import { KidAvatar } from '../../shared/kid-avatar';
 import { FormDialog } from '../../shared/form-dialog';
+import { LevelChips } from '../../shared/level-chips';
 import { AdminService, adminError } from '../../core/admin.service';
 import { Processing } from '../../core/processing';
 
@@ -15,7 +16,7 @@ import { Processing } from '../../core/processing';
  */
 @Component({
   selector: 'pl-admin-students',
-  imports: [FormsModule, KidAvatar, RouterLink, FormDialog],
+  imports: [FormsModule, KidAvatar, RouterLink, FormDialog, LevelChips],
   template: `
     <div class="page-head">
       <div>
@@ -117,7 +118,7 @@ import { Processing } from '../../core/processing';
               Reading checks and lesson results move along. Their classes here end as “moved”; choose new classes after saving.
             </p>
           }
-          <p class="hint dlg-note">Reading level: <span class="lvl" [attr.data-level]="e.level">{{ e.level }}</span> · it changes with the teacher's TaRL Literacy Assessments.</p>
+          <p class="hint dlg-note">Levels: <pl-levels [of]="e" /> · they change with the teacher's TaRL Literacy Assessments and recorded moves.</p>
           @if (formError()) { <p class="dlg-error" role="alert">{{ formError() }}</p> }
           <div class="dlg-actions">
             <button type="button" class="btn btn-ghost" (click)="fd.close()">Cancel</button>
@@ -160,7 +161,7 @@ import { Processing } from '../../core/processing';
                   @if (s.assentSigned) { <span class="pill pill-teal by" title="Assent form signed (paper)">Assent ✓</span> }
                 </td>
                 <td class="hide-xs" data-label="Grade">{{ s.grade || '—' }}</td>
-                <td><span class="lvl" [attr.data-level]="s.level">{{ s.level }}</span></td>
+                <td><pl-levels [of]="s" /></td>
                 <td data-label="Classes">
                   @for (en of active(s); track en.id) { <span class="cls">{{ en.className }}<span class="adm-sub">{{ en.program }}</span></span> } @empty { No class }
                 </td>

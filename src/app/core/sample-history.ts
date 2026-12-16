@@ -8,10 +8,15 @@
  */
 export const LEVEL_ORDER = ['Beginner', 'Letter', 'Word', 'Paragraph', 'Short Story', 'Short Story w/ Comprehension'] as const;
 
+/** The program whose level a sample child has (Plan 14): the ones starting out are in the TaRL English group (Reading), the others read Filipino (Pagbasa). */
+export const sampleProgram = (level: string): 'Pagbasa' | 'Reading' => (level === 'Beginner' || level === 'Letter' ? 'Reading' : 'Pagbasa');
+
 export interface SampleCheck {
   id: string;
   learnerId: string;
   type: 'placement' | 'fluency';
+  /** The language read: it says the program the level is in (en: Reading, fil: Pagbasa). */
+  language: 'en' | 'fil';
   daysAgo: number;
   level: string;
   previousLevel: string;
@@ -92,6 +97,7 @@ export function sampleHistory(learners: { id: string; level: string }[]): Sample
     const r = rng(i * 7919 + 13);
     const lastDay = overdue(i, l.level) ? 34 : 0;
     const tag = l.id.replace(/^lrn_/, '');
+    const language = sampleProgram(l.level) === 'Reading' ? 'en' : 'fil';
     let n = 0;
     const id = () => `asm_hist_${tag}_${n++}`;
 
@@ -101,6 +107,7 @@ export function sampleHistory(learners: { id: string; level: string }[]): Sample
         id: id(),
         learnerId: l.id,
         type: 'placement',
+        language,
         daysAgo: move.day,
         level: l.level,
         previousLevel: move.from,
@@ -112,7 +119,7 @@ export function sampleHistory(learners: { id: string; level: string }[]): Sample
     for (let d = 80 - (i % 9); d >= Math.max(lastDay, 1); d -= 28) {
       if (Math.abs(d - baselineDay(i)) < 4 || (move && Math.abs(d - move.day) < 4)) continue;
       const lv = levelAt(d);
-      out.push({ id: id(), learnerId: l.id, type: 'placement', daysAgo: d, level: lv, previousLevel: lv, note: 'Reading-level check (sample).' });
+      out.push({ id: id(), learnerId: l.id, type: 'placement', language, daysAgo: d, level: lv, previousLevel: lv, note: 'Reading-level check (sample).' });
     }
 
     // A one-minute timed reading in each of the last twelve weeks, for children who read words or more.
@@ -139,6 +146,7 @@ export function sampleHistory(learners: { id: string; level: string }[]): Sample
         id: id(),
         learnerId: l.id,
         type: 'fluency',
+        language,
         daysAgo: d,
         level: lv,
         previousLevel: lv,

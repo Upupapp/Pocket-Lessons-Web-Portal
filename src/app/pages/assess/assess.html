@@ -88,28 +88,30 @@
           <span class="done-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span>
           <h2>Saved for {{ who()?.name }}</h2>
           <p>
-            Reading level:
+            {{ savedProgram() }} level:
             @if (s.previousLevel && s.previousLevel !== s.level) {
-              <span class="pill pill-grey">{{ shown(s.previousLevel) }}</span> to <span class="pill" [class.pill-teal]="direction(s) === 'up'" [class.pill-sun]="direction(s) === 'down'">{{ shown(s.level) }}</span>
+              <span class="pill pill-grey">{{ levelWord(savedProgram(), s.previousLevel) }}</span> to <span class="pill" [class.pill-teal]="direction(s) === 'up'" [class.pill-sun]="direction(s) === 'down'">{{ levelWord(savedProgram(), s.level) }}</span>
               @if (direction(s) === 'up') { <strong class="up">Moved up a level.</strong> }
             } @else if (s.previousLevel) {
-              <span class="pill pill-teal">{{ shown(s.level) }}</span> (no change)
+              <span class="pill pill-teal">{{ levelWord(savedProgram(), s.level) }}</span> (no change)
             } @else {
-              <span class="pill pill-teal">{{ shown(s.level) }}</span>
+              <span class="pill pill-teal">{{ levelWord(savedProgram(), s.level) }}</span>
             }
           </p>
           @if (s.type === 'fluency') {
             <p class="muted">{{ s.accuracy }}% accuracy · {{ s.wcpm }} words correct per minute · {{ s.seconds }} s</p>
           }
           @if (s.card && s.round) {
+            <p class="muted">{{ roundName[s.round] }} · AHA {{ cardLabel(s) }}</p>
             @if (savedFilled(); as f) {
-              <p class="muted">{{ roundName[s.round] }} · AHA {{ cardLabel(s) }}</p>
-              <p class="muted">
-                Filled {{ roundName[s.round] }} on
-                @for (x of f; track $index; let last = $last) { {{ x.tracker }} · {{ x.cls }}@if (!last) {, } }.
-              </p>
-            } @else {
-              <p class="muted">{{ roundName[s.round] }} · AHA {{ cardLabel(s) }} · the level goes into {{ roundName[s.round] }} on {{ learner()?.name?.split(' ')?.[0] }}’s TaRL tracker.</p>
+              @if (f.length) {
+                <p class="muted">
+                  Filled {{ roundName[s.round] }} on
+                  @for (x of f; track $index; let last = $last) { {{ x.tracker }} · {{ x.cls }}@if (!last) {, } }.
+                </p>
+              } @else {
+                <p class="muted">No TaRL {{ savedProgram() }} tracker of a class you teach has {{ learner()?.name?.split(' ')?.[0] }} on it this school year, so no tracker was filled.</p>
+              }
             }
           }
           <div class="done-actions">
@@ -149,7 +151,7 @@
                   } @else {
                     <span class="stat-num"><b>{{ st.done }}</b> of {{ st.total }} assessed</span>
                     <span class="bar" aria-hidden="true"><span [style.width.%]="st.pct"></span></span>
-                    <span class="stat-sub">{{ st.total - st.done }} still to assess</span>
+                    <span class="stat-sub">{{ st.by ? st.by + ' · ' : '' }}{{ st.total - st.done }} still to assess</span>
                   }
                 </div>
               </div>
@@ -251,7 +253,7 @@
                               } @else if (!x.r.lid) {
                                 <small class="pill pill-sun tag">Not in Students yet</small>
                               } @else if (x.kid; as kid) {
-                                <small>Grade {{ kid.grade }} · {{ kid.level }}</small>
+                                <small>Grade {{ kid.grade }} · {{ levelsText(kid) }}</small>
                               } @else {
                                 <small>In Students</small>
                               }
@@ -293,7 +295,7 @@
                   <tr>
                     <th scope="col">Child</th>
                     <th scope="col">Class</th>
-                    @for (m of regModes; track m.key) { <th scope="col">{{ m.name }}</th> }
+                    @for (m of regCols; track m.key) { <th scope="col">{{ m.name }}</th> }
                   </tr>
                 </thead>
                 <tbody>
@@ -304,25 +306,25 @@
                           <span class="avatar" aria-hidden="true">{{ r.l.name.charAt(0) }}</span>
                           <span class="kid-text">
                             <strong>{{ r.l.name }}</strong>
-                            <small>Grade {{ r.l.grade }} · {{ r.l.level }}</small>
+                            <small>Grade {{ r.l.grade }} · {{ levelsText(r.l) }}</small>
                           </span>
                         </span>
                       </th>
                       <td class="cls">
                         @for (c of r.classes; track c.id; let last = $last) { {{ c.name }}@if (!last) {, } } @empty { <span class="muted">No class</span> }
                       </td>
-                      @for (m of regModes; track m.key) {
+                      @for (m of regCols; track m.key) {
                         @let res = r.res[m.key];
                         <td>
                           @if (m.key === 'alpabasa' && regRound() === 'ml') {
                             <span class="na" title="AHA’s Alpabasa has Baseline and Endline only">—</span>
                           } @else if (res) {
-                            <button type="button" class="result" [class]="'result tone-' + resultTone(m.key, res.level)" (click)="start(r.l.id, m.key)" [attr.aria-label]="r.l.name + ', ' + m.name + ': ' + res.level + '. Assess again'">
-                              <span class="res-level">{{ res.level }}</span>
+                            <button type="button" class="result" [class]="'result tone-' + resultTone(m.mode, res.level)" (click)="start(r.l.id, m.mode, m.key)" [attr.aria-label]="r.l.name + ', ' + m.name + ': ' + inColumn(m.key, res.level) + '. Assess again'">
+                              <span class="res-level">{{ inColumn(m.key, res.level) }}</span>
                               <small>{{ shortDate(res.date) }}</small>
                             </button>
                           } @else {
-                            <button type="button" class="assess-btn" (click)="start(r.l.id, m.key)" [attr.aria-label]="'Assess ' + r.l.name + ', ' + m.name">
+                            <button type="button" class="assess-btn" (click)="start(r.l.id, m.mode, m.key)" [attr.aria-label]="'Assess ' + r.l.name + ', ' + m.name">
                               Assess
                               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
                             </button>
@@ -382,7 +384,14 @@
               <span class="label">Round</span>
               <div class="seg">
                 @for (r of rounds; track r) {
-                  <button type="button" [class.on]="round() === r" [attr.aria-pressed]="round() === r" (click)="round.set(r)">{{ roundName[r] }}</button>
+                  <button
+                    type="button"
+                    [class.on]="round() === r"
+                    [attr.aria-pressed]="round() === r"
+                    [disabled]="r === 'bl' && noBaseline()"
+                    [title]="r === 'bl' && noBaseline() ? 'The English card gives a Reading level: on a Pagbasa tracker at Midline and Endline only' : ''"
+                    (click)="round.set(r)"
+                  >{{ roundName[r] }}</button>
                 }
               </div>
             </div>
@@ -777,7 +786,7 @@
                   <span class="small muted">You can still correct missed words below.</span>
                 }
               </div>
-              <p class="passage" [class.live]="phase() !== 'ready'" lang="fil">
+              <p class="passage" [class.live]="phase() !== 'ready'" [attr.lang]="program() === 'Reading' ? 'en' : 'fil'">
                 @for (w of words(); track $index) {
                   <button type="button" class="w" [class.miss]="missed().has($index)" (click)="toggleWord($index)" [disabled]="phase() === 'ready'" [attr.aria-pressed]="missed().has($index)">{{ w }}</button>
                 }
@@ -943,11 +952,23 @@
             <p class="tally-parts summary">{{ marksSummary() }}</p>
           }
           <label class="field">
-            <span>{{ mode() === 'placement' ? 'Level the child reached' : 'Reading level to record' }}</span>
-            <select class="select" [ngModel]="resultLevel()" (ngModelChange)="resultLevel.set($event)" required>
-              @if (!resultLevel()) { <option value="" disabled>Choose the level…</option> }
-              @for (lv of levels; track lv) { <option [value]="lv">{{ shown(lv) }}</option> }
-            </select>
+            @if (mode() === 'placement') {
+              <span>{{ program() }} level reached</span>
+              <select class="select" [ngModel]="resultLevel()" (ngModelChange)="resultLevel.set($event)" required>
+                @if (!resultLevel()) { <option value="" disabled>Choose the level…</option> }
+                @for (lv of levels; track lv) { <option [value]="lv">{{ levelWord(program(), lv) }}</option> }
+              </select>
+            } @else {
+              <span>Level to record</span>
+              <select class="select" [ngModel]="timedStep()" (ngModelChange)="pickTimedStep($event)" required>
+                @if (timedStep() < 0) { <option [ngValue]="-1" disabled>Choose the level…</option> }
+                @for (g of timedLevels; track g.program) {
+                  <optgroup [label]="g.program">
+                    @for (s of g.steps; track s.i) { <option [ngValue]="s.i">{{ s.text }}</option> }
+                  </optgroup>
+                }
+              </select>
+            }
           </label>
           <label class="field grow">
             <span>Note (optional)</span>

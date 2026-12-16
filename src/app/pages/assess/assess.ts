@@ -5,7 +5,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { Confirm } from '../../core/confirm';
 import { DataService } from '../../core/data.service';
-import { AssessRegister, localRegister } from '../../core/dashboard';
+import { AssessRegister, localRegister, roundProgress } from '../../core/dashboard';
 import { AhaCard, AhaCards, AhaLang, NumCard, NumCards, NumLang, ROUND_NAME, Round, roundNow } from '../../core/aha-cards';
 import {
   ALP_ROUND_NAME,
@@ -24,7 +24,8 @@ import {
   scoreAlpabasa,
 } from '../../core/alpabasa';
 import { ApiError, api, apiMode } from '../../core/api';
-import { Assessment, LEVELS, LEVEL_FIL, LEVEL_HINT, Level, NUMERACY_LEVELS, NumeracyLevel, daysSince, levelIndex, uid } from '../../core/models';
+import { LADDER, LITERACY, Literacy, cellLevel, levelCell, levelIn, levelText, levelWord, levelsText, programOfCheck, programOfLanguage, stepOf } from '../../core/literacy';
+import { Assessment, LEVELS, LEVEL_HINT, Learner, Level, NUMERACY_LEVELS, NumeracyLevel, daysSince, levelIndex, uid } from '../../core/models';
 import { ProcessError, Processing, describeError } from '../../core/processing';
 import { downloadBlob } from '../../core/xlsx';
 import { WaveBand } from '../../shared/wave-band';
@@ -33,8 +34,7 @@ import { BbpCarousel } from './bbp-carousel';
 
 type Mode = 'placement' | 'fluency' | 'numeracy' | 'alpabasa';
 
-/** GET /assessments/register: the school year, each child's classes and each round's latest result, by child. */
-/** The four assessments: AHA's three (the register's columns), then the timed reading. The icons are drawn (SVG paths). */
+/** The four assessments: AHA's three, then the timed reading. The icons are drawn (SVG paths). */
 const MODES: { key: Mode; name: string; short: string; icon: string }[] = [
   { key: 'placement', name: 'TaRL Literacy', short: 'AHA’s reading card', icon: 'M4 5.5C6.5 4.5 9 4.5 12 6c3-1.5 5.5-1.5 8-.5V19c-2.5-1-5-1-8 .5-3-1.5-5.5-1.5-8-.5zM12 6v13.5' },
   { key: 'numeracy', name: 'TaRL Numeracy', short: 'AHA’s numeracy card', icon: 'M5 4h14v16H5zM8.5 8h3M10 6.5v3M13 8h3M8.5 15.5l3-3M11.5 15.5l-3-3M13 14h3' },
@@ -42,14 +42,18 @@ const MODES: { key: Mode; name: string; short: string; icon: string }[] = [
   { key: 'fluency', name: 'Timed reading', short: 'A lesson, read aloud', icon: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2.5 2M10 2.5h4' },
 ];
 
-/** The trackers an assessment fills (14 Dec), in the order of AHA's ACADS folder, and the assessment each takes. */
+/**
+ * The trackers an assessment fills (14 Dec), in the order of AHA's ACADS folder, and the assessment each takes; with the
+ * register's column of it. TaRL Literacy has two: Pagbasa (its Filipino and Cebuano cards) and Reading (its English ones).
+ */
 type ListType = 'tarl-pagbasa' | 'tarl-reading' | 'tarl-numeracy' | 'alpabasa';
 type AhaMode = 'placement' | 'numeracy' | 'alpabasa';
-const LIST_TYPES: { type: ListType; name: string; mode: AhaMode }[] = [
-  { type: 'tarl-pagbasa', name: 'TaRL Pagbasa', mode: 'placement' },
-  { type: 'tarl-reading', name: 'TaRL Reading', mode: 'placement' },
-  { type: 'tarl-numeracy', name: 'TaRL Numeracy', mode: 'numeracy' },
-  { type: 'alpabasa', name: 'Alpabasa', mode: 'alpabasa' },
+type RegKey = 'pagbasa' | 'reading' | 'numeracy' | 'alpabasa';
+const LIST_TYPES: { type: ListType; name: string; mode: AhaMode; key: RegKey }[] = [
+  { type: 'tarl-pagbasa', name: 'TaRL Pagbasa', mode: 'placement', key: 'pagbasa' },
+  { type: 'tarl-reading', name: 'TaRL Reading', mode: 'placement', key: 'reading' },
+  { type: 'tarl-numeracy', name: 'TaRL Numeracy', mode: 'numeracy', key: 'numeracy' },
+  { type: 'alpabasa', name: 'Alpabasa', mode: 'alpabasa', key: 'alpabasa' },
 ];
 const modeOf = (t: ListType): AhaMode => LIST_TYPES.find((x) => x.type === t)?.mode ?? 'placement';
 
@@ -105,6 +109,8 @@ interface Target {
 }
 /** Where a check's level went: the tracker and its class sheet. */
 type Filled = { tracker: string; cls: string };
+/** PUT /assessments/:id: the check, where its level went, and the child with the levels they have now. */
+type CardSaved = Assessment & { filled: Filled[]; learner?: Learner };
 
 /** A tracker row's name as AHA's trackers and the server write it: "Santos, Ana B.". */
 const rowName = (r: { sur: string; first: string; mi?: string }): string => {
@@ -122,7 +128,8 @@ const OUT_NAME: Record<string, string> = { dropped: 'Dropped', withdrawn: 'Withd
  * The reading-level check reads from AHA's TaRL Literacy cards (Plan 05, step 8): the teacher picks Filipino, Cebuano
  * or English and card 1, 2 or 3, the child reads, and the teacher marks what the child read: the short story, the two
  * questions about it, the paragraph, and each word and letter. AHA gave no pass marks, so the teacher picks the level
- * the child reached. A check for a round fills that round on the child's TaRL tracker (on the server).
+ * the child reached. A check for a round fills that round on the child's TaRL tracker (on the server). The card's
+ * language says the program (Plan 14, step 6): an English card gives a Reading level, the other two a Pagbasa level.
  *
  * The numeracy test (Plan 05, step 7) works the same way on AHA's TaRL Numeracy cards (Filipino or English): the
  * teacher marks the numbers read and the sums answered right, picks the numeracy level, and the server fills the
@@ -165,7 +172,7 @@ export class Assess {
     if (w) return [w.name, `${this.modeInfo().name}${this.mode() === 'fluency' ? '' : ' Assessment'}`, this.roundLabel()].filter(Boolean).join(' · ');
     const y = this.register()?.schoolYear ?? this.assessable()?.schoolYear;
     const t = this.list();
-    return `${y ? `A.Y. ${y} · ` : ''}${t ? t.title || t.program : `${ROUND_NAME[this.regRound()]} round`}`;
+    return `${y ? `A.Y. ${y.replace(/^A\.Y\.\s*/, '')} · ` : ''}${t ? t.title || t.program : `${ROUND_NAME[this.regRound()]} round`}`;
   });
 
   // ---------- The register: every child, AHA's three assessments, the round's results ----------
@@ -176,7 +183,7 @@ export class Assess {
   readonly regClass = signal('');
   readonly findText = signal('');
   readonly onlyDue = signal(false);
-  readonly regModes = MODES.filter((m) => m.key !== 'fluency') as ((typeof MODES)[number] & { key: 'placement' | 'numeracy' | 'alpabasa' })[];
+  readonly regCols = LIST_TYPES;
   /** The classes the children are in (for the class filter), the teacher's own first. */
   readonly regClasses = computed(() => {
     const seen = new Map<string, string>();
@@ -196,12 +203,14 @@ export class Assess {
       .learners()
       .map((l) => {
         const classes = reg?.classes[l.id] ?? [];
-        const res = {
-          placement: reg?.literacy[l.id]?.[round] ?? null,
+        const res: Record<RegKey, { level: string; date: string } | null> = {
+          pagbasa: reg?.pagbasa[l.id]?.[round] ?? null,
+          reading: reg?.reading[l.id]?.[round] ?? null,
           numeracy: reg?.numeracy[l.id]?.[round] ?? null,
           alpabasa: round === 'ml' ? null : (reg?.alpabasa[l.id]?.[round] ?? null),
         };
-        const due = !res.placement || !res.numeracy || (round !== 'ml' && !res.alpabasa);
+        // TaRL Literacy is one assessment: done with a level in Pagbasa or in Reading.
+        const due = !(res.pagbasa || res.reading) || !res.numeracy || (round !== 'ml' && !res.alpabasa);
         return { l, classes, res, due };
       })
       .filter((r) => !q || r.l.name.toLowerCase().includes(q))
@@ -209,21 +218,21 @@ export class Assess {
       .filter((r) => !this.onlyDue() || r.due)
       .sort((a, b) => a.l.name.localeCompare(b.l.name));
   });
-  /** How many children of the filter have each assessment for the round. */
-  readonly regStats = computed(() => {
-    const rows = this.regRows();
-    return this.regModes.map((m) => {
-      const k = m.key;
-      const none = k === 'alpabasa' && this.regRound() === 'ml';
-      const done = none ? 0 : rows.filter((r) => r.res[k]).length;
-      return { ...m, done, total: rows.length, none, pct: rows.length && !none ? Math.round((done / rows.length) * 100) : 0 };
-    });
-  });
+  /** How many children of the filter have each assessment for the round (the same count as on the dashboard). */
+  readonly regStats = computed(() =>
+    roundProgress(
+      this.regRows().map((r) => r.l),
+      this.register(),
+      this.regRound(),
+    ).map((a) => ({ ...a, icon: MODES.find((m) => m.key === (a.key === 'literacy' ? 'placement' : a.key))!.icon })),
+  );
   /** "12 Dec", beside a result. */
   readonly shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-PH', { day: 'numeric', month: 'short' });
   /** The tone of a result: AHA's top levels green, the first ones amber (the Alpabasa tracker writes "Reading-Ready"). */
   resultTone(mode: Mode, level: string | undefined): 'top' | 'mid' | 'low' {
     const v = level ?? '';
+    // A Reading level on a Pagbasa tracker: past Pagbasa's last level.
+    if (v.startsWith('Reading - ')) return 'top';
     if (mode === 'alpabasa') {
       const c = v.toLowerCase();
       return c === 'reading-ready learner' ? 'top' : c === 'exploring learner' ? 'mid' : 'low';
@@ -309,22 +318,38 @@ export class Assess {
   /** Who is assessed: the child, or the name on the tracker row. */
   readonly who = computed(() => {
     const l = this.learner();
-    if (l) return { name: l.name, sub: `Grade ${l.grade} · reading level ${l.level}` };
+    if (l) return { name: l.name, sub: `Grade ${l.grade} · ${levelsText(l)}` };
     const t = this.target();
     return t ? { name: rowName(t), sub: t.lid ? t.sheetName : `Not in Students yet · ${t.sheetName}` } : null;
   });
-  /** AHA's card languages: a TaRL Reading row reads the English card, a TaRL Pagbasa row the Filipino or Cebuano one. */
+  /**
+   * AHA's card languages: a TaRL Reading row reads the English card, a TaRL Pagbasa row the Filipino or Cebuano one, and
+   * at Midline and Endline the English one too, for a child who moved on to Reading.
+   */
   readonly langs = computed(() => {
     const all = this.aha()?.languages ?? [];
     const type = this.target()?.type;
-    return type === 'tarl-reading' ? all.filter((l) => l.key === 'en') : type === 'tarl-pagbasa' ? all.filter((l) => l.key !== 'en') : all;
+    return type === 'tarl-reading' ? all.filter((l) => l.key === 'en') : type === 'tarl-pagbasa' && this.round() === 'bl' ? all.filter((l) => l.key !== 'en') : all;
   });
+  /** The English card on a TaRL Pagbasa row: its Reading level has no place at Baseline. */
+  readonly noBaseline = computed(() => this.target()?.type === 'tarl-pagbasa' && this.lang() === 'en');
 
-  /** A level as the tracker shows it: AHA's Filipino names on a TaRL Pagbasa tracker (the saved value stays English). */
+  /** The program of the level to record: the card's language says it; in a timed reading, the level picked. */
+  readonly program = computed<Literacy>(() => (this.mode() === 'fluency' ? this.timedProgram() : programOfLanguage(this.lang())));
+  private readonly timedProgram = signal<Literacy>('Pagbasa');
+  readonly levelWord = levelWord;
+  readonly levelsText = levelsText;
+
+  /** A level as the tracker shows it: AHA's Filipino names on a TaRL Pagbasa tracker (the saved value stays English), and "Reading – Letter" for a child who moved on. */
   shown(v: string | null | undefined): string {
     if (!v) return '';
-    const type = this.target()?.type ?? this.list()?.type;
-    return type === 'tarl-pagbasa' ? (LEVEL_FIL[v as Level] ?? v) : v;
+    const type = this.target()?.type ?? this.list()?.type ?? '';
+    const p = cellLevel(type, v);
+    return p && type === 'tarl-pagbasa' ? (p.program === 'Reading' ? levelText(p.program, p.level) : levelWord(p.program, p.level)) : v;
+  }
+  /** A result in the register: the column says the program, the level is AHA's name of it there. */
+  inColumn(key: RegKey, level: string): string {
+    return key === 'pagbasa' ? levelWord('Pagbasa', level) : level;
   }
 
   /** Query params: ?learner=<id>&mode=fluency */
@@ -645,14 +670,21 @@ export class Assess {
     this.resetAll();
     this.round.set(round);
     this.alpRound.set(round === 'ml' ? alpRoundNow() : round);
-    // The card of the tracker's language: English for TaRL Reading, Filipino (or Cebuano) for TaRL Pagbasa.
-    if (t.type === 'tarl-reading') this.lang.set('en');
+    // The card of the tracker's language: English for TaRL Reading, Filipino (or Cebuano) for TaRL Pagbasa, and English
+    // there too once the row has a Reading level.
+    const movedOn = t.type === 'tarl-pagbasa' && round !== 'bl' && [r.ml, r.el].some((v) => !!v && cellLevel(t.type, v)?.program === 'Reading');
+    if (t.type === 'tarl-reading' || movedOn) this.lang.set('en');
     else if (t.type === 'tarl-pagbasa' && this.lang() === 'en') this.lang.set('fil');
     document.querySelector('.scroll')?.scrollTo({ top: 0 });
   }
 
-  /** Opens an assessment for a child, for the register's round (Alpabasa has no Midline: it takes the usual round). */
-  start(id: string, m: Mode): void {
+  /**
+   * Opens an assessment for a child, for the register's round (Alpabasa has no Midline: it takes the usual round). The
+   * register's TaRL Pagbasa and TaRL Reading columns open the card of their program.
+   */
+  start(id: string, m: Mode, col?: RegKey): void {
+    if (col === 'reading') this.lang.set('en');
+    else if (col === 'pagbasa' && this.lang() === 'en') this.lang.set('fil');
     this.target.set(null);
     this.learnerId.set(id);
     this.mode.set(m);
@@ -884,6 +916,21 @@ export class Assess {
     this.passage.set(s?.text ?? '');
     this.missed.set(new Set());
     this.phase.set('ready');
+    // An English lesson is read for Reading, any other for Pagbasa: the child's level there is the one to keep or change.
+    if (s) this.startTimedLevel(this.data.lesson(id)?.language === 'English' ? 'Reading' : 'Pagbasa');
+  }
+
+  /** The level to record in a timed reading starts at the child's own in the program. */
+  private startTimedLevel(program: Literacy): void {
+    this.timedProgram.set(program);
+    this.resultLevel.set(levelIn(this.learner(), program) ?? '');
+  }
+  /** The levels of both programs, for a timed reading: the passage may be in either language. */
+  readonly timedLevels = LITERACY.map((program) => ({ program, steps: LADDER.map((s, i) => ({ i, program: s.program, text: levelText(s.program, s.level) })).filter((s) => s.program === program) }));
+  readonly timedStep = computed(() => (this.resultLevel() ? stepOf({ program: this.timedProgram(), level: this.resultLevel() }) : -1));
+  pickTimedStep(i: number): void {
+    this.timedProgram.set(LADDER[i].program);
+    this.resultLevel.set(LADDER[i].level);
   }
 
   startReading(): void {
@@ -956,7 +1003,7 @@ export class Assess {
     return t ? `${name}’s row on ${t.title} · ${t.sheetName}` : `${name}’s row on the class’s tracker`;
   }
 
-  /** Saving the check behind the loader: scored, saved, and the child's reading level updated. */
+  /** Saving the check behind the loader: scored, saved, and the child's level in its program updated. */
   async save(event?: Event): Promise<void> {
     const l = this.learner();
     const level = this.resultLevel();
@@ -965,13 +1012,15 @@ export class Assess {
     const row = placement ? this.target() : null;
     if (!this.canSave() || !level || (!l && !row)) return;
     const round = this.round();
-    const replace = row ? await this.replacing(row, round, level) : false;
+    const program = this.program();
+    const replace = row ? await this.replacing(row, round, levelCell(row.type, { program, level })) : false;
     if (replace === null) return;
     const name = this.who()?.name ?? '';
+    const was = levelIn(l, program);
     const base = {
       date: new Date().toISOString(),
       level,
-      ...(l ? { previousLevel: l.level } : {}),
+      ...(was ? { previousLevel: was } : {}),
       note: this.note.trim(),
       by: this.auth.user()?.name ?? 'Teacher',
     };
@@ -989,8 +1038,9 @@ export class Assess {
       },
     };
     const id = uid('asm');
-    const moved = l ? levelIndex(level) - levelIndex(l.level) : 0;
-    const change = moved > 0 ? `moves up to ${level}` : moved < 0 ? `moves back to ${level}` : `stays at ${level}`;
+    const text = levelText(program, level);
+    const moved = was ? levelIndex(level) - levelIndex(was) : 0;
+    const change = !was ? `starts at ${text}` : moved > 0 ? `moves up to ${text}` : moved < 0 ? `moves back to ${text}` : `stays at ${text}`;
     let saved: Assessment | undefined;
     let filled: Filled[] | null = null;
     await this.processing.run({
@@ -999,22 +1049,24 @@ export class Assess {
       from: event,
       steps: [
         {
-          label: placement ? 'Placing the reading level' : 'Scoring the reading',
-          detail: placement ? `${this.shown(level)} level · ${ROUND_NAME[round]}` : `${this.wcpm()} words correct a minute · ${this.accuracy()}% correct`,
+          label: placement ? `Recording the ${program} level` : 'Scoring the reading',
+          detail: placement ? `${levelWord(program, level)} · ${ROUND_NAME[round]}` : `${this.wcpm()} words correct a minute · ${this.accuracy()}% correct`,
         },
         {
           label: apiMode ? 'Saving to the Pocket Lessons server' : 'Saving in this browser',
           run: async () => {
-            if (row) {
-              if (!saved) {
-                const res = await this.putRow<Assessment & { filled: Filled[] }>(`/assessments/${id}`, { ...base, ...onCard }, row, round, replace);
-                const { filled: where, ...a } = res;
-                filled = where;
-                saved = a;
-                // A row that is a child: the check is theirs too, and their reading level follows it.
-                this.data.keepAssessment(a);
-              }
-              return this.data.flush();
+            if (placement && apiMode) {
+              if (saved) return;
+              // Anything still on its way first (a child just added); a change the server refused has its own message.
+              await this.data.flush().catch(() => undefined);
+              const { filled: where, learner, ...a } = row
+                ? await this.putRow<CardSaved>(`/assessments/${id}`, { ...base, ...onCard }, row, round, replace)
+                : await api.put<CardSaved>(`/assessments/${id}`, { ...base, ...onCard, learnerId: l!.id });
+              filled = where;
+              saved = a;
+              // The check is the child's (also of a row that is a child), and their level in its program follows it.
+              this.data.keepAssessment(a, learner);
+              return;
             }
             saved ??= placement
               ? this.data.addAssessment({ ...base, learnerId: l!.id, ...onCard })
@@ -1022,6 +1074,7 @@ export class Assess {
                   ...base,
                   learnerId: l!.id,
                   type: 'fluency',
+                  language: program === 'Reading' ? 'en' : 'fil',
                   passage: this.passage(),
                   wordsTotal: this.words().length,
                   missedIndexes: [...this.missed()].sort((a, b) => a - b),
@@ -1032,10 +1085,10 @@ export class Assess {
             return this.data.flush();
           },
         },
-        ...(l ? [{ label: `Updating ${l.name.split(' ')[0]}'s reading level`, detail: change.charAt(0).toUpperCase() + change.slice(1) }] : []),
-        ...(placement && apiMode ? [{ label: `Filling ${ROUND_NAME[round]} on the TaRL tracker`, detail: this.rowWhere(row, name) }] : []),
+        ...(l ? [{ label: `Updating ${l.name.split(' ')[0]}'s ${program} level`, detail: change.charAt(0).toUpperCase() + change.slice(1) }] : []),
+        ...(placement && apiMode ? [{ label: `Filling ${ROUND_NAME[round]} on the ${row ? 'tracker' : `TaRL ${program} tracker`}`, detail: this.rowWhere(row, name) }] : []),
       ],
-      done: { title: 'Assessment saved', detail: l ? `${l.name} ${change}` : `${name}: ${this.shown(level)}` },
+      done: { title: 'Assessment saved', detail: l ? `${l.name} ${change}` : `${name}: ${text}` },
     });
     if (saved) {
       this.saved.set(saved);
@@ -1110,6 +1163,9 @@ export class Assess {
     return d > 0 ? 'up' : d < 0 ? 'down' : 'same';
   }
 
+  /** The saved check's program: its level is in it. */
+  readonly savedProgram = computed(() => (this.saved() ? programOfCheck(this.saved()!, this.learner()) : 'Pagbasa'));
+
   /** "Filipino card 2", for a check on AHA's cards. */
   cardLabel(a: Assessment): string {
     const name = this.aha()?.languages.find((l) => l.key === a.language)?.name ?? a.language;
@@ -1120,7 +1176,8 @@ export class Assess {
     clearInterval(this.timer);
     this.clearMarks();
     // A timed reading starts at the child's level; a check on AHA's card has no level until the teacher picks it.
-    this.resultLevel.set(this.mode() === 'fluency' && this.learner() ? this.learner()!.level : '');
+    if (this.mode() === 'fluency') this.startTimedLevel(levelIn(this.learner(), 'Reading') && !levelIn(this.learner(), 'Pagbasa') ? 'Reading' : 'Pagbasa');
+    else this.resultLevel.set('');
     this.missed.set(new Set());
     this.phase.set('ready');
     this.seconds.set(0);

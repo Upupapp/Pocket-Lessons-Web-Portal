@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AdminFamily, AdminStaff, AuditEntry } from './admin-models';
 import { activityByDay, changeOver, checkedWithin, childSpeedRows, classSpeed, familyPhoneParts, levelMoves, levelParts, staffParts, weeklySpeeds } from './insights';
+import type { Move } from './literacy';
 import { Assessment, Learner, LEVELS } from './models';
 import { LEVEL_ORDER, baselineLevel, sampleHistory, sampleMove } from './sample-history';
 
@@ -62,9 +63,15 @@ describe('teacher chart numbers', () => {
 
   it('counts level moves up and down by week, and children checked in 30 days', () => {
     const checks = [move('a', 2, 'Letter', 'Word'), move('b', 3, 'Paragraph', 'Word'), move('c', 40, 'Beginner', 'Letter'), timed('d', 5, 20)];
-    const weeks = levelMoves(checks, undefined, now);
+    const weeks = levelMoves(checks, [], undefined, now);
     expect(weeks[11]).toMatchObject({ up: 1, down: 1 });
     expect(weeks.reduce((s, w) => s + w.up + w.down, 0)).toBe(3);
+    // A recorded move up a level counts too; one to another program does not change a level.
+    const moved = [
+      { kind: 'level', date: '2026-11-20', fromProgram: 'Pagbasa', fromLevel: 'Short Story w/ Comprehension', toProgram: 'Reading', toLevel: 'Beginner' },
+      { kind: 'program', date: '2026-11-20', fromProgram: 'TaRL Pagbasa', fromLevel: null, toProgram: 'TaRL Reading', toLevel: null },
+    ] as Move[];
+    expect(levelMoves(checks, moved, undefined, now)[11]).toMatchObject({ up: 2, down: 1 });
     // "Checked in the last 30 days" counts from today's real date.
     const real = (d: number) => new Date(Date.now() - d * DAY).toISOString();
     const recent = [{ ...move('a', 0, 'Letter', 'Word'), date: real(2) }, { ...timed('b', 0, 20), date: real(29) }, { ...timed('c', 0, 20), date: real(45) }];
@@ -74,11 +81,13 @@ describe('teacher chart numbers', () => {
 
   it('splits learners by level in level order and lists slower children first', () => {
     const learners = [
-      { id: 'a', name: 'Ana', level: 'Word' },
-      { id: 'b', name: 'Ben', level: 'Word' },
-      { id: 'c', name: 'Cora', level: 'Short Story' },
+      { id: 'a', name: 'Ana', level: 'Word', pagbasaLevel: 'Word', readingLevel: 'Letter' },
+      { id: 'b', name: 'Ben', level: 'Word', pagbasaLevel: 'Word' },
+      { id: 'c', name: 'Cora', level: 'Short Story', pagbasaLevel: 'Short Story' },
     ] as Learner[];
-    expect(levelParts(learners).map((p) => p.value)).toEqual([0, 0, 2, 0, 1, 0]);
+    expect(levelParts(learners, 'Pagbasa').map((p) => p.value)).toEqual([0, 0, 2, 0, 1, 0]);
+    expect(levelParts(learners, 'Reading').map((p) => p.value)).toEqual([0, 1, 0, 0, 0, 0]);
+    expect(levelParts(learners, 'Pagbasa')[1].name).toBe('Titik');
     const speeds = new Map<string, (number | null)[]>([
       ['a', [10, 11, 12, 13, 14, 20]],
       ['b', [30, 30, 30, 30, 28, 25]],

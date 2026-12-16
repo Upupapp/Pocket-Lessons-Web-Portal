@@ -11,6 +11,7 @@ import type { DonutPart } from '../shared/charts/donut';
 import type { LinePoint } from '../shared/charts/line-chart';
 import { AlpRound, ALP_ROUND_NAME } from './alpabasa';
 import { ROUND_NAME, Round } from './aha-cards';
+import { Literacy, levelText, programOfCheck } from './literacy';
 import { Assessment, Learner, Lesson, LessonResult, NUMERACY_LEVELS } from './models';
 
 // ---------------------------------------------------------------- trackers
@@ -30,8 +31,8 @@ export interface SheetSummary {
   days: { date: string; p: number; n: number }[];
   /** The achievers the For Home Visitation list names: absences in a row and attendance (%). */
   home: { no: number; name: string; lid: string | null; streak: number; rate: number | null }[];
-  /** Who left the class by today. */
-  out: { dropped: number; withdrawn: number; inactive: number };
+  /** Who left the class by today: they stopped coming, or moved to another program. */
+  out: { dropped: number; withdrawn: number; inactive: number; moved?: number };
 }
 
 export interface TrackerSummary {
@@ -143,6 +144,7 @@ export function classRows(s: TrackersSummary | null): ClassRow[] {
     ['dropped', 'dropped'],
     ['withdrawn', 'withdrawn'],
     ['inactive', 'inactive'],
+    ['moved', 'moved'],
   ];
   const rank = (r: ClassRow) => (r.today ? (r.today.marked < r.today.of ? 0 : 1) : 2);
   return (s?.trackers ?? [])
@@ -165,36 +167,51 @@ export function classRows(s: TrackersSummary | null): ClassRow[] {
 
 // ---------------------------------------------------------------- AHA's assessments
 
-/** The Assessments page's register: each child's latest result of each round of AHA's three assessments this year. */
+/** One assessment's latest result of each round, by child. */
+type ByRound = Record<string, Partial<Record<Round, { level: string; date: string }>>>;
+/**
+ * The Assessments page's register: each child's latest result of each round of AHA's three assessments this year. TaRL
+ * Literacy is kept by program: Pagbasa (the Filipino and Cebuano cards) and Reading (the English cards).
+ */
 export interface AssessRegister {
   schoolYear: string | null;
   classes: Record<string, { id: string; name: string }[]>;
-  literacy: Record<string, Partial<Record<Round, { level: string; date: string }>>>;
-  numeracy: Record<string, Partial<Record<Round, { level: string; date: string }>>>;
+  pagbasa: ByRound;
+  reading: ByRound;
+  numeracy: ByRound;
   alpabasa: Record<string, Partial<Record<AlpRound, { level: string; pct: number | null; date: string }>>>;
 }
 
 /** In the browser-only preview the register is the reading checks kept here (no numeracy or Alpabasa there). */
 export function localRegister(assessments: Assessment[]): AssessRegister {
-  const literacy: AssessRegister['literacy'] = {};
+  const by: Record<Literacy, ByRound> = { Pagbasa: {}, Reading: {} };
   for (const a of [...assessments].sort((x, y) => x.date.localeCompare(y.date)))
-    if (a.type === 'placement' && a.round) (literacy[a.learnerId] ??= {})[a.round] = { level: a.level, date: a.date };
-  return { schoolYear: null, classes: {}, literacy, numeracy: {}, alpabasa: {} };
+    if (a.type === 'placement' && a.round) (by[programOfCheck(a)][a.learnerId] ??= {})[a.round] = { level: a.level, date: a.date };
+  return { schoolYear: null, classes: {}, pagbasa: by.Pagbasa, reading: by.Reading, numeracy: {}, alpabasa: {} };
 }
 
-export type AhaAssessment = 'literacy' | 'numeracy' | 'alpabasa';
-export const AHA_ASSESSMENTS: { key: AhaAssessment; name: string }[] = [
-  { key: 'literacy', name: 'TaRL Literacy' },
-  { key: 'numeracy', name: 'TaRL Numeracy' },
-  { key: 'alpabasa', name: 'Alpabasa' },
+type RegisterKey = 'pagbasa' | 'reading' | 'numeracy' | 'alpabasa';
+export const AHA_ASSESSMENTS: { key: 'literacy' | 'numeracy' | 'alpabasa'; name: string; parts: RegisterKey[] }[] = [
+  // Pagbasa and Reading are AHA's one TaRL Literacy Assessment: a child has it with a level in either.
+  { key: 'literacy', name: 'TaRL Literacy', parts: ['pagbasa', 'reading'] },
+  { key: 'numeracy', name: 'TaRL Numeracy', parts: ['numeracy'] },
+  { key: 'alpabasa', name: 'Alpabasa', parts: ['alpabasa'] },
 ];
+/** Whether the child has a result in that part of the register for the round. */
+export const hasResult = (reg: AssessRegister | null, part: RegisterKey, id: string, round: Round): boolean =>
+  !!(reg?.[part][id] as Partial<Record<Round, unknown>> | undefined)?.[round];
 
-/** For one round, how many of the children have each of AHA's assessments (Alpabasa has no Midline), as on the Assessments page. */
+/**
+ * For one round, how many of the children have each of AHA's assessments (Alpabasa has no Midline), as on the
+ * Assessments page. "by": TaRL Literacy's two programs apart, "Pagbasa 5 · Reading 2".
+ */
 export function roundProgress(learners: Learner[], reg: AssessRegister | null, round: Round) {
   return AHA_ASSESSMENTS.map((a) => {
     const none = a.key === 'alpabasa' && round === 'ml';
-    const done = none ? 0 : learners.filter((l) => !!(reg?.[a.key][l.id] as Partial<Record<string, unknown>> | undefined)?.[round]).length;
-    return { ...a, none, done, total: learners.length, pct: !none && learners.length ? Math.round((done / learners.length) * 100) : 0 };
+    const with_ = (parts: RegisterKey[]) => learners.filter((l) => parts.some((k) => hasResult(reg, k, l.id, round))).length;
+    const done = none ? 0 : with_(a.parts);
+    const by = a.key === 'literacy' && done ? `Pagbasa ${with_(['pagbasa'])} · Reading ${with_(['reading'])}` : '';
+    return { ...a, none, done, by, total: learners.length, pct: !none && learners.length ? Math.round((done / learners.length) * 100) : 0 };
   });
 }
 
@@ -215,6 +232,9 @@ export interface RecentAssessment {
   kind: string;
   round: string;
   result: string;
+  /** A TaRL Literacy result: its program and level ("result" says both). */
+  program?: Literacy;
+  level?: string;
   date: string;
 }
 
@@ -224,17 +244,23 @@ export interface RecentAssessment {
  */
 export function recentAssessments(learners: Learner[], assessments: Assessment[], reg: AssessRegister | null, n = 6): RecentAssessment[] {
   const name = new Map(learners.map((l) => [l.id, l.name]));
+  const kids = new Map(learners.map((l) => [l.id, l]));
   const out: RecentAssessment[] = assessments
     .filter((a) => name.has(a.learnerId))
-    .map((a) => ({
-      id: a.id,
-      learnerId: a.learnerId,
-      name: name.get(a.learnerId)!,
-      kind: a.type === 'placement' ? 'TaRL Literacy' : 'Timed reading',
-      round: a.type === 'placement' && a.round ? ROUND_NAME[a.round] : '',
-      result: a.type === 'placement' ? a.level : `${a.wcpm ?? 0} wcpm · ${a.accuracy ?? 0}%`,
-      date: a.date,
-    }));
+    .map((a) => {
+      const program = programOfCheck(a, kids.get(a.learnerId));
+      const placed = a.type === 'placement';
+      return {
+        id: a.id,
+        learnerId: a.learnerId,
+        name: name.get(a.learnerId)!,
+        kind: placed ? 'TaRL Literacy' : 'Timed reading',
+        round: placed && a.round ? ROUND_NAME[a.round] : '',
+        result: placed ? levelText(program, a.level) : `${a.wcpm ?? 0} wcpm · ${a.accuracy ?? 0}%`,
+        ...(placed ? { program, level: a.level } : {}),
+        date: a.date,
+      };
+    });
   for (const [id, rounds] of Object.entries(reg?.numeracy ?? {}))
     if (name.has(id))
       for (const [r, x] of Object.entries(rounds))

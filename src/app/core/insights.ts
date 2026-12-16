@@ -9,6 +9,7 @@ import type { SparkRow } from '../shared/charts/spark-list';
 import type { StackRow } from '../shared/charts/stacked-bars';
 import type { UpDownWeek } from '../shared/charts/updown-chart';
 import type { AdminCenter, AdminFamily, AdminStaff, AdminStudent, AuditEntry } from './admin-models';
+import { Literacy, Move, levelIn, levelWord, levelsText, moveWay } from './literacy';
 import { Assessment, LEVELS, Learner, daysSince, levelIndex } from './models';
 
 const WEEKS = 12;
@@ -66,16 +67,19 @@ export function classSpeed(speeds: Map<string, (number | null)[]>, weeks: WeekBu
   };
 }
 
-/** Level moves up and down in each of the last twelve weeks (reading-level checks that changed the level). */
-export function levelMoves(assessments: Assessment[], weeks: WeekBucket[] = weekBuckets(WEEKS), now = new Date()): UpDownWeek[] {
+/**
+ * Level moves up and down in each of the last twelve weeks: the checks that changed the level of their program (a check
+ * keeps the level the child had in it before), and the moves a teacher recorded (Plan 14, step 8).
+ */
+export function levelMoves(assessments: Assessment[], moves: Move[] = [], weeks: WeekBucket[] = weekBuckets(WEEKS), now = new Date()): UpDownWeek[] {
   const out = weeks.map((wk) => ({ label: wk.label, long: wk.long, up: 0, down: 0 }));
-  for (const a of assessments) {
-    if (!a.previousLevel || a.previousLevel === a.level) continue;
-    const w = weekIndex(a.date, weeks.length, now);
-    if (w < 0) continue;
-    if (levelIndex(a.level) > levelIndex(a.previousLevel)) out[w].up++;
-    else out[w].down++;
-  }
+  const count = (date: string, way: 'up' | 'down') => {
+    const w = weekIndex(date, weeks.length, now);
+    if (w >= 0) out[w][way]++;
+  };
+  for (const a of assessments) if (a.previousLevel && a.previousLevel !== a.level) count(a.date, levelIndex(a.level) > levelIndex(a.previousLevel) ? 'up' : 'down');
+  // A move has a day, not a time: its noon in the Philippines.
+  for (const m of moves) if (m.kind === 'level') count(`${m.date}T04:00:00Z`, moveWay(m) === 'up' ? 'up' : 'down');
   return out;
 }
 
@@ -85,9 +89,9 @@ export function checkedWithin(learners: Learner[], assessments: Assessment[], da
   return learners.filter((l) => recent.has(l.id)).length;
 }
 
-/** Learners by reading level, Beginner to Story, in the level ramp's colours. */
-export function levelParts(learners: Learner[]): DonutPart[] {
-  return LEVELS.map((level, i) => ({ name: level, value: learners.filter((l) => l.level === level).length, color: CHART.levels[i] }));
+/** The children with a level in the program, by level, in the level ramp's colours ("Titik" in Pagbasa, "Letter" in Reading). */
+export function levelParts(learners: Learner[], program: Literacy): DonutPart[] {
+  return LEVELS.map((level, i) => ({ name: levelWord(program, level), value: learners.filter((l) => levelIn(l, program) === level).length, color: CHART.levels[i] }));
 }
 
 /** One row per child with timed readings, those who slowed down first. */
@@ -97,19 +101,19 @@ export function childSpeedRows(learners: Learner[], speeds: Map<string, (number 
     .map((l) => {
       const points = speeds.get(l.id)!;
       const latest = [...points].reverse().find((v) => v !== null) ?? null;
-      return { id: l.id, name: l.name, level: l.level, points, latest, change: changeOver(points) };
+      return { id: l.id, name: l.name, level: levelsText(l), points, latest, change: changeOver(points) };
     })
     .sort((a, b) => (a.change ?? 999) - (b.change ?? 999) || a.name.localeCompare(b.name));
 }
 
 // ---------- Administrator ----------
 
-/** Children at each center split by reading level, largest center first; centers with no children last. */
-export function levelsByCenter(centers: AdminCenter[], students: AdminStudent[]): StackRow[] {
+/** Children at each center split by their level in the program, largest center first; centers with none last. */
+export function levelsByCenter(centers: AdminCenter[], students: AdminStudent[], program: Literacy): StackRow[] {
   return centers
     .map((c) => ({
       name: c.name,
-      parts: LEVELS.map((lv) => students.filter((s) => s.centerId === c.id && !s.left && s.level === lv).length),
+      parts: LEVELS.map((lv) => students.filter((s) => s.centerId === c.id && !s.left && levelIn(s, program) === lv).length),
     }))
     .sort((a, b) => b.parts.reduce((s, v) => s + v, 0) - a.parts.reduce((s, v) => s + v, 0) || a.name.localeCompare(b.name));
 }

@@ -1,10 +1,10 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ApiError, api, apiMode } from './api';
 import { AuthService } from './auth.service';
+import { LITERACY, Literacy, Move, MoveInput, MoveOptions, MoveRemoved, MoveSaved, Mover, lastLevel, levelIn, programOfCheck, withLevel } from './literacy';
 import {
   Assessment,
   ClassInfo,
-  LEVELS,
   Learner,
   Lesson,
   LessonResult,
@@ -25,7 +25,7 @@ import {
 import { UnitPlan } from './lesson-import';
 import type { MathLesson } from './math-import';
 import { ProcessError } from './processing';
-import { baselineDay, baselineLevel, neverChecked, sampleHistory } from './sample-history';
+import { baselineDay, baselineLevel, neverChecked, sampleHistory, sampleProgram } from './sample-history';
 import type { SubjectKey } from './subjects';
 import { CheckKey, PackCheck, packChecks as checkLesson } from './lesson-checks';
 import { withPaperCheck } from './paper';
@@ -217,6 +217,7 @@ interface CenterData {
   lessons: Lesson[];
   units: Unit[];
   assessments: Assessment[];
+  moves?: Move[];
   classes?: ClassInfo[];
   results?: LessonResult[];
   sentWork?: SentWork[];
@@ -236,6 +237,18 @@ function previewClasses(learners: Learner[]): ClassInfo[] {
   ];
 }
 
+/** The classes once a child is in these ones and out of the others. */
+const inClasses = (classes: ClassInfo[], learnerId: string, isIn: (c: ClassInfo) => boolean): ClassInfo[] =>
+  classes.map((c) => {
+    const had = c.learnerIds ?? [];
+    if (had.includes(learnerId) === isIn(c)) return c;
+    const learnerIds = isIn(c) ? [...had, learnerId] : had.filter((id) => id !== learnerId);
+    return { ...c, learnerIds, children: learnerIds.length };
+  });
+/** The same after a move to another program: out of the first class, into the new one. */
+const afterMove = (classes: ClassInfo[], m: Move): ClassInfo[] =>
+  m.kind === 'program' && m.learnerId ? inClasses(classes, m.learnerId, (c) => c.id === m.toClassId || (c.id !== m.fromClassId && !!c.learnerIds?.includes(m.learnerId!))) : classes;
+
 /**
  * All teaching data: learners, lessons, story units and reading assessments.
  * - With the API: loaded from the server after sign-in. Pages update at once; each change is then sent
@@ -247,6 +260,8 @@ export class DataService {
   readonly learners = signal<Learner[]>([]);
   readonly lessons = signal<Lesson[]>([]);
   readonly assessments = signal<Assessment[]>([]);
+  /** Recorded moves, up a level or to another program, newest first. */
+  readonly moves = signal<Move[]>([]);
   readonly units = signal<Unit[]>([]);
   /** Lessons and units in the Trash: kept apart, so every page shows only the ones in use. */
   readonly trashedLessons = signal<Lesson[]>([]);
@@ -318,6 +333,23 @@ export class DataService {
       local.set('assessments', local.get<Assessment[]>('assessments', []).map((a) => ({ ...a, level: upgradeLevel(a.level), ...(a.previousLevel ? { previousLevel: upgradeLevel(a.previousLevel) } : {}) })));
       local.set('levels6', true);
     }
+    // Each child keeps a Pagbasa level and a Reading level since 16 December 2026; one level alone is put in its program.
+    if (!local.get<boolean>('programs', false)) {
+      const learners = local.get<Learner[]>('learners', []);
+      const checks = local.get<Assessment[]>('assessments', []);
+      const sample = new Map(learners.filter((l) => l.id.startsWith('lrn_seed_')).map((l) => [l.id, sampleProgram(l.level)]));
+      const read = checks.map((a) => (a.language || !/^asm_(seed|hist)_/.test(a.id) ? a : { ...a, language: sample.get(a.learnerId) === 'Reading' ? ('en' as const) : ('fil' as const) }));
+      local.set('assessments', read);
+      local.set(
+        'learners',
+        learners.map((l) => {
+          const last = read.filter((a) => a.learnerId === l.id).sort((a, b) => b.date.localeCompare(a.date))[0];
+          // "Beginner" without a check was only the form's starting choice.
+          return !last && l.level === 'Beginner' ? l : withLevel(l, sample.get(l.id) ?? (last ? programOfCheck(last) : 'Pagbasa'), l.level);
+        }),
+      );
+      local.set('programs', true);
+    }
     // The sample lesson made before subjects existed gets its subject (a teacher's own choice is kept).
     const saved = local.get<Lesson[]>('lessons', []);
     if (saved.some((l) => l.id === 'lsn_seed_mimi' && !l.subject)) {
@@ -326,7 +358,8 @@ export class DataService {
     this.learners.set(local.get<Learner[]>('learners', []));
     this.takeLessons(local.get<Lesson[]>('lessons', []), local.get<Unit[]>('units', []));
     this.assessments.set(local.get<Assessment[]>('assessments', []));
-    this.classes.set(previewClasses(this.learners()));
+    this.moves.set(local.get<Move[]>('moves', []));
+    this.classes.set([...this.moves()].reverse().reduce(afterMove, previewClasses(this.learners())));
     // In the browser-only preview, this browser empties the Trash of anything older than 30 days.
     void this.deleteExpiredTrash();
   }
@@ -347,6 +380,7 @@ export class DataService {
     this.learners.set([]);
     this.lessons.set([]);
     this.assessments.set([]);
+    this.moves.set([]);
     this.units.set([]);
     this.trashedLessons.set([]);
     this.trashedUnits.set([]);
@@ -369,6 +403,7 @@ export class DataService {
       this.learners.set(d.learners);
       this.takeLessons(d.lessons, d.units);
       this.assessments.set(d.assessments);
+      this.moves.set(d.moves ?? []);
       this.classes.set(d.classes ?? []);
       this.results.set(d.results ?? []);
       this.sentWork.set(d.sentWork ?? []);
@@ -479,10 +514,6 @@ export class DataService {
 
   // ---------- Derived views ----------
 
-  readonly levelCounts = computed(() =>
-    LEVELS.map((level) => ({ level, count: this.learners().filter((l) => l.level === level).length })),
-  );
-
   readonly lastCheck = computed(() => {
     const map = new Map<string, Assessment>();
     for (const a of this.assessments()) {
@@ -516,8 +547,8 @@ export class DataService {
 
   // ---------- Learners ----------
 
-  addLearner(input: Omit<Learner, 'id' | 'createdAt'>): Learner {
-    const learner: Learner = { ...input, id: uid('lrn'), createdAt: new Date().toISOString() };
+  addLearner(input: Omit<Learner, 'id' | 'createdAt' | 'level'>): Learner {
+    const learner: Learner = { ...input, level: input.pagbasaLevel ?? input.readingLevel ?? 'Beginner', id: uid('lrn'), createdAt: new Date().toISOString() };
     this.saveLearners([...this.learners(), learner]);
     this.remotePut(`/learners/${learner.id}`, learner);
     return learner;
@@ -525,13 +556,17 @@ export class DataService {
 
   updateLearner(learner: Learner): void {
     this.saveLearners(this.learners().map((l) => (l.id === learner.id ? learner : l)));
-    this.remotePut(`/learners/${learner.id}`, learner);
+    // Without the levels: they change with checks and moves, and may have changed on another computer meanwhile.
+    const { level: _level, pagbasaLevel: _pagbasa, readingLevel: _reading, ...details } = learner;
+    const path = `/learners/${learner.id}`;
+    this.remotePut(path, { ...(this.unsent.get(path)?.body as object | undefined), ...details });
   }
 
-  /** Removes the child and their reading checks (the server removes the checks with the child). */
+  /** Removes the child with their reading checks and moves (the server removes them with the child). */
   removeLearner(id: string): void {
     this.saveLearners(this.learners().filter((l) => l.id !== id));
     this.saveAssessments(this.assessments().filter((a) => a.learnerId !== id));
+    this.saveMoves(this.moves().filter((m) => m.learnerId !== id));
     this.remoteDelete(`/learners/${id}`);
   }
 
@@ -541,20 +576,117 @@ export class DataService {
     const assessment: Assessment = { ...input, id: uid('asm') };
     this.saveAssessments([...this.assessments(), assessment]);
     this.remotePut(`/assessments/${assessment.id}`, assessment);
-    const learner = this.learner(input.learnerId);
-    if (learner && learner.level !== input.level) this.updateLearner({ ...learner, level: input.level });
+    // The child's level in the check's own program follows it (the server sets it with the check).
+    const l = this.learner(input.learnerId);
+    if (l) this.takeLevels({ ...withLevel(l, programOfCheck(assessment, l), assessment.level), level: assessment.level });
     return assessment;
   }
 
   /**
-   * A check the server has saved already (assessed from a tracker's list, 14 Dec): kept with the child's checks and
-   * their reading level updated, as addAssessment does. A check of a row not in Students yet stays on its tracker.
+   * A check the server has saved already (assessed from a tracker's list, 14 Dec): kept with the child's checks, and
+   * their levels as the server has them now. A check of a row not in Students yet stays on its tracker.
    */
-  keepAssessment(a: Assessment): void {
+  keepAssessment(a: Assessment, learner?: Learner | null): void {
     if (!a.learnerId) return;
     this.saveAssessments([...this.assessments().filter((x) => x.id !== a.id), a]);
-    const learner = this.learner(a.learnerId);
-    if (learner && learner.level !== a.level) this.updateLearner({ ...learner, level: a.level });
+    if (learner) this.takeLevels(learner);
+  }
+
+  /** The child's levels, as a check or a move left them. */
+  private takeLevels({ id, level, pagbasaLevel, readingLevel }: Learner): void {
+    this.saveLearners(this.learners().map((l) => (l.id === id ? { ...l, level, pagbasaLevel, readingLevel } : l)));
+  }
+
+  // ---------- Moves: up a level, or to another program (Plan 14, step 8) ----------
+
+  movesOf(learnerId: string): Move[] {
+    return this.moves().filter((m) => m.learnerId === learnerId);
+  }
+
+  /** What "Record a move" offers for a child or a tracker row. */
+  async moveOptions(who: Mover): Promise<MoveOptions> {
+    if (apiMode) {
+      await this.flush();
+      return api.post<MoveOptions>('/moves/options', who);
+    }
+    const l = 'learnerId' in who ? this.learner(who.learnerId) : undefined;
+    if (!l) throw new ProcessError('Trackers are kept on the Pocket Lessons server.');
+    const classes = this.classes();
+    return {
+      learnerId: l.id,
+      name: l.name,
+      programs: [...LITERACY],
+      levels: { Pagbasa: levelIn(l, 'Pagbasa'), Reading: levelIn(l, 'Reading') },
+      places: classes.filter((c) => c.mine && c.learnerIds?.includes(l.id)).map((c) => ({ ...c, from: l.createdAt.slice(0, 10) })),
+      classes,
+      program: null,
+      toPrograms: [],
+      moves: this.movesOf(l.id),
+    };
+  }
+
+  /** Records a move; the child's levels and classes here follow it. */
+  async recordMove(input: MoveInput): Promise<MoveSaved> {
+    const saved = apiMode ? await api.post<MoveSaved>('/moves', input) : this.moveHere(input);
+    if (saved.move.learnerId) {
+      this.saveMoves([saved.move, ...this.moves().filter((m) => m.id !== saved.move.id)].sort((a, b) => b.date.localeCompare(a.date)));
+      this.classes.update((all) => afterMove(all, saved.move));
+    }
+    if (saved.learner) this.takeLevels(saved.learner);
+    return saved;
+  }
+
+  /** Takes back a move recorded by mistake: the level, or the place in the class, is as it was before it. */
+  async removeMove(id: string): Promise<MoveRemoved> {
+    const r = apiMode ? await api.delete<MoveRemoved>(`/moves/${encodeURIComponent(id)}`) : this.moveBackHere(id);
+    this.saveMoves(this.moves().filter((m) => m.id !== id));
+    if (r.learner) {
+      const who = r.learner.id;
+      this.takeLevels(r.learner);
+      this.classes.update((all) => inClasses(all, who, (c) => r.classIds.includes(c.id)));
+    }
+    return r;
+  }
+
+  /** The browser-only preview keeps moves itself, as the server does (src/teaching/moves.ts there). */
+  private moveHere(b: MoveInput): MoveSaved {
+    const l = 'learnerId' in b ? this.learner(b.learnerId) : undefined;
+    const [from, to] = [b.fromClassId, b.toClassId].map((id) => this.classes().find((c) => c.id === id));
+    if (!l || (b.kind === 'level' ? !b.from || !b.to : !from || !to)) throw new ProcessError('Choose where the child moves.');
+    const move: Move = {
+      id: b.id,
+      learnerId: l.id,
+      date: b.date,
+      kind: b.kind,
+      fromProgram: b.from?.program ?? from!.program,
+      fromLevel: b.from?.level ?? null,
+      fromClassId: from?.id ?? null,
+      fromClass: from?.name ?? '',
+      toProgram: b.to?.program ?? to!.program,
+      toLevel: b.to?.level ?? null,
+      toClassId: to?.id ?? null,
+      toClass: to?.name ?? '',
+      note: b.note,
+      by: 'You',
+      canRemove: true,
+    };
+    if (b.kind === 'program') return { move, learner: l, row: null };
+    const { program } = b.to!;
+    const known = program !== b.from!.program && !l.pagbasaLevel ? withLevel(l, 'Pagbasa', b.from!.level) : l;
+    const level = lastLevel(known, program, this.assessments(), [move, ...this.moves()]) ?? b.to!.level;
+    return { move, learner: { ...withLevel(known, program, level), level }, row: null };
+  }
+
+  private moveBackHere(id: string): MoveRemoved {
+    const m = this.moves().find((x) => x.id === id);
+    const l = m?.learnerId ? this.learner(m.learnerId) : undefined;
+    if (!m || !l) throw new ProcessError('That move is no longer there.');
+    const now = this.classes().filter((c) => c.learnerIds?.includes(l.id)).map((c) => c.id);
+    if (m.kind === 'program') return { id, back: true, learner: l, classIds: [...now.filter((c) => c !== m.toClassId), m.fromClassId!] };
+    const program = m.toProgram as Literacy;
+    const left = this.moves().filter((x) => x.id !== id);
+    const level = lastLevel(l, program, this.assessments(), left) ?? (m.fromProgram === m.toProgram ? (m.fromLevel as Level) : null);
+    return { id, back: false, learner: { ...withLevel(l, program, level), level: level ?? levelIn(l, program === 'Reading' ? 'Pagbasa' : 'Reading') ?? l.level }, classIds: now };
   }
 
   // ---------- Lessons ----------
@@ -957,5 +1089,9 @@ export class DataService {
   private saveAssessments(v: Assessment[]): void {
     this.assessments.set(v);
     if (!apiMode) local.set('assessments', v);
+  }
+  private saveMoves(v: Move[]): void {
+    this.moves.set(v);
+    if (!apiMode) local.set('moves', v);
   }
 }

@@ -46,7 +46,7 @@ const summary: TrackersSummary = {
           ],
           today: { marked: 4, of: 10 },
           home: [{ no: 3, name: 'Reyes, Ana B.', lid: 'lrn_a', streak: 3, rate: 60 }],
-          out: { dropped: 1, withdrawn: 0, inactive: 1 },
+          out: { dropped: 1, withdrawn: 0, inactive: 1, moved: 2 },
         }),
         sheet({
           key: 'rosal',
@@ -69,8 +69,8 @@ const summary: TrackersSummary = {
 };
 
 const learners = [
-  { id: 'lrn_a', name: 'Ana Reyes', level: 'Word' },
-  { id: 'lrn_b', name: 'Ben Cruz', level: 'Letter' },
+  { id: 'lrn_a', name: 'Ana Reyes', level: 'Word', pagbasaLevel: 'Word' },
+  { id: 'lrn_b', name: 'Ben Cruz', level: 'Letter', readingLevel: 'Letter' },
 ] as Learner[];
 
 describe('trackers on the dashboard', () => {
@@ -95,7 +95,7 @@ describe('trackers on the dashboard', () => {
   it('puts the classes still to mark today first and says who left', () => {
     const rows = classRows(summary);
     expect(rows[0].key).toBe('sampaguita');
-    expect(rows[0].out).toBe('1 dropped · 1 inactive');
+    expect(rows[0].out).toBe('1 dropped · 1 inactive · 2 moved');
     expect(rows.find((r) => r.key === 'parents')?.parents).toBe(true);
   });
 });
@@ -104,7 +104,11 @@ describe('AHA’s assessments on the dashboard', () => {
   const reg: AssessRegister = {
     schoolYear: '2026-2027',
     classes: {},
-    literacy: { lrn_a: { bl: { level: 'Word', date: '2026-07-01T00:00:00Z' } } },
+    pagbasa: { lrn_a: { bl: { level: 'Word', date: '2026-07-01T00:00:00Z' } } },
+    reading: {
+      lrn_a: { bl: { level: 'Beginner', date: '2026-07-01T01:00:00Z' } },
+      lrn_b: { bl: { level: 'Letter', date: '2026-07-01T02:00:00Z' } },
+    },
     numeracy: {
       lrn_a: { bl: { level: 'Beginner', date: '2026-07-02T00:00:00Z' }, ml: { level: 'Subtraction', date: '2026-10-02T00:00:00Z' } },
       lrn_b: { bl: { level: 'Division', date: '2026-07-03T00:00:00Z' } },
@@ -114,7 +118,9 @@ describe('AHA’s assessments on the dashboard', () => {
 
   it('counts each assessment for the round; Alpabasa has no Midline', () => {
     const bl = roundProgress(learners, reg, 'bl');
-    expect(bl.map((a) => a.done)).toEqual([1, 2, 1]);
+    // TaRL Literacy is one assessment: a child with a level in both programs counts once.
+    expect(bl.map((a) => a.done)).toEqual([2, 2, 1]);
+    expect(bl.map((a) => a.by)).toEqual(['Pagbasa 1 · Reading 2', '', '']);
     const ml = roundProgress(learners, reg, 'ml');
     expect(ml[2]).toMatchObject({ key: 'alpabasa', none: true, done: 0, pct: 0 });
   });
@@ -135,11 +141,17 @@ describe('AHA’s assessments on the dashboard', () => {
     expect(list.map((x) => x.kind)).toEqual(['Timed reading', 'TaRL Numeracy', 'Alpabasa', 'TaRL Numeracy']);
     expect(list[0].result).toBe('31 wcpm · 92%');
     expect(list[2]).toMatchObject({ round: 'Baseline', result: 'Exploring Learner · 63%' });
+    const literacy = recentAssessments(learners, [{ ...checks[0], date: '2026-12-02T00:00:00Z' }], null, 1);
+    expect(literacy[0]).toMatchObject({ kind: 'TaRL Literacy', result: 'Pagbasa – Salita', program: 'Pagbasa', level: 'Word' });
   });
 
   it('builds the register from the reading checks kept in this browser', () => {
-    const r = localRegister([{ id: 'a1', learnerId: 'lrn_a', type: 'placement', level: 'Word', round: 'ml', date: '2026-10-01T00:00:00Z' }] as Assessment[]);
-    expect(r.literacy['lrn_a']?.ml?.level).toBe('Word');
+    const r = localRegister([
+      { id: 'a1', learnerId: 'lrn_a', type: 'placement', level: 'Word', round: 'ml', date: '2026-10-01T00:00:00Z', language: 'fil' },
+      { id: 'a2', learnerId: 'lrn_a', type: 'placement', level: 'Letter', round: 'ml', date: '2026-10-02T00:00:00Z', language: 'en' },
+    ] as Assessment[]);
+    expect(r.pagbasa['lrn_a']?.ml?.level).toBe('Word');
+    expect(r.reading['lrn_a']?.ml?.level).toBe('Letter');
   });
 });
 

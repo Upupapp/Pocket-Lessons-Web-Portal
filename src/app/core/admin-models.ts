@@ -1,4 +1,5 @@
 import { ClassRequest } from './class-request';
+import type { Level } from './models';
 
 /** What the administrator screens show. The API (`/api/v1/admin/*`) and the browser-only preview return the same shapes. */
 
@@ -247,6 +248,9 @@ export interface AdminStudent {
   enrollments?: Enrollment[];
   grade: number;
   level: string;
+  /** The level in each of AHA's literacy programs (core/literacy.ts); none: not assessed in it yet. */
+  pagbasaLevel?: Level | null;
+  readingLevel?: Level | null;
   avatar: string | null;
   centerId: string;
   center: string;

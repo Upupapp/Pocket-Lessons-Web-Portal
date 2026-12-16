@@ -155,7 +155,7 @@ export const api = {
   put: <T>(path: string, body: unknown) => request<T>('PUT', path, { body }),
   patch: <T>(path: string, body: unknown) => request<T>('PATCH', path, { body }),
   post: <T>(path: string, body: unknown, auth = true) => request<T>('POST', path, { body, auth }),
-  delete: (path: string) => request<void>('DELETE', path),
+  delete: <T = void>(path: string) => request<T>('DELETE', path),
   upload: (path: string, blob: Blob) => request<unknown>('PUT', path, { raw: blob }),
   download: (path: string) => request<Blob>('GET', path),
   file: (path: string) => request<ApiFile>('GET', path, { file: true }),

@@ -23,6 +23,9 @@ import {
   StaffRoleKey,
   StudentPatch,
 } from './admin-models';
+import { withLevel } from './literacy';
+import type { Level } from './models';
+import { sampleProgram } from './sample-history';
 
 interface DCenter {
   id: string;
@@ -473,6 +476,8 @@ export class AdminDemoStore {
             : [],
           grade: x.grade,
           level: x.level,
+          // A sample child's level is in the program of their group; a child added here is not assessed yet.
+          ...(x.id.startsWith('lrn_seed_') ? withLevel({}, sampleProgram(x.level), x.level as Level) : {}),
           avatar: x.avatar,
           centerId: x.centerId,
           center: this.center(x.centerId).name,

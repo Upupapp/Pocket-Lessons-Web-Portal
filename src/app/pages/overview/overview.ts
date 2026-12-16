@@ -22,12 +22,15 @@ import {
 import { DataService } from '../../core/data.service';
 import { levelMoves, levelParts } from '../../core/insights';
 import { CHECK_LABELS, lessonIssues } from '../../core/lesson-checks';
+import { levelsOf, mainProgram } from '../../core/literacy';
 import { PACK_LIMIT_BYTES, formatBytes, plural } from '../../core/models';
 import { MONTHS, MyMonth, hm, statusText, timeApi } from '../../core/time';
 import { CHART } from '../../shared/charts/chart-kit';
 import { DonutChart } from '../../shared/charts/donut';
 import { LineChart } from '../../shared/charts/line-chart';
 import { UpDownChart } from '../../shared/charts/updown-chart';
+import { LevelChips } from '../../shared/level-chips';
+import { ProgramSwitch } from '../../shared/program-switch';
 
 type Load = 'loading' | 'ready' | 'error' | 'off';
 
@@ -38,7 +41,7 @@ type Load = 'loading' | 'ready' | 'error' | 'off';
  */
 @Component({
   selector: 'pl-overview',
-  imports: [RouterLink, DatePipe, LineChart, UpDownChart, DonutChart],
+  imports: [RouterLink, DatePipe, LineChart, UpDownChart, DonutChart, LevelChips, ProgramSwitch],
   template: `
     <div class="hello">
       <div>
@@ -57,7 +60,7 @@ type Load = 'loading' | 'ready' | 'error' | 'off';
       <a class="kpi" routerLink="/app/learners">
         <span class="k-label">Learners</span>
         <strong>{{ data.learners().length }}</strong>
-        <span class="k-sub">in {{ groupsInUse() }} reading levels</span>
+        <span class="k-sub">{{ learnersSub() }}</span>
       </a>
       <a class="kpi" routerLink="/trackers">
         <span class="k-label">Attendance, {{ monthName }}</span>
@@ -107,7 +110,7 @@ type Load = 'loading' | 'ready' | 'error' | 'off';
               <li>
                 <div class="r-top">
                   <strong>{{ a.name }}</strong>
-                  <span class="small">{{ a.none ? 'No Midline round' : a.done + ' of ' + a.total }}</span>
+                  <span class="small">@if (a.by) { <span class="muted">{{ a.by }} · </span> }{{ a.none ? 'No Midline round' : a.done + ' of ' + a.total }}</span>
                 </div>
                 <div class="bar" role="img" [attr.aria-label]="a.none ? a.name + ' has no Midline round' : a.name + ': ' + a.done + ' of ' + a.total + ' children'">
                   <span [style.width.%]="a.pct"></span>
@@ -123,13 +126,15 @@ type Load = 'loading' | 'ready' | 'error' | 'off';
     <div class="grid half">
       <section class="card">
         <pl-donut
-          title="Reading levels"
-          caption="Where your learners read today, on AHA’s six levels (set by the TaRL Literacy Assessment)."
+          title="Literacy levels"
+          [caption]="'Where your learners are today in ' + program() + ', on AHA’s six levels. The TaRL Literacy Assessment and recorded moves set them.'"
           [parts]="levels()"
           unit="learners"
           one="learner"
-          empty="Learners come from AHA’s Centralized Database; their reading levels show here."
-        />
+          [empty]="data.learners().length ? 'No learner has a ' + program() + ' level yet.' : 'Learners come from AHA’s Centralized Database; their levels show here.'"
+        >
+          <pl-program-switch tools [value]="program()" (valueChange)="picked.set($event)" />
+        </pl-donut>
       </section>
       <section class="card">
         <pl-donut
@@ -145,7 +150,7 @@ type Load = 'loading' | 'ready' | 'error' | 'off';
 
     <div class="grid wide">
       <section class="card">
-        <pl-updown-chart title="Level moves" caption="TaRL Literacy Assessments that moved a child up or down a reading level, week by week." [weeks]="moves()" />
+        <pl-updown-chart title="Level moves" caption="Children who moved up or down a Pagbasa or Reading level, in an assessment or a recorded move, week by week." [weeks]="moves()" />
       </section>
       <section class="card">
         <div class="sec-head">
@@ -190,8 +195,8 @@ type Load = 'loading' | 'ready' | 'error' | 'off';
                     <td>{{ a.kind }}</td>
                     <td class="small">{{ a.round || '—' }}</td>
                     <td>
-                      @if (a.kind === 'TaRL Literacy') {
-                        <span class="lvl" [attr.data-level]="a.result">{{ a.result }}</span>
+                      @if (a.level) {
+                        <pl-levels [program]="a.program ?? null" [level]="a.level" />
                       } @else {
                         <span class="small">{{ a.result }}</span>
                       }
@@ -498,7 +503,12 @@ export class Overview {
   // ---------- Lessons and levels (kept in this browser's copy of the center's records) ----------
   readonly published = computed(() => this.data.lessons().filter((l) => l.status === 'published'));
   readonly drafts = computed(() => this.data.lessons().filter((l) => l.status === 'draft'));
-  readonly groupsInUse = computed(() => this.data.levelCounts().filter((g) => g.count > 0).length);
+  /** "Pagbasa 7 · Reading 5 · 2 not assessed": how many have a level in each program. */
+  readonly learnersSub = computed(() => {
+    const all = this.data.learners();
+    const none = all.filter((l) => !levelsOf(l).length).length;
+    return [`Pagbasa ${all.filter((l) => l.pagbasaLevel).length}`, `Reading ${all.filter((l) => l.readingLevel).length}`, ...(none ? [`${none} not assessed`] : [])].join(' · ');
+  });
   /** Lessons published with "Publish anyway", with what is still missing. */
   readonly toFinish = computed(() =>
     this.data
@@ -511,8 +521,11 @@ export class Overview {
       }),
   );
   readonly recentLessons = computed(() => [...this.data.lessons()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 4));
-  readonly moves = computed(() => levelMoves(this.data.assessments()));
-  readonly levels = computed(() => levelParts(this.data.learners()));
+  readonly moves = computed(() => levelMoves(this.data.assessments(), this.data.moves()));
+  /** The program whose levels show: the one picked, else the one most learners have a level in. */
+  readonly picked = signal<'Pagbasa' | 'Reading' | null>(null);
+  readonly program = computed(() => this.picked() ?? mainProgram(this.data.learners()));
+  readonly levels = computed(() => levelParts(this.data.learners(), this.program()));
 
   /** "Mark today" opens the class sheet ready to mark; otherwise the sheet opens as it is. */
   markQuery(c: { key: string; today: { marked: number; of: number } | null }): Record<string, string> {
