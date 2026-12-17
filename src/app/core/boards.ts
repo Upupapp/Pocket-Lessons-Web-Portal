@@ -37,6 +37,13 @@ export const BOARD_KINDS = [
     en: 'Put it in the right box',
     prompt: 'e.g. Alin ang prutas at alin ang gulay?',
   },
+  {
+    key: 'dropdown',
+    label: 'Dropdown',
+    fil: 'Piliin sa listahan',
+    en: 'Choose from the list',
+    prompt: 'e.g. Piliin ang tamang salita sa bawat listahan.',
+  },
 ] as const;
 
 export type BoardKind = (typeof BOARD_KINDS)[number]['key'];
@@ -46,6 +53,12 @@ export interface Spot {
   x: number;
   y: number;
   r: number;
+}
+
+/** What one blank of a Dropdown question offers. */
+export interface BlankList {
+  options: string[];
+  answer: number;
 }
 
 /** What a board question holds besides its prompt, `choices` and `answer`. */
@@ -60,6 +73,8 @@ export interface BoardParts {
   /** Drag and drop: the boxes, and for each choice the box it belongs in (-1: not said yet). */
   boxes?: string[];
   into?: number[];
+  /** Dropdown: what each blank offers, in order. */
+  lists?: BlankList[];
 }
 
 /** Put in order: the choices, in the right order. Fill in the blanks: each blank's word, then the extra words. */
@@ -126,6 +141,19 @@ export function boardProblem(a: Activity): string {
       if (repeated(items)) return 'Two items are the same';
       return items.some((_, i) => boxes[a.into?.[i] ?? -1] === undefined) ? 'Choose the box of each item' : '';
     }
+    case 'dropdown': {
+      const n = blankCount(a.sentence), lists = a.lists ?? [];
+      if (!n) return 'Put a blank in the sentence';
+      if (n > MAX_BLANKS) return `At most ${MAX_BLANKS} blanks`;
+      if (lists.length !== n) return 'Each blank needs its own list';
+      for (const l of lists) {
+        if (l.options.length < 2 || l.options.length > 4) return 'A list needs 2 to 4 words';
+        if (l.options.some((x) => !x.trim())) return 'A word in a list is empty';
+        if (repeated(l.options)) return 'A list has the same word twice';
+        if (l.options[l.answer] === undefined) return 'Tick the right word of each list';
+      }
+      return '';
+    }
     default:
       return '';
   }
@@ -148,6 +176,8 @@ export function pieceCount(a: Activity): number {
   switch (a.kind) {
     case 'blank':
       return blankCount(a.sentence);
+    case 'dropdown':
+      return a.lists?.length ?? 0;
     default:
       return a.choices.length;
   }
@@ -167,6 +197,8 @@ export function pieceRight(a: Activity, k: number, v: number | undefined): boole
       return same(a.choices[v] ?? '', a.choices[k] ?? '');
     case 'drag':
       return a.into?.[k] === v;
+    case 'dropdown':
+      return a.lists?.[k]?.answer === v;
     default:
       return v === k;
   }
@@ -194,6 +226,7 @@ export function rightAnswer(a: Activity): BoardAnswer {
   if (a.kind === 'hotspot') return { put: {}, at: a.spots?.[0] && { x: a.spots[0].x, y: a.spots[0].y } };
   const of = (k: number) => {
     if (a.kind === 'drag') return a.into?.[k] ?? 0;
+    if (a.kind === 'dropdown') return a.lists?.[k]?.answer ?? 0;
     return k;
   };
   return { put: Object.fromEntries(Array.from({ length: pieceCount(a) }, (_, k) => [k, of(k)])) };
@@ -210,6 +243,11 @@ export function rightText(a: Activity, english = false): string {
       return english ? 'in the circle on the picture' : 'nasa bilog sa larawan';
     case 'drag':
       return (a.boxes ?? []).map((b, j) => `${b}: ${a.choices.filter((_, i) => a.into?.[i] === j).join(', ') || '—'}`).join(' · ');
+    case 'dropdown':
+      return filledSentence(
+        a.sentence,
+        (a.lists ?? []).map((l) => l.options[l.answer] ?? ''),
+      );
     default:
       return '';
   }
@@ -233,6 +271,7 @@ export const NO_PARTS: BoardParts = {
   spots: undefined,
   boxes: undefined,
   into: undefined,
+  lists: undefined,
 };
 
 /** A question changed to this type: the words it had are kept where the new type can use them. */
@@ -250,11 +289,19 @@ export function startBoard(kind: BoardKind, a: Activity): Partial<Activity> {
       return { ...base, spots: [], ...olderApps('hotspot', {}) };
     case 'drag':
       return { ...base, boxes: ['', ''], choices: list(4), into: list(4).map(() => -1) };
+    case 'dropdown': {
+      const lists = Array.from({ length: blankCount(a.sentence) }, (_, i) => ({ options: [words[i] ?? '', ''], answer: 0 }));
+      return { ...base, sentence: lists.length ? a.sentence : '', lists, ...olderApps('dropdown', { lists }) };
+    }
   }
 }
 
 /** The tap question a phone with an older app shows for a type that has no choices of its own. */
 export function olderApps(kind: BoardKind, parts: BoardParts): Pick<Activity, 'choices' | 'answer'> {
+  if (kind === 'dropdown') {
+    const first = parts.lists?.[0];
+    return first ? { choices: first.options, answer: first.answer } : { choices: ['', ''], answer: 0 };
+  }
   return { choices: ['Nakita ko na', 'Hindi pa'], answer: 0 };
 }
 
@@ -270,5 +317,9 @@ export function withSentence(a: Activity, sentence: string, at?: number): Partia
     if (now < was) out.splice(now, was - now);
     return out.slice(0, 12); // More than a question may have: the checks say so, and it still saves.
   };
+  if (a.kind === 'dropdown') {
+    const lists = fit(a.lists ?? [], () => ({ options: ['', ''], answer: 0 }));
+    return { sentence, lists, ...olderApps('dropdown', { lists }) };
+  }
   return { sentence, choices: fit(a.choices, () => '') };
 }

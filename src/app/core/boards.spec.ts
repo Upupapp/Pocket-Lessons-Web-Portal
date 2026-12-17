@@ -23,11 +23,13 @@ const order = q({ kind: 'order', choices: ['Nagising', 'Kumain', 'Pumasok'] });
 const blank = q({ kind: 'blank', sentence: 'Si Ana ay ___ sa ___.', choices: ['pumunta', 'paaralan', 'kumain'] });
 const spot = q({ kind: 'hotspot', pictureId: 'img_1', pictureRatio: 2, spots: [{ x: 50, y: 50, r: 10 }], choices: ['Nakita ko na', 'Hindi pa'] });
 const drag = q({ kind: 'drag', boxes: ['Prutas', 'Gulay'], choices: ['mangga', 'talong', 'saging'], into: [0, 1, 0] });
+const drop = q({ kind: 'dropdown', sentence: 'Ang araw ay ___.', lists: [{ options: ['malamig', 'mainit'], answer: 1 }], choices: ['malamig', 'mainit'], answer: 1 });
 const all = [
   order,
   blank,
   spot,
   drag,
+  drop,
 ];
 
 describe('answer boards', () => {
@@ -132,5 +134,20 @@ describe('drag and drop', () => {
   it('keeps the items in their right box after a miss', () => {
     expect(keepRight(drag, { put: { 0: 0, 1: 0, 2: 1 } })).toEqual({ put: { 0: 0 } });
     expect(rightText(drag)).toBe('Prutas: mangga, saging · Gulay: talong');
+  });
+});
+
+describe('dropdown', () => {
+  it('needs a list of 2 to 4 different words for each blank', () => {
+    expect(boardProblem({ ...drop, lists: [] })).toContain('own list');
+    expect(boardProblem({ ...drop, lists: [{ options: ['mainit', 'Mainit'], answer: 0 }] })).toContain('twice');
+  });
+
+  it('gets a new list with each new blank, and gives older phones the first one', () => {
+    const next = withSentence(drop, 'Ang araw ay ___ at ang yelo ay ___.');
+    expect(next.lists?.length).toBe(2);
+    expect(next.choices).toEqual(['malamig', 'mainit']);
+    expect(next.answer).toBe(1);
+    expect(rightText(drop)).toBe('Ang araw ay mainit.');
   });
 });

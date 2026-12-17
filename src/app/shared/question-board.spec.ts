@@ -70,6 +70,14 @@ describe('the child’s answer board', () => {
     expect(p.answer().put).toEqual({ 1: 1 });
     expect(p.root.querySelectorAll('.box .word').length).toBe(1);
   });
+
+  it('opens the list of a blank, and takes the word from it', () => {
+    const p = play(q({ kind: 'dropdown', sentence: 'Ang araw ay ___.', lists: [{ options: ['malamig', 'mainit'], answer: 1 }] }));
+    p.tap('pumili');
+    p.tap('mainit');
+    expect(p.answer().put).toEqual({ 0: 1 });
+    expect(p.root.querySelector('.menu')).toBeNull();
+  });
 });
 
 describe('writing the board in the editor', () => {
@@ -97,5 +105,12 @@ describe('writing the board in the editor', () => {
     expect(w.now().into).toEqual([0, -1, 1]);
     w.is.removeItem(0);
     expect(w.now().into).toEqual([-1, 1]);
+  });
+
+  it('keeps the right word ticked when another word goes', () => {
+    const w = write(q({ kind: 'dropdown', sentence: '___', lists: [{ options: ['a', 'b', 'c'], answer: 2 }] }));
+    w.is.removeOption(0, 0);
+    expect(w.now().lists).toEqual([{ options: ['b', 'c'], answer: 1 }]);
+    expect(w.now().choices).toEqual(['b', 'c']);
   });
 });

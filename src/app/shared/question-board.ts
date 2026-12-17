@@ -81,6 +81,23 @@ import { MediaImage } from './media-image';
           }
         </div>
       }
+      @case ('dropdown') {
+        <p class="sentence">
+          @for (p of pieces(); track $index; let k = $index, last = $last) {
+            <span>{{ p }}</span>
+            @if (!last) {
+              <button type="button" class="slot pick" [class]="stateOf(answer().put[k] === undefined ? null : k)" (click)="toggle(k)" [attr.aria-expanded]="open() === k">{{ answer().put[k] === undefined ? t('pumili', 'choose') : q.lists?.[k]?.options?.[answer().put[k]] }} ▾</button>
+            }
+          }
+        </p>
+        @if (open() !== null && !locked()) {
+          <div class="menu" role="listbox">
+            @for (o of q.lists?.[open()!]?.options ?? []; track $index; let j = $index) {
+              <button type="button" role="option" [attr.aria-selected]="answer().put[open()!] === j" (click)="choose(j)">{{ o || '…' }}</button>
+            }
+          </div>
+        }
+      }
     }
   `,
   styles: `
@@ -111,6 +128,11 @@ import { MediaImage } from './media-image';
     .box { display: flex; flex-wrap: wrap; align-content: flex-start; gap: calc(var(--u) * 6); min-height: calc(var(--u) * 92); padding: calc(var(--u) * 10); border: 2px dashed var(--c-teal); border-radius: calc(var(--u) * 16); background: #ffffffb3; cursor: pointer; }
     .box.ready { background: var(--mint); }
     .box strong { width: 100%; font: 700 calc(var(--u) * 16)/1.2 var(--c-title, var(--font)); color: var(--ink); }
+    .slot.pick { border-style: solid; }
+    .menu { display: grid; overflow: hidden; border-radius: calc(var(--u) * 14); border: 2px solid #8cc7e8; background: #fff; }
+    .menu button { min-height: calc(var(--u) * 46); padding: 0 calc(var(--u) * 14); text-align: left; border: 0; border-bottom: 1px solid var(--line); background: #fff; font-weight: 700; font-size: calc(var(--u) * 16); }
+    .menu button:last-child { border-bottom: 0; }
+    .menu button[aria-selected='true'] { background: #eef7fc; }
   `,
 })
 export class QuestionBoard {
@@ -193,5 +215,18 @@ export class QuestionBoard {
     const i = this.held();
     this.held.set(null);
     if (i !== null) this.put({ ...this.answer().put, [i]: j });
+  }
+
+  // ---------- Dropdown ----------
+  readonly open = signal<number | null>(null);
+
+  toggle(k: number): void {
+    if (!this.locked()) this.open.set(this.open() === k ? null : k);
+  }
+
+  choose(j: number): void {
+    const k = this.open();
+    this.open.set(null);
+    if (k !== null) this.put({ ...this.answer().put, [k]: j });
   }
 }

@@ -5,6 +5,8 @@ import {
   output,
 } from '@angular/core';
 import {
+  BoardKind,
+  BoardParts,
   MAX_BLANKS,
   MAX_BOXES,
   MAX_ITEMS,
@@ -13,6 +15,7 @@ import {
   MIN_ITEMS,
   Spot,
   blankCount,
+  olderApps,
   withSentence,
 } from '../../core/boards';
 import { Activity } from '../../core/models';
@@ -119,6 +122,26 @@ import { MediaImage } from '../../shared/media-image';
           @if (q.choices.length < maxItems) { <button type="button" class="link" (click)="addItem()">+ Add item {{ q.choices.length + 1 }}</button> }
         </fieldset>
       }
+      @case ('dropdown') {
+        <label class="field">
+          <span>Sentence with the blanks</span>
+          <textarea #s2 class="textarea" rows="2" maxlength="300" [value]="q.sentence ?? ''" (input)="setSentence(val($event))" placeholder="e.g. Ang araw ay ___ at ang yelo ay ___."></textarea>
+        </label>
+        <button type="button" class="btn btn-ghost btn-sm" (click)="putBlank(s2)" [disabled]="blanks() >= maxBlanks">+ Put a blank where the cursor is</button>
+        @for (l of q.lists ?? []; track $index; let k = $index) {
+          <fieldset>
+            <legend>List of blank {{ k + 1 }} · tick the right word</legend>
+            @for (o of l.options; track $index; let j = $index) {
+              <div class="row">
+                <input type="radio" [name]="q.id + '-' + k" [checked]="l.answer === j" (change)="setList(k, l.options, j)" [attr.aria-label]="'Word ' + (j + 1) + ' of list ' + (k + 1) + ' is right'" />
+                <input class="input" [class.right]="l.answer === j" [value]="o" (input)="setOption(k, j, val($event))" [placeholder]="['e.g. mainit', 'e.g. malamig'][j] ?? ''" maxlength="80" [attr.aria-label]="'Word ' + (j + 1) + ' of list ' + (k + 1)" />
+                <button type="button" class="icon" (click)="removeOption(k, j)" [disabled]="l.options.length <= 2" [attr.aria-label]="'Remove word ' + (j + 1) + ' of list ' + (k + 1)">✕</button>
+              </div>
+            }
+            @if (l.options.length < 4) { <button type="button" class="link" (click)="setList(k, l.options.concat(''), l.answer)">+ Add a word</button> }
+          </fieldset>
+        }
+      }
     }
   `,
   styles: `
@@ -144,6 +167,7 @@ import { MediaImage } from '../../shared/media-image';
     .spot { position: absolute; aspect-ratio: 1; transform: translate(-50%, -50%); display: grid; place-items: center; border-radius: 50%; border: 3px solid var(--accent); box-shadow: 0 0 0 2px #fff; background: #ffffff66; color: var(--accent); font: 700 14px/1 var(--font); pointer-events: none; }
     .size { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 700; }
     .select.sm { min-height: 34px; padding-block: 4px; font-size: 13.5px; width: auto; max-width: 180px; }
+    input[type='radio'] { width: 20px; height: 20px; flex: none; accent-color: var(--accent); }
   `,
 })
 export class QuestionFields {
@@ -256,5 +280,24 @@ export class QuestionFields {
 
   setInto(i: number, box: number): void {
     this.changed.emit({ into: this.a().choices.map((_, j) => (j === i ? box : (this.a().into?.[j] ?? -1))) });
+  }
+
+  // ---------- The lists of a Dropdown ----------
+  private change(kind: BoardKind, parts: BoardParts): void {
+    this.changed.emit({ ...parts, ...olderApps(kind, parts) });
+  }
+
+  setList(k: number, options: string[], answer: number): void {
+    this.change('dropdown', { lists: (this.a().lists ?? []).map((l, i) => (i === k ? { options, answer } : l)) });
+  }
+
+  setOption(k: number, j: number, value: string): void {
+    const l = this.a().lists![k];
+    this.setList(k, l.options.map((o, i) => (i === j ? value : o)), l.answer);
+  }
+
+  removeOption(k: number, j: number): void {
+    const l = this.a().lists![k];
+    this.setList(k, l.options.filter((_, i) => i !== j), j === l.answer ? 0 : j < l.answer ? l.answer - 1 : l.answer);
   }
 }
