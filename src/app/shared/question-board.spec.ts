@@ -78,6 +78,14 @@ describe('the child’s answer board', () => {
     expect(p.answer().put).toEqual({ 0: 1 });
     expect(p.root.querySelector('.menu')).toBeNull();
   });
+
+  it('slides between the first and last number only', () => {
+    const p = play(q({ kind: 'slider', slider: { min: 0, max: 4, step: 2, value: 4 } }));
+    p.tap('−');
+    expect(p.answer().value).toBe(0);
+    for (let i = 0; i < 3; i++) p.tap('+');
+    expect(p.answer().value).toBe(4);
+  });
 });
 
 describe('writing the board in the editor', () => {
@@ -112,5 +120,12 @@ describe('writing the board in the editor', () => {
     w.is.removeOption(0, 0);
     expect(w.now().lists).toEqual([{ options: ['b', 'c'], answer: 1 }]);
     expect(w.now().choices).toEqual(['b', 'c']);
+  });
+
+  it('gives older phones numbers near the right one', () => {
+    const w = write(q({ kind: 'slider', slider: { min: 0, max: 20, step: 1, value: 10 } }));
+    w.is.setSlider('value', '20');
+    expect(w.now().choices).toEqual(['19', '20']);
+    expect(w.now().answer).toBe(1);
   });
 });

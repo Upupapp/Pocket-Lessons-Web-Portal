@@ -44,6 +44,13 @@ export const BOARD_KINDS = [
     en: 'Choose from the list',
     prompt: 'e.g. Piliin ang tamang salita sa bawat listahan.',
   },
+  {
+    key: 'slider',
+    label: 'Slider',
+    fil: 'I-slide sa tamang bilang',
+    en: 'Slide to the right number',
+    prompt: 'e.g. Ilan lahat ang mangga?',
+  },
 ] as const;
 
 export type BoardKind = (typeof BOARD_KINDS)[number]['key'];
@@ -61,6 +68,14 @@ export interface BlankList {
   answer: number;
 }
 
+export interface SliderScale {
+  min: number;
+  max: number;
+  step: number;
+  /** The right number. The slider starts at `min`, so this is always higher. */
+  value: number;
+}
+
 /** What a board question holds besides its prompt, `choices` and `answer`. */
 export interface BoardParts {
   /** Fill in the blanks and Dropdown: the sentence, with "___" for each blank. */
@@ -75,6 +90,7 @@ export interface BoardParts {
   into?: number[];
   /** Dropdown: what each blank offers, in order. */
   lists?: BlankList[];
+  slider?: SliderScale;
 }
 
 /** Put in order: the choices, in the right order. Fill in the blanks: each blank's word, then the extra words. */
@@ -84,6 +100,7 @@ export const MAX_BLANKS = 4;
 export const MIN_BOXES = 2;
 export const MAX_BOXES = 3;
 export const MAX_SPOTS = 4;
+export const MAX_STEPS = 100;
 
 export function boardKind(kind: string | undefined): (typeof BOARD_KINDS)[number] | undefined {
   return BOARD_KINDS.find((b) => b.key === kind);
@@ -154,6 +171,15 @@ export function boardProblem(a: Activity): string {
       }
       return '';
     }
+    case 'slider': {
+      const s = a.slider;
+      if (!s || ![s.min, s.max, s.step, s.value].every(Number.isInteger)) return 'Write the numbers of the slider, whole numbers only';
+      if (s.max <= s.min) return 'The last number must be higher than the first';
+      if (s.step <= 0 || (s.max - s.min) % s.step) return 'The steps do not fit between the first and last number';
+      if ((s.max - s.min) / s.step > MAX_STEPS) return `At most ${MAX_STEPS} steps: make each step bigger`;
+      if (s.value === s.min) return 'The right number cannot be the first one: the slider starts there';
+      return s.value < s.min || s.value > s.max || (s.value - s.min) % s.step ? 'The slider never stops at the right number' : '';
+    }
     default:
       return '';
   }
@@ -167,6 +193,7 @@ export interface BoardAnswer {
   put: Record<number, number>;
   /** Tap the picture: where, in percent. */
   at?: { x: number; y: number };
+  value?: number;
 }
 
 export const NO_ANSWER: BoardAnswer = { put: {} };
@@ -186,6 +213,7 @@ export function pieceCount(a: Activity): number {
 /** The child has answered all of it, so SURIIN can check it. */
 export function answered(a: Activity, x: BoardAnswer): boolean {
   if (a.kind === 'hotspot') return !!x.at;
+  if (a.kind === 'slider') return x.value !== undefined;
   return Object.keys(x.put).length === pieceCount(a);
 }
 
@@ -213,6 +241,7 @@ export function onSpot(a: Pick<Activity, 'spots' | 'pictureRatio'>, at: { x: num
 export function boardRight(a: Activity, x: BoardAnswer): boolean {
   if (!answered(a, x)) return false;
   if (a.kind === 'hotspot') return onSpot(a, x.at!);
+  if (a.kind === 'slider') return x.value === a.slider?.value;
   return Array.from({ length: pieceCount(a) }, (_, k) => k).every((k) => pieceRight(a, k, x.put[k]));
 }
 
@@ -224,6 +253,7 @@ export function keepRight(a: Activity, x: BoardAnswer): BoardAnswer {
 /** The right answer on the board, shown after the last miss. */
 export function rightAnswer(a: Activity): BoardAnswer {
   if (a.kind === 'hotspot') return { put: {}, at: a.spots?.[0] && { x: a.spots[0].x, y: a.spots[0].y } };
+  if (a.kind === 'slider') return { put: {}, value: a.slider?.value };
   const of = (k: number) => {
     if (a.kind === 'drag') return a.into?.[k] ?? 0;
     if (a.kind === 'dropdown') return a.lists?.[k]?.answer ?? 0;
@@ -248,6 +278,8 @@ export function rightText(a: Activity, english = false): string {
         a.sentence,
         (a.lists ?? []).map((l) => l.options[l.answer] ?? ''),
       );
+    case 'slider':
+      return String(a.slider?.value ?? '');
     default:
       return '';
   }
@@ -272,6 +304,7 @@ export const NO_PARTS: BoardParts = {
   boxes: undefined,
   into: undefined,
   lists: undefined,
+  slider: undefined,
 };
 
 /** A question changed to this type: the words it had are kept where the new type can use them. */
@@ -293,6 +326,10 @@ export function startBoard(kind: BoardKind, a: Activity): Partial<Activity> {
       const lists = Array.from({ length: blankCount(a.sentence) }, (_, i) => ({ options: [words[i] ?? '', ''], answer: 0 }));
       return { ...base, sentence: lists.length ? a.sentence : '', lists, ...olderApps('dropdown', { lists }) };
     }
+    case 'slider': {
+      const slider = { min: 0, max: 20, step: 1, value: 10 };
+      return { ...base, slider, ...olderApps('slider', { slider }) };
+    }
   }
 }
 
@@ -301,6 +338,11 @@ export function olderApps(kind: BoardKind, parts: BoardParts): Pick<Activity, 'c
   if (kind === 'dropdown') {
     const first = parts.lists?.[0];
     return first ? { choices: first.options, answer: first.answer } : { choices: ['', ''], answer: 0 };
+  }
+  if (kind === 'slider' && parts.slider) {
+    const { min, max, step, value } = parts.slider;
+    const near = [value - step, value, value + step].filter((v) => v >= min && v <= max);
+    return { choices: near.map(String), answer: Math.max(0, near.indexOf(value)) };
   }
   return { choices: ['Nakita ko na', 'Hindi pa'], answer: 0 };
 }

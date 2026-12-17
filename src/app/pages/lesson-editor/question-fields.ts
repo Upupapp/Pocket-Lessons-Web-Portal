@@ -13,6 +13,7 @@ import {
   MAX_SPOTS,
   MIN_BOXES,
   MIN_ITEMS,
+  SliderScale,
   Spot,
   blankCount,
   olderApps,
@@ -142,6 +143,16 @@ import { MediaImage } from '../../shared/media-image';
           </fieldset>
         }
       }
+      @case ('slider') {
+        @if (q.slider; as s) {
+          <div class="nums">
+            @for (n of numbers; track n.key) {
+              <label class="field"><span>{{ n.label }}</span><input class="input" [class.right]="n.key === 'value'" type="number" step="1" [value]="s[n.key]" (input)="setSlider(n.key, val($event))" /></label>
+            }
+          </div>
+          <p class="how">The child slides from {{ s.min }} to the right number, then taps SURIIN.</p>
+        }
+      }
     }
   `,
   styles: `
@@ -168,6 +179,7 @@ import { MediaImage } from '../../shared/media-image';
     .size { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 700; }
     .select.sm { min-height: 34px; padding-block: 4px; font-size: 13.5px; width: auto; max-width: 180px; }
     input[type='radio'] { width: 20px; height: 20px; flex: none; accent-color: var(--accent); }
+    .nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
   `,
 })
 export class QuestionFields {
@@ -299,5 +311,18 @@ export class QuestionFields {
   removeOption(k: number, j: number): void {
     const l = this.a().lists![k];
     this.setList(k, l.options.filter((_, i) => i !== j), j === l.answer ? 0 : j < l.answer ? l.answer - 1 : l.answer);
+  }
+
+  // ---------- The slider's numbers ----------
+  readonly numbers: { key: keyof SliderScale; label: string }[] = [
+    { key: 'min', label: 'First number' },
+    { key: 'max', label: 'Last number' },
+    { key: 'step', label: 'Each step' },
+    { key: 'value', label: 'Right number' },
+  ];
+
+  /** An emptied number box counts as 0 until a number is typed. */
+  setSlider(key: keyof SliderScale, value: string): void {
+    this.change('slider', { slider: { ...this.a().slider!, [key]: Math.trunc(Math.max(-1e6, Math.min(1e6, Number(value)))) || 0 } });
   }
 }

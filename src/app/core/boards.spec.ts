@@ -24,12 +24,14 @@ const blank = q({ kind: 'blank', sentence: 'Si Ana ay ___ sa ___.', choices: ['p
 const spot = q({ kind: 'hotspot', pictureId: 'img_1', pictureRatio: 2, spots: [{ x: 50, y: 50, r: 10 }], choices: ['Nakita ko na', 'Hindi pa'] });
 const drag = q({ kind: 'drag', boxes: ['Prutas', 'Gulay'], choices: ['mangga', 'talong', 'saging'], into: [0, 1, 0] });
 const drop = q({ kind: 'dropdown', sentence: 'Ang araw ay ___.', lists: [{ options: ['malamig', 'mainit'], answer: 1 }], choices: ['malamig', 'mainit'], answer: 1 });
+const slide = q({ kind: 'slider', slider: { min: 0, max: 20, step: 2, value: 8 }, choices: ['6', '8', '10'], answer: 1 });
 const all = [
   order,
   blank,
   spot,
   drag,
   drop,
+  slide,
 ];
 
 describe('answer boards', () => {
@@ -149,5 +151,18 @@ describe('dropdown', () => {
     expect(next.choices).toEqual(['malamig', 'mainit']);
     expect(next.answer).toBe(1);
     expect(rightText(drop)).toBe('Ang araw ay mainit.');
+  });
+});
+
+describe('slider', () => {
+  const bad = (over: object) => boardProblem({ ...slide, slider: { ...slide.slider!, ...over } });
+
+  it('must be able to stop at the right number, and never starts there', () => {
+    expect(bad({ value: 7 })).toContain('never stops');
+    expect(bad({ value: 0 })).toContain('starts there');
+    expect(bad({ max: 19 })).toContain('do not fit');
+    expect(bad({ step: 0 })).toContain('do not fit');
+    expect(bad({ min: 30 })).toContain('higher');
+    expect(bad({ max: 2000 })).toContain('100 steps');
   });
 });

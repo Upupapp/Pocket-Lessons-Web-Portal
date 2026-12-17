@@ -98,6 +98,19 @@ import { MediaImage } from './media-image';
           </div>
         }
       }
+      @case ('slider') {
+        @if (q.slider; as s) {
+          <div class="slide" [class]="feedback() === 'retry' ? 'bad' : shown() ? 'good' : ''">
+            <output>{{ answer().value ?? s.min }}</output>
+            <div class="row" [attr.inert]="locked() ? '' : null">
+              <button type="button" class="nudge" (click)="slideTo((answer().value ?? s.min) - s.step)" [attr.aria-label]="t('Bawasan', 'Less')">−</button>
+              <input type="range" [min]="s.min" [max]="s.max" [step]="s.step" [value]="answer().value ?? s.min" (input)="slideTo(+$any($event.target).value)" [attr.aria-label]="t('Bilang', 'Number')" />
+              <button type="button" class="nudge" (click)="slideTo((answer().value ?? s.min) + s.step)" [attr.aria-label]="t('Dagdagan', 'More')">+</button>
+            </div>
+            <div class="ends"><span>{{ s.min }}</span><span>{{ s.max }}</span></div>
+          </div>
+        }
+      }
     }
   `,
   styles: `
@@ -133,6 +146,12 @@ import { MediaImage } from './media-image';
     .menu button { min-height: calc(var(--u) * 46); padding: 0 calc(var(--u) * 14); text-align: left; border: 0; border-bottom: 1px solid var(--line); background: #fff; font-weight: 700; font-size: calc(var(--u) * 16); }
     .menu button:last-child { border-bottom: 0; }
     .menu button[aria-selected='true'] { background: #eef7fc; }
+    .slide { padding: calc(var(--u) * 14); border-radius: calc(var(--u) * 16); border: 2px solid var(--line); background: #fff; }
+    .slide output { display: block; text-align: center; font: 700 calc(var(--u) * 44)/1.1 var(--c-title, var(--font)); color: var(--ink); }
+    .slide .row { display: flex; align-items: center; gap: calc(var(--u) * 8); }
+    .slide input { flex: 1; min-width: 0; height: calc(var(--u) * 36); accent-color: var(--c-teal); }
+    .nudge { flex: none; width: calc(var(--u) * 40); height: calc(var(--u) * 40); border-radius: 50%; border: 2px solid var(--line); background: #fff; font-weight: 700; font-size: calc(var(--u) * 22); line-height: 1; }
+    .ends { display: flex; justify-content: space-between; padding: 0 calc(var(--u) * 52); font-weight: 700; font-size: calc(var(--u) * 13); color: var(--muted); }
   `,
 })
 export class QuestionBoard {
@@ -228,5 +247,11 @@ export class QuestionBoard {
     const k = this.open();
     this.open.set(null);
     if (k !== null) this.put({ ...this.answer().put, [k]: j });
+  }
+
+  // ---------- Slider ----------
+  slideTo(v: number): void {
+    const s = this.a().slider;
+    if (s && !this.locked()) this.changed.emit({ put: {}, value: Math.min(s.max, Math.max(s.min, v)) });
   }
 }
