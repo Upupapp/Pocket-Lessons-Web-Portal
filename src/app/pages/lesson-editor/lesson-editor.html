@@ -11,6 +11,13 @@
         <button type="button" class="btn btn-primary" (click)="restoreHere()">Restore lesson</button>
         <a class="btn btn-ghost" routerLink="/app/lessons">Back to lessons</a>
       </div>
+    } @else if (inArchive(); as a) {
+      <h2>This lesson is in the Archive</h2>
+      <p>“{{ a.title || 'Untitled lesson' }}” waits there for as long as you want. Bring it back to edit it or publish it again.</p>
+      <div class="row-btns">
+        <button type="button" class="btn btn-primary" (click)="bringBackHere($event)">Bring it back</button>
+        <a class="btn btn-ghost" routerLink="/app/lessons">Back to lessons</a>
+      </div>
     } @else {
       <h2>Lesson not found</h2>
       <p>It may have been deleted. <a routerLink="/app/lessons">Back to lessons</a></p>
@@ -39,15 +46,9 @@
     </span>
     <input id="f-title" class="tb-title" [ngModel]="l.title" (ngModelChange)="patch({ title: $event })" placeholder="Name this lesson, e.g. Mga Bilang sa Palengke" aria-label="Lesson title" maxlength="80" />
     <span class="tb-state">
-      @if (l.status === 'published') {
-        <span class="pill pill-teal">Published · v{{ l.version }}</span>
-        @if (noClass(l)) {
-          <button type="button" class="pill pill-sun tb-send" (click)="openClasses()" title="Its class was removed. Send it to another one.">No class</button>
-        }
-      } @else if (l.publishedAt) {
-        <span class="pill pill-sun">Draft of v{{ l.version + 1 }}</span>
-      } @else {
-        <span class="pill pill-grey">Draft</span>
+      <span class="pill" [class.pill-teal]="l.status === 'published'" [class.pill-sun]="l.status !== 'published' && l.publishedAt" [class.pill-grey]="!l.publishedAt">{{ stateText() }}</span>
+      @if (noClass(l)) {
+        <button type="button" class="pill pill-sun tb-send" (click)="openClasses()" title="Its class was removed. Send it to another one.">No class</button>
       }
       <span class="small muted saved" aria-live="polite">{{ savedText() }}</span>
     </span>
@@ -71,7 +72,7 @@
       <button type="button" class="btn btn-primary btn-sm" (click)="publishNow($event)" [disabled]="publishState() === 'published'">{{ publishLabel() }}</button>
       <!-- Phones: Pages, Phone, Play from start, Undo and Redo move into this sheet, so the top bar is one row. -->
       <pl-top-more
-        [status]="(l.status === 'published' ? 'Published · v' + l.version + (noClass(l) ? ' · No class' : '') : l.publishedAt ? 'Draft of v' + (l.version + 1) : 'Draft') + (savedText() ? ' · ' + savedText() : '')"
+        [status]="stateText() + (noClass(l) ? ' · No class' : '') + (savedText() ? ' · ' + savedText() : '')"
         [canPlay]="!!l.pages.length"
         [canUndo]="history.canUndo()"
         [canRedo]="history.canRedo()"
@@ -734,7 +735,7 @@
   }
 
   @if (sendOpen()) {
-    <pl-send-dialog [what]="{ kind: 'lesson', id: l.id }" (sent)="onSent()" (closed)="sendOpen.set(false)" />
+    <pl-send-dialog [what]="{ kind: 'lesson', id: l.id }" (sent)="takePlace()" (closed)="sendOpen.set(false)" />
   }
 
   @if (classesOpen()) {

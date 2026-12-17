@@ -396,7 +396,7 @@ export class LearnerDetail {
   readonly seeing = signal<GivenTest | null>(null);
   /** What the child finished on the family phone, newest first. */
   readonly phoneLessons = computed(() => {
-    const titles = new Map(this.data.lessons().map((l) => [l.id, l.title]));
+    const titles = new Map(this.data.keptLessons().map((l) => [l.id, l.title]));
     return this.data
       .results()
       .filter((r) => r.learnerId === this.id())

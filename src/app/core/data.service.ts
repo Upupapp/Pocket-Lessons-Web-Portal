@@ -20,6 +20,7 @@ import {
   TRASH_DAYS,
   Unit,
   daysSince,
+  onPhones,
   uid,
   upgradeLevel,
 } from './models';
@@ -44,15 +45,18 @@ export interface LessonOrUnit {
   id: string;
 }
 
-/** One thing in the Trash: a lesson on its own, or a whole unit with its lessons. */
-export interface TrashItem {
-  kind: 'lesson' | 'unit';
-  id: string;
+/** One thing in the Archive or the Trash: a lesson on its own, or a whole unit with its lessons. */
+export interface ShelfItem extends LessonOrUnit {
   title: string;
   /** The unit's lessons, or the lesson itself. */
   lessons: Lesson[];
-  /** A lesson that belongs to a unit still in use: the unit's title. */
+  /** A lesson that belongs to a unit kept somewhere else: the unit's title. */
   unitTitle?: string;
+  /** When it was put there. */
+  since: string;
+}
+
+export interface TrashItem extends ShelfItem {
   trashedAt: string;
   /** Whole days left before it is deleted for good (0: today). */
   daysLeft: number;
@@ -65,18 +69,17 @@ export function trashDaysLeft(trashedAt: string, now = Date.now()): number {
 }
 
 /**
- * The Trash as the teacher sees it: a unit in the Trash is one item with its lessons; a lesson moved there on its own
- * is an item of its own (with its unit's title when the unit is still in use). Newest first.
+ * The Archive or the Trash as the teacher sees it: a unit there is one item with its lessons; a lesson put there on its
+ * own is an item of its own (with its unit's title when the unit is kept somewhere else). Newest first.
  */
-export function trashItems(units: Unit[], lessons: Lesson[], unitTitle: (id: string) => string | undefined, now = Date.now()): TrashItem[] {
+export function shelfItems(units: Unit[], lessons: Lesson[], when: 'archivedAt' | 'trashedAt', unitTitle: (id: string) => string | undefined): ShelfItem[] {
   const inUnit = new Set(units.map((u) => u.id));
-  const items: TrashItem[] = units.map((u) => ({
+  const items: ShelfItem[] = units.map((u) => ({
     kind: 'unit',
     id: u.id,
     title: u.title,
     lessons: lessons.filter((l) => l.unitId === u.id).sort((a, b) => (a.unitIndex ?? 0) - (b.unitIndex ?? 0)),
-    trashedAt: u.trashedAt!,
-    daysLeft: trashDaysLeft(u.trashedAt!, now),
+    since: u[when]!,
   }));
   for (const l of lessons) {
     if (l.unitId && inUnit.has(l.unitId)) continue;
@@ -86,11 +89,25 @@ export function trashItems(units: Unit[], lessons: Lesson[], unitTitle: (id: str
       title: l.title || 'Untitled lesson',
       lessons: [l],
       unitTitle: l.unitId ? unitTitle(l.unitId) : undefined,
-      trashedAt: l.trashedAt!,
-      daysLeft: trashDaysLeft(l.trashedAt!, now),
+      since: l[when]!,
     });
   }
-  return items.sort((a, b) => b.trashedAt.localeCompare(a.trashedAt));
+  return items.sort((a, b) => b.since.localeCompare(a.since));
+}
+
+/** The Trash, with the days each thing has left. */
+export function trashItems(units: Unit[], lessons: Lesson[], unitTitle: (id: string) => string | undefined, now = Date.now()): TrashItem[] {
+  return shelfItems(units, lessons, 'trashedAt', unitTitle).map((x) => ({ ...x, trashedAt: x.since, daysLeft: trashDaysLeft(x.since, now) }));
+}
+
+/** "Copy of Si Mimi", and "Copy of Si Mimi (2)" while an earlier copy still has that name (as the server does). */
+export function copyTitle(title: string, taken: string[]): string {
+  if (!title) return title;
+  const name = `Copy of ${/^Copy of (.+?)(?: \(\d+\))?$/.exec(title)?.[1] ?? title}`.slice(0, 190);
+  let n = 1;
+  const numbered = () => (n === 1 ? name : `${name} (${n})`);
+  while (taken.includes(numbered())) n++;
+  return numbered();
 }
 
 /** Every picture and recording a lesson uses: on its pages, its activity questions and its tap questions. */
@@ -116,6 +133,7 @@ import { local, media } from './storage';
 import { choiceMediaIds } from './choices';
 import { VoiceKey } from './voices';
 import { ClassRequest } from './class-request';
+import { copiedLesson, copyFiles } from './page-clipboard';
 
 /** Pack overhead for the lesson manifest and app metadata. */
 const PACK_OVERHEAD = 8 * 1024;
@@ -234,6 +252,24 @@ interface CenterData {
   settings?: TeacherSettings;
 }
 
+/** What an action on a lesson or a story unit changed. */
+interface Changed {
+  unit?: Unit;
+  lessons: Lesson[];
+}
+
+type Kept = { trashedAt?: string; archivedAt?: string };
+const inUse = (x: Kept): boolean => !x.trashedAt && !x.archivedAt;
+const archived = (x: Kept): boolean => !!x.archivedAt && !x.trashedAt;
+/** A lesson taken off the family phones: a draft again (one that is not on them stays as it is). */
+const offPhones = (l: Lesson): Lesson => (onPhones(l) ? { ...l, status: 'draft', unpublishedAt: new Date().toISOString() } : l);
+/** The list with the changed ones in place, and new ones first. */
+function merged<T extends { id: string }>(all: T[], changed: T[]): T[] {
+  const by = new Map(changed.map((x) => [x.id, x]));
+  const known = new Set(all.map((x) => x.id));
+  return [...changed.filter((x) => !known.has(x.id)), ...all.map((x) => by.get(x.id) ?? x)];
+}
+
 /** The pilot preview's classes at Better World Tondo (the same groups the server's sample data has). */
 function previewClasses(learners: Learner[]): ClassInfo[] {
   const group = (lv: Level[]) => {
@@ -268,14 +304,22 @@ const afterMove = (classes: ClassInfo[], m: Move): ClassInfo[] =>
 @Injectable({ providedIn: 'root' })
 export class DataService {
   readonly learners = signal<Learner[]>([]);
-  readonly lessons = signal<Lesson[]>([]);
+  /** Every lesson and story unit, wherever it is: in use, in the Archive or in the Trash. */
+  readonly everyLesson = signal<Lesson[]>([]);
+  readonly everyUnit = signal<Unit[]>([]);
+  /** The ones in use: what the pages show. */
+  readonly lessons = computed(() => this.everyLesson().filter(inUse));
+  readonly units = computed(() => this.everyUnit().filter(inUse));
+  /** Put away by the teacher, for as long as they want (moved to the Trash from there, it is in the Trash). */
+  readonly archivedLessons = computed(() => this.everyLesson().filter(archived));
+  readonly archivedUnits = computed(() => this.everyUnit().filter(archived));
+  readonly trashedLessons = computed(() => this.everyLesson().filter((l) => !!l.trashedAt));
+  readonly trashedUnits = computed(() => this.everyUnit().filter((u) => !!u.trashedAt));
+  /** In use or in the Archive: what children's results can name. */
+  readonly keptLessons = computed(() => this.everyLesson().filter((l) => !l.trashedAt));
   readonly assessments = signal<Assessment[]>([]);
   /** Recorded moves, up a level or to another program, newest first. */
   readonly moves = signal<Move[]>([]);
-  readonly units = signal<Unit[]>([]);
-  /** Lessons and units in the Trash: kept apart, so every page shows only the ones in use. */
-  readonly trashedLessons = signal<Lesson[]>([]);
-  readonly trashedUnits = signal<Unit[]>([]);
   /** The center's classes (lessons are sent to classes) and what children finished on the family phones. */
   readonly classes = signal<ClassInfo[]>([]);
   readonly results = signal<LessonResult[]>([]);
@@ -366,20 +410,13 @@ export class DataService {
       local.set('lessons', saved.map((l) => (l.id === 'lsn_seed_mimi' && !l.subject ? { ...l, subject: 'pagbasa' as const } : l)));
     }
     this.learners.set(local.get<Learner[]>('learners', []));
-    this.takeLessons(local.get<Lesson[]>('lessons', []), local.get<Unit[]>('units', []));
+    this.everyLesson.set(local.get<Lesson[]>('lessons', []));
+    this.everyUnit.set(local.get<Unit[]>('units', []));
     this.assessments.set(local.get<Assessment[]>('assessments', []));
     this.moves.set(local.get<Move[]>('moves', []));
     this.classes.set([...this.moves()].reverse().reduce(afterMove, previewClasses(this.learners())));
     // In the browser-only preview, this browser empties the Trash of anything older than 30 days.
     void this.deleteExpiredTrash();
-  }
-
-  /** Splits loaded lessons and units into the ones in use and the ones in the Trash. */
-  private takeLessons(lessons: Lesson[], units: Unit[]): void {
-    this.lessons.set(lessons.filter((l) => !l.trashedAt));
-    this.trashedLessons.set(lessons.filter((l) => !!l.trashedAt));
-    this.units.set(units.filter((u) => !u.trashedAt));
-    this.trashedUnits.set(units.filter((u) => !!u.trashedAt));
   }
 
   // ---------- Server (API mode) ----------
@@ -388,12 +425,10 @@ export class DataService {
     if (userId === this.loadedFor) return;
     this.loadedFor = userId;
     this.learners.set([]);
-    this.lessons.set([]);
+    this.everyLesson.set([]);
+    this.everyUnit.set([]);
     this.assessments.set([]);
     this.moves.set([]);
-    this.units.set([]);
-    this.trashedLessons.set([]);
-    this.trashedUnits.set([]);
     this.classes.set([]);
     this.results.set([]);
     this.sentWork.set([]);
@@ -411,7 +446,8 @@ export class DataService {
       const d = await api.get<CenterData>('/data');
       if (userId !== this.loadedFor) return;
       this.learners.set(d.learners);
-      this.takeLessons(d.lessons, d.units);
+      this.everyLesson.set(d.lessons);
+      this.everyUnit.set(d.units);
       this.assessments.set(d.assessments);
       this.moves.set(d.moves ?? []);
       this.classes.set(d.classes ?? []);
@@ -464,16 +500,13 @@ export class DataService {
   /** The record a server path stands for, as it is now in this browser (undefined once deleted). */
   private localCopy(path: string): unknown {
     const [, kind, id, part] = path.split('/');
+    const kept = kind === 'units' ? this.everyUnit().find((u) => u.id === id) : this.everyLesson().find((l) => l.id === id);
     // In or out of the Trash: whichever it is now.
-    if (part === 'trash') {
-      const x = kind === 'units' ? [...this.units(), ...this.trashedUnits()].find((u) => u.id === id) : [...this.lessons(), ...this.trashedLessons()].find((l) => l.id === id);
-      return x ? { trashedAt: x.trashedAt ?? null } : undefined;
-    }
+    if (part === 'trash') return kept && { trashedAt: kept.trashedAt ?? null };
     switch (kind) {
       case 'units':
-        return this.unit(id);
       case 'lessons':
-        return this.lesson(id);
+        return kept;
       case 'learners':
         return this.learner(id);
       case 'assessments':
@@ -730,22 +763,18 @@ export class DataService {
   }
 
   saveLesson(lesson: Lesson): void {
-    const updated = { ...lesson, updatedAt: new Date().toISOString() };
-    if (this.trashedLessons().some((l) => l.id === lesson.id)) {
-      // A lesson in the Trash stays there (only Restore takes it out).
-      this.saveTrashedLessons(this.trashedLessons().map((l) => (l.id === lesson.id ? { ...updated, trashedAt: l.trashedAt } : l)));
-    } else {
-      const exists = this.lessons().some((l) => l.id === lesson.id);
-      this.saveLessons(exists ? this.lessons().map((l) => (l.id === lesson.id ? updated : l)) : [updated, ...this.lessons()]);
-    }
+    const had = this.everyLesson().find((l) => l.id === lesson.id);
+    const updated: Lesson = {
+      ...lesson,
+      // Saving changes what a lesson says, never where it is: only Restore takes it out of the Trash, only Bring back
+      // out of the Archive, and only publishing puts an unpublished one back on the phones. As on the server.
+      trashedAt: had?.trashedAt,
+      archivedAt: had?.archivedAt,
+      unpublishedAt: lesson.status === 'published' ? undefined : had?.unpublishedAt,
+      updatedAt: new Date().toISOString(),
+    };
+    this.setLessons(had ? this.everyLesson().map((l) => (l === had ? updated : l)) : [updated, ...this.everyLesson()]);
     this.remotePut(`/lessons/${lesson.id}`, updated);
-  }
-
-  async deleteLesson(id: string): Promise<void> {
-    const lesson = this.lesson(id);
-    this.saveLessons(this.lessons().filter((l) => l.id !== id));
-    this.remoteDelete(`/lessons/${id}`);
-    if (lesson) await this.deleteMedia(lesson);
   }
 
   /** Every recording and picture a lesson uses (with the recordings on activity questions), so they can be removed with it. */
@@ -753,9 +782,9 @@ export class DataService {
     for (const id of lessonMediaIds(lesson)) await media.delete(id).catch(() => undefined);
   }
 
-  /** Every picture and recording any of the teacher's lessons uses (those in the Trash too: they can be restored). */
+  /** Every picture and recording any of the teacher's lessons uses (in the Archive and the Trash too: they can come back). */
   mediaInUse(): Set<string> {
-    return new Set([...this.lessons(), ...this.trashedLessons()].flatMap(lessonMediaIds));
+    return new Set(this.everyLesson().flatMap(lessonMediaIds));
   }
 
   // ---------- What a teacher does with a finished lesson or story unit, besides editing it (AHA, 17 December 2026) ----------
@@ -767,31 +796,85 @@ export class DataService {
     return l ? [l] : [];
   }
 
+  /** "Group A and Group B", in the order of the classes. */
+  classNames(ids: string[]): string {
+    const names = this.classes().filter((c) => ids.includes(c.id)).map((c) => c.name);
+    return names.length < 3 ? names.join(' and ') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+  }
+
   /**
    * "Send to another class": the classes that get it from now on, without a new version. A draft only keeps them: it
    * goes there when it is published.
    */
-  sendToClasses(what: LessonOrUnit, classIds: string[], day?: string): Promise<void> {
+  async sendToClasses(what: LessonOrUnit, classIds: string[], day?: string): Promise<void> {
     const place = { classIds, ...(day ? { day } : {}) };
-    return this.act(what, 'classes', place, (l) => ({ ...l, ...place }));
+    await this.act('put', what, 'classes', place, () => ({ lessons: this.lessonsOf(what).map((l) => ({ ...l, ...place })) }));
+  }
+
+  /** Off the family phones at their next check-in, and a draft again. Published again, it is the next version. */
+  async unpublish(what: LessonOrUnit): Promise<void> {
+    await this.act('put', what, 'unpublish', {}, () => ({ lessons: this.lessonsOf(what).map(offPhones) }));
+  }
+
+  /** Into the Archive, off the phones and out of the list for as long as the teacher wants; or back out, as a draft. */
+  async archive(what: LessonOrUnit, put: boolean): Promise<void> {
+    await this.act('put', what, 'archive', { archived: put }, () => {
+      const archivedAt = put ? new Date().toISOString() : undefined;
+      const lessons = put ? this.lessonsOf(what) : this.archivedLessons().filter((l) => (what.kind === 'unit' ? l.unitId : l.id) === what.id);
+      const unit = what.kind === 'unit' ? this.everyUnit().find((u) => u.id === what.id) : undefined;
+      return { ...(unit ? { unit: { ...unit, archivedAt } } : {}), lessons: lessons.map((l) => ({ ...(put ? offPhones(l) : l), archivedAt })) };
+    });
+  }
+
+  /** "Make a copy": a new draft with its own pictures and recordings. Returns the copy, with its name. */
+  async copy(what: LessonOrUnit): Promise<LessonOrUnit & { title: string }> {
+    const classIds = this.defaultClassIds();
+    const made = await this.act('post', what, 'copy', { classIds }, () => this.copyHere(what, classIds));
+    const x = made.unit ?? made.lessons[0];
+    return { kind: what.kind, id: x.id, title: x.title || 'Untitled lesson' };
+  }
+
+  /** The browser-only preview's copy (the server's: src/teaching/lesson-actions.ts). */
+  private async copyHere(what: LessonOrUnit, classIds: string[]): Promise<Changed> {
+    const from = this.lessonsOf(what);
+    const files = await copyFiles(from.flatMap(lessonMediaIds));
+    const now = new Date().toISOString();
+    const taken = (what.kind === 'unit' ? this.everyUnit() : this.everyLesson()).filter((x) => !x.trashedAt).map((x) => x.title);
+    const old = what.kind === 'unit' ? this.unit(what.id) : undefined;
+    const unit: Unit | undefined = old && { ...old, id: uid('unt'), title: copyTitle(old.title, taken), createdAt: now };
+    const lessons = from.map((l): Lesson => {
+      const own: Lesson = { ...copiedLesson(l, files), status: 'draft', version: 1, classIds, createdAt: now, updatedAt: now };
+      for (const k of ['publishedAt', 'unpublishedAt', 'day', 'skippedChecks'] as const) delete own[k];
+      if (unit) own.unitId = unit.id;
+      else {
+        own.title = copyTitle(l.title, taken);
+        for (const k of ['unitId', 'unitIndex', 'kind'] as const) delete own[k];
+      }
+      return own;
+    });
+    return { ...(unit ? { unit } : {}), lessons };
   }
 
   /** One of these actions: done on the server, then shown here as the server has it (the browser-only preview does it here). */
-  private async act(what: LessonOrUnit, action: string, body: object, here: (l: Lesson) => Lesson): Promise<void> {
-    let after: Lesson[];
+  private async act(method: 'put' | 'post', what: LessonOrUnit, action: string, body: object, here: () => Changed | Promise<Changed>): Promise<Changed> {
+    let after: Changed;
     if (apiMode) {
       // What was typed just before goes first.
       await this.flush();
-      after = (await api.put<{ lessons: Lesson[] }>(`/${what.kind}s/${what.id}/${action}`, body)).lessons;
-    } else after = this.lessonsOf(what).map(here);
-    const changed = new Map(after.map((l) => [l.id, l]));
-    this.saveLessons(this.lessons().map((l) => changed.get(l.id) ?? l));
+      after = await api[method]<Changed>(`/${what.kind}s/${what.id}/${action}`, body);
+    } else after = await here();
+    this.setLessons(merged(this.everyLesson(), after.lessons));
+    if (after.unit) this.setUnits(merged(this.everyUnit(), [after.unit]));
+    return after;
   }
+
+  /** What the Archive holds: whole units (with their lessons) and single lessons, newest first. */
+  readonly archiveItems = computed<ShelfItem[]>(() => shelfItems(this.archivedUnits(), this.archivedLessons(), 'archivedAt', this.unitTitle));
 
   // ---------- The Trash: lessons wait here for 30 days before they are deleted for good ----------
 
   /** What the Trash holds: whole units (with their lessons) and single lessons, newest first. */
-  readonly trash = computed<TrashItem[]>(() => trashItems(this.trashedUnits(), this.trashedLessons(), (id) => this.unit(id)?.title));
+  readonly trash = computed<TrashItem[]>(() => trashItems(this.trashedUnits(), this.trashedLessons(), this.unitTitle));
 
   /** A lesson in the Trash (the editor offers to restore it). */
   trashedLesson(id: string): Lesson | undefined {
@@ -800,77 +883,52 @@ export class DataService {
 
   /** Into the Trash: hidden everywhere, and off the family phones at their next check-in. */
   trashLesson(id: string): void {
-    const lesson = this.lesson(id);
-    if (!lesson) return;
-    const trashed = { ...lesson, trashedAt: new Date().toISOString() };
-    this.saveLessons(this.lessons().filter((l) => l.id !== id));
-    this.saveTrashedLessons([trashed, ...this.trashedLessons()]);
-    this.remotePut(`/lessons/${id}/trash`, { trashedAt: trashed.trashedAt });
+    this.setTrashed({ kind: 'lesson', id }, new Date().toISOString());
   }
 
   /** Back exactly as it was: a published lesson goes back to its classes at their next check-in. */
   restoreLesson(id: string): void {
-    const lesson = this.trashedLesson(id);
-    if (!lesson) return;
-    const back = { ...lesson };
-    delete back.trashedAt;
-    this.saveTrashedLessons(this.trashedLessons().filter((l) => l.id !== id));
-    this.saveLessons([back, ...this.lessons()]);
-    this.remotePut(`/lessons/${id}/trash`, { trashedAt: null });
+    this.setTrashed({ kind: 'lesson', id }, undefined);
   }
 
   /** A whole unit goes into the Trash with every lesson in it. */
   trashUnit(id: string): void {
-    const unit = this.unit(id);
-    if (!unit) return;
-    const at = new Date().toISOString();
-    const lessons = [...this.lessons(), ...this.trashedLessons()].filter((l) => l.unitId === id).map((l) => ({ ...l, trashedAt: at }));
-    this.saveUnits(this.units().filter((u) => u.id !== id));
-    this.saveTrashedUnits([{ ...unit, trashedAt: at }, ...this.trashedUnits()]);
-    this.saveLessons(this.lessons().filter((l) => l.unitId !== id));
-    this.saveTrashedLessons([...lessons, ...this.trashedLessons().filter((l) => l.unitId !== id)]);
-    this.remotePut(`/units/${id}/trash`, { trashedAt: at });
+    this.setTrashed({ kind: 'unit', id }, new Date().toISOString());
   }
 
   /** The unit and all its lessons come back together. */
   restoreUnit(id: string): void {
-    const unit = this.trashedUnits().find((u) => u.id === id);
-    if (!unit) return;
-    const back = { ...unit };
-    delete back.trashedAt;
-    const lessons = this.trashedLessons()
-      .filter((l) => l.unitId === id)
-      .map((l) => {
-        const x = { ...l };
-        delete x.trashedAt;
-        return x;
-      });
-    this.saveTrashedUnits(this.trashedUnits().filter((u) => u.id !== id));
-    this.saveUnits([back, ...this.units()]);
-    this.saveTrashedLessons(this.trashedLessons().filter((l) => l.unitId !== id));
-    this.saveLessons([...lessons, ...this.lessons()]);
-    this.remotePut(`/units/${id}/trash`, { trashedAt: null });
+    this.setTrashed({ kind: 'unit', id }, undefined);
   }
 
-  restore(item: TrashItem): void {
-    if (item.kind === 'unit') this.restoreUnit(item.id);
-    else this.restoreLesson(item.id);
+  restore(item: LessonOrUnit): void {
+    this.setTrashed(item, undefined);
+  }
+
+  /** In or out of the Trash. Where it was before, in use or in the Archive, does not change. */
+  private setTrashed({ kind, id }: LessonOrUnit, trashedAt: string | undefined): void {
+    const all: { id: string; trashedAt?: string }[] = kind === 'unit' ? this.everyUnit() : this.everyLesson();
+    if (!all.some((x) => x.id === id && !x.trashedAt === !!trashedAt)) return;
+    const lessons = this.everyLesson().filter((l) => (kind === 'unit' ? l.unitId : l.id) === id);
+    this.setLessons(merged(this.everyLesson(), lessons.map((l) => ({ ...l, trashedAt }))));
+    if (kind === 'unit') this.setUnits(this.everyUnit().map((u) => (u.id === id ? { ...u, trashedAt } : u)));
+    this.remotePut(`/${kind}s/${id}/trash`, { trashedAt: trashedAt ?? null });
   }
 
   /** Deleted for good: the lesson (or the unit with its lessons), with their pictures and recordings. */
   async deleteForever(item: TrashItem): Promise<void> {
     if (item.kind === 'unit') {
       // The server removes a unit's lessons with it.
-      const lessons = this.trashedLessons().filter((l) => l.unitId === item.id);
-      this.saveTrashedUnits(this.trashedUnits().filter((u) => u.id !== item.id));
-      this.saveTrashedLessons(this.trashedLessons().filter((l) => l.unitId !== item.id));
+      const lessons = this.everyLesson().filter((l) => l.unitId === item.id);
+      this.setUnits(this.everyUnit().filter((u) => u.id !== item.id));
+      this.setLessons(this.everyLesson().filter((l) => l.unitId !== item.id));
       for (const l of lessons) this.unsent.delete(`/lessons/${l.id}`);
       this.remoteDelete(`/units/${item.id}`);
       for (const l of lessons) await this.deleteMedia(l);
       return;
     }
     const lesson = this.trashedLesson(item.id);
-    this.saveTrashedLessons(this.trashedLessons().filter((l) => l.id !== item.id));
+    this.setLessons(this.everyLesson().filter((l) => l.id !== item.id));
     this.remoteDelete(`/lessons/${item.id}`);
     if (lesson) await this.deleteMedia(lesson);
   }
@@ -917,6 +975,8 @@ export class DataService {
   unit(id: string): Unit | undefined {
     return this.units().find((u) => u.id === id);
   }
+
+  private readonly unitTitle = (id: string): string | undefined => this.everyUnit().find((u) => u.id === id)?.title;
 
   /** The unit's lessons in path order; the checkpoint comes last. */
   unitLessons(unitId: string): Lesson[] {
@@ -977,8 +1037,8 @@ export class DataService {
       kind: 'checkpoint',
       reviewWords: [],
     });
-    this.saveUnits([unit, ...this.units()]);
-    this.saveLessons([...lessons, ...this.lessons()]);
+    this.setUnits([unit, ...this.everyUnit()]);
+    this.setLessons([...lessons, ...this.everyLesson()]);
     this.remotePut(`/units/${unit.id}`, unit);
     for (const l of lessons) this.remotePut(`/lessons/${l.id}`, l);
     return unit;
@@ -1017,8 +1077,8 @@ export class DataService {
       kind: 'lesson' as const,
       reviewWords: [],
     }));
-    this.saveUnits([unit, ...this.units()]);
-    this.saveLessons([...lessons, ...this.lessons()]);
+    this.setUnits([unit, ...this.everyUnit()]);
+    this.setLessons([...lessons, ...this.everyLesson()]);
     this.remotePut(`/units/${unit.id}`, unit);
     for (const l of lessons) this.remotePut(`/lessons/${l.id}`, l);
     return unit;
@@ -1029,19 +1089,9 @@ export class DataService {
     const unit = this.unit(unitId);
     if (!unit) return;
     const updated = { ...unit, subject };
-    this.saveUnits(this.units().map((u) => (u.id === unitId ? updated : u)));
+    this.setUnits(this.everyUnit().map((u) => (u.id === unitId ? updated : u)));
     this.remotePut(`/units/${unitId}`, updated);
     for (const l of this.unitLessons(unitId)) this.saveLesson({ ...l, subject });
-  }
-
-  /** Removes the unit and its lessons (the server removes the lessons with the unit). */
-  async deleteUnit(id: string): Promise<void> {
-    const lessons = this.unitLessons(id);
-    this.saveLessons(this.lessons().filter((l) => l.unitId !== id));
-    this.saveUnits(this.units().filter((u) => u.id !== id));
-    for (const l of lessons) this.unsent.delete(`/lessons/${l.id}`);
-    this.remoteDelete(`/units/${id}`);
-    for (const l of lessons) await this.deleteMedia(l);
   }
 
   packChecks(lesson: Lesson): PackCheck[] {
@@ -1107,6 +1157,7 @@ export class DataService {
       status: 'published',
       version: lesson.publishedAt ? lesson.version + 1 : lesson.version,
       publishedAt: new Date().toISOString(),
+      unpublishedAt: undefined,
     };
     this.saveLesson(published);
     return published;
@@ -1124,22 +1175,13 @@ export class DataService {
     this.learners.set(v);
     if (!apiMode) local.set('learners', v);
   }
-  /** Lessons in use and lessons in the Trash are kept in one list in this browser. */
-  private saveLessons(v: Lesson[]): void {
-    this.lessons.set(v);
-    if (!apiMode) local.set('lessons', [...v, ...this.trashedLessons()]);
+  private setLessons(v: Lesson[]): void {
+    this.everyLesson.set(v);
+    if (!apiMode) local.set('lessons', v);
   }
-  private saveTrashedLessons(v: Lesson[]): void {
-    this.trashedLessons.set(v);
-    if (!apiMode) local.set('lessons', [...this.lessons(), ...v]);
-  }
-  private saveUnits(v: Unit[]): void {
-    this.units.set(v);
-    if (!apiMode) local.set('units', [...v, ...this.trashedUnits()]);
-  }
-  private saveTrashedUnits(v: Unit[]): void {
-    this.trashedUnits.set(v);
-    if (!apiMode) local.set('units', [...this.units(), ...v]);
+  private setUnits(v: Unit[]): void {
+    this.everyUnit.set(v);
+    if (!apiMode) local.set('units', v);
   }
   private saveAssessments(v: Assessment[]): void {
     this.assessments.set(v);

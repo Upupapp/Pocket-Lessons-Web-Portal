@@ -155,7 +155,7 @@ export class Results {
   readonly full = formalName;
   readonly classes = computed(() => [...this.data.classes()].sort((a, b) => Number(b.mine) - Number(a.mine) || a.name.localeCompare(b.name)));
   readonly cls = computed(() => this.classes().find((c) => c.id === this.class()) ?? this.classes()[0]);
-  readonly lessons = computed(() => (this.cls() ? classLessons(this.cls()!, this.data.lessons(), this.data.results(), this.data.sentWork()) : []));
+  readonly lessons = computed(() => (this.cls() ? classLessons(this.cls()!, this.data.keptLessons(), this.data.results(), this.data.sentWork()) : []));
   readonly lessonId = computed(() => (this.lessons().some((l) => l.id === this.lesson()) ? this.lesson()! : ''));
   readonly rows = computed(() => (this.cls() ? classRows(this.cls()!, this.data.learners(), this.data.results(), this.data.sentWork(), this.lessonId()) : []));
   readonly finished = computed(() => this.rows().filter((r) => r.score.lessons).length);
@@ -168,7 +168,7 @@ export class Results {
     return this.data.sentWork().filter((w) => ids.has(w.learnerId) && (!this.lessonId() || w.lessonId === this.lessonId()));
   });
   /** What the children wrote in the talking and writing activities. */
-  readonly own = computed(() => ownWork(this.data.results().filter((r) => !this.lessonId() || r.lessonId === this.lessonId()), this.rows().map((r) => r.learner), this.data.lessons()));
+  readonly own = computed(() => ownWork(this.data.results().filter((r) => !this.lessonId() || r.lessonId === this.lessonId()), this.rows().map((r) => r.learner), this.data.keptLessons()));
   readonly sentText = computed(() => sentLine(this.sent().filter((w) => w.kind === 'photo').length, this.sent().filter((w) => w.kind === 'reading').length));
   readonly paperSub = computed(() => {
     const t = this.total();

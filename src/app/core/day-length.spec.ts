@@ -37,6 +37,8 @@ describe('the length of a child’s day on the phone (AHA’s 20 to 45 minutes)'
       lesson('no day', { day: undefined }),
       lesson('draft', { publishedAt: undefined }),
       lesson('trashed', { trashedAt: '2026-12-16T02:00:00Z' }),
+      lesson('unpublished', { unpublishedAt: '2026-12-16T02:00:00Z' }),
+      lesson('archived', { archivedAt: '2026-12-16T02:00:00Z' }),
     ];
     expect(classDays(mine, all).map((c) => [c.classId, c.minutes, c.others.length])).toEqual([['c1', 50, 2], ['c2', 15, 0]]);
     expect(dayMinutes(mine, all)).toBe(50);
@@ -57,6 +59,8 @@ describe('the length of a child’s day on the phone (AHA’s 20 to 45 minutes)'
     expect(dayToOffer({ day: '2026-12-18' }, '2026-12-16')).toBe('2026-12-18');
     expect(dayToOffer({ day: '2026-12-10' }, '2026-12-16')).toBe('2026-12-16');
     expect(dayToOffer({ day: '2026-12-10', publishedAt: '2026-12-10T01:00:00Z' }, '2026-12-16')).toBe('2026-12-10');
+    // Unpublished, the children no longer have it: today again.
+    expect(dayToOffer({ day: '2026-12-10', publishedAt: '2026-12-10T01:00:00Z', unpublishedAt: '2026-12-12T01:00:00Z' }, '2026-12-16')).toBe('2026-12-16');
   });
 });
 

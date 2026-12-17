@@ -1,0 +1,55 @@
+/* The Trash and the Archive of the Lessons page: the same panel. */
+.tp { padding: 0; border: 0; background: transparent; overflow: visible; color: var(--ink); width: min(680px, calc(100% - 32px)); max-width: none; max-height: none; }
+.tp::backdrop { background: rgba(20, 27, 24, .45); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+.tp[open]::backdrop { animation: dim .18s ease-out both; }
+.panel {
+  width: 100%; max-height: min(82vh, 760px); display: flex; flex-direction: column; background: #fff; border: 1px solid var(--line);
+  border-radius: 18px; box-shadow: 0 30px 80px -24px rgba(20, 27, 24, .55); overflow: hidden; animation: rise .2s ease-out both;
+}
+@keyframes rise { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes dim { from { opacity: 0; } to { opacity: 1; } }
+svg path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.head { display: flex; align-items: flex-start; gap: 12px; padding: 18px 20px 14px; border-bottom: 1px solid var(--line); }
+.head-icon { width: 40px; height: 40px; flex: none; border-radius: 12px; display: grid; place-items: center; background: var(--surface-2); color: var(--ink-2); border: 1px solid var(--line); }
+.head-text { flex: 1; min-width: 0; }
+h2 { font-family: var(--serif); font-size: 22px; line-height: 1.2; margin: 0; color: var(--title); }
+.sub { margin: 3px 0 0; font-size: 13.5px; color: var(--muted); }
+.x { border: 1px solid transparent; background: var(--surface-2); color: var(--ink-2); width: 36px; height: 36px; border-radius: 50%; cursor: pointer; flex: none; display: grid; place-items: center; padding: 0; }
+.x:hover { border-color: var(--line); color: var(--title); }
+.x:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.body { overflow: auto; padding: 4px 20px 14px; overscroll-behavior: contain; }
+.said { margin: 8px 0 0; min-height: 0; font-size: 13.5px; font-weight: 700; color: var(--good); }
+.said:empty { display: none; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 0; border-top: 1px solid var(--line); }
+.said + .row, .body > .row:first-of-type { border-top: 0; }
+.what { display: grid; gap: 2px; min-width: 0; }
+.what strong { font: 700 17px/1.25 var(--serif); color: var(--title); overflow-wrap: anywhere; }
+.kind { font-size: 13.5px; color: var(--ink-2); }
+.when { font-size: 12.5px; color: var(--muted); }
+.when b { font-weight: 600; }
+.when b.soon { color: var(--bad); font-weight: 700; }
+.acts { display: flex; gap: 6px; flex: none; }
+.acts .btn svg { margin-right: 2px; }
+.forever { background: var(--white); color: var(--bad); border-color: #ecc8c1; }
+.forever:hover:not(:disabled) { background: var(--bad-bg); }
+.empty { display: grid; justify-items: center; gap: 6px; text-align: center; padding: 34px 12px 26px; color: var(--muted); }
+.empty svg { color: var(--line-strong); }
+.empty strong { font: 700 18px var(--serif); color: var(--title); }
+.empty span { font-size: 14px; max-width: 40ch; }
+.foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 20px 18px; border-top: 1px solid var(--line); }
+.count { font-size: 13px; color: var(--muted); }
+.empty-all { background: var(--bad); border-color: var(--bad); color: #fff; gap: 6px; }
+.empty-all:hover:not(:disabled) { background: #8a2c23; border-color: #8a2c23; }
+.empty-all:disabled { opacity: .45; cursor: default; }
+.empty-all:focus-visible { outline: 3px solid var(--bad); outline-offset: 2px; }
+/* Phones: a sheet rising from the bottom of the screen, the whole width; the list scrolls inside it. */
+@media (max-width: 599px) {
+  .tp { width: 100%; margin: auto 0 0; }
+  .panel { max-height: calc(var(--screen-h, 100vh) - 24px); border-radius: 18px 18px 0 0; border-bottom: 0; }
+  .head, .foot, .body { padding-left: 16px; padding-right: 16px; }
+  .foot { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .row { flex-direction: column; align-items: stretch; }
+  .acts .btn { flex: 1 1 0; }
+}
+@media (pointer: coarse) { .x { width: 44px; height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .panel, .tp[open]::backdrop { animation: none; } }

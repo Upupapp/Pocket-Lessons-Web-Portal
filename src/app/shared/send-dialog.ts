@@ -20,7 +20,7 @@ import { FormDialog } from './form-dialog';
     <pl-form-dialog #fd [title]="live() ? 'Send to another class' : 'Choose its classes'" [eyebrow]="name()" [lead]="lead()" (closed)="closed.emit()">
       <pl-class-picker [picked]="picked()" (pickedChange)="picked.set($event)" (ask)="asking.set(true)" />
       @if (live() && !picked().length && before().length) {
-        <p class="note">Keep at least one class: a published lesson always goes to one.</p>
+        <p class="note">Keep at least one class. To take it off every phone, use Unpublish.</p>
       } @else if (live() && lost().length) {
         <p class="note">Children in {{ names(lost()) }} no longer have it after their next check-in. What they finished stays.</p>
       }
@@ -89,13 +89,13 @@ export class SendDialog {
       return `Every lesson in this story unit goes to the classes you tick. Published ones keep their version and reach the phones at their next check-in${drafts ? '; drafts go when you publish them' : ''}.`;
     }
     if (l.status === 'published') return `It stays at version ${l.version}. Children in the classes you tick get it at their phone’s next check-in.`;
+    if (l.unpublishedAt) return 'It is unpublished, so it goes to these classes when you publish it again.';
     if (l.publishedAt) return `You changed it after publishing, so it goes to these classes when you publish version ${l.version + 1}.`;
     return 'It is still a draft, so it goes to these classes when you publish it.';
   });
 
   names(ids: string[]): string {
-    const list = this.data.classes().filter((c) => ids.includes(c.id)).map((c) => c.name);
-    return list.length < 3 ? list.join(' and ') : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`;
+    return this.data.classNames(ids);
   }
 
   async send(fd: FormDialog, event?: Event): Promise<void> {

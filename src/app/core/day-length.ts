@@ -1,4 +1,4 @@
-import { Lesson } from './models';
+import { Lesson, onPhones } from './models';
 import { todayPh } from './time';
 
 /**
@@ -30,7 +30,7 @@ export interface ClassDay {
  */
 export function classDays(lesson: Lesson, all: readonly Lesson[], day: string | undefined = lesson.day): ClassDay[] {
   const mine = lessonMinutes(lesson);
-  const same = day ? all.filter((l) => l.id !== lesson.id && l.day === day && !!l.publishedAt && !l.trashedAt) : [];
+  const same = day ? all.filter((l) => l.id !== lesson.id && l.day === day && onPhones(l)) : [];
   return (lesson.classIds ?? []).map((classId) => {
     const others = same.filter((l) => (l.classIds ?? []).includes(classId)).map((l) => ({ id: l.id, title: l.title || 'Untitled lesson', minutes: lessonMinutes(l) }));
     return { classId, minutes: mine + others.reduce((sum, o) => sum + o.minutes, 0), others };
@@ -46,6 +46,6 @@ export function dayMinutes(lesson: Lesson, all: readonly Lesson[], day: string |
  * The day offered when the teacher publishes: the lesson's own, else today. A draft kept for an earlier day moves to
  * today; a lesson the children already have keeps its day.
  */
-export function dayToOffer(lesson: Pick<Lesson, 'day' | 'publishedAt'>, today = todayPh()): string {
-  return lesson.day && (lesson.publishedAt || lesson.day >= today) ? lesson.day : today;
+export function dayToOffer(lesson: Pick<Lesson, 'day' | 'publishedAt' | 'unpublishedAt' | 'archivedAt' | 'trashedAt'>, today = todayPh()): string {
+  return lesson.day && (onPhones(lesson) || lesson.day >= today) ? lesson.day : today;
 }

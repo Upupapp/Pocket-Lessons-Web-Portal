@@ -58,12 +58,14 @@ describe('class results', () => {
 
   it('offers the lessons finished or sent to the class, newest first', () => {
     const lesson = (id: string, title: string, over: Partial<Lesson> = {}) => ({ id, title, classIds: ['c1'], publishedAt: '2026-12-01T00:00:00Z', ...over }) as Lesson;
-    const list = classLessons(cls, [lesson('l1', 'Numbers'), lesson('l3', 'New'), lesson('l4', 'Other class', { classIds: ['c2'] }), lesson('l5', 'Draft', { publishedAt: undefined })], results, work);
+    const list = classLessons(cls, [lesson('l1', 'Numbers'), lesson('l3', 'New'), lesson('l4', 'Other class', { classIds: ['c2'] }), lesson('l5', 'Draft', { publishedAt: undefined }), lesson('l6', 'Unpublished', { unpublishedAt: '2026-12-02T00:00:00Z' })], results, work);
     expect(list).toEqual([
       { id: 'l2', title: 'A lesson that was removed' },
       { id: 'l1', title: 'Numbers' },
       { id: 'l3', title: 'New' },
     ]);
+    // Off the phones now, but children finished it: its results still have its name.
+    expect(classLessons(cls, [lesson('l1', 'Numbers', { unpublishedAt: '2026-12-02T00:00:00Z', archivedAt: '2026-12-02T00:00:00Z' })], results, work)).toContainEqual({ id: 'l1', title: 'Numbers' });
   });
 });
 

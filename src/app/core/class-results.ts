@@ -1,5 +1,5 @@
 import { formalName } from './admin-models';
-import { ClassInfo, Learner, Lesson, LessonResult, OwnEntry, SentWork } from './models';
+import { ClassInfo, Learner, Lesson, LessonResult, OwnEntry, SentWork, onPhones } from './models';
 
 /**
  * Work on the phone and work on paper, side by side (Plan 11; AHA's answer to Q27: the teacher's "Checked: x of y right"
@@ -86,7 +86,7 @@ export function classLessons(cls: ClassInfo, lessons: Lesson[], results: LessonR
   };
   for (const r of results) if (inClass.has(r.learnerId)) seen(r.lessonId, r.completedAt);
   for (const w of sent) if (inClass.has(w.learnerId)) seen(w.lessonId, w.takenAt);
-  for (const l of lessons) if (l.publishedAt && (l.classIds ?? []).includes(cls.id)) seen(l.id, l.publishedAt);
+  for (const l of lessons) if (onPhones(l) && (l.classIds ?? []).includes(cls.id)) seen(l.id, l.publishedAt!);
   const title = new Map(lessons.map((l) => [l.id, l.title || 'Untitled lesson']));
   return [...latest.entries()].sort((a, b) => b[1].localeCompare(a[1])).map(([id]) => ({ id, title: title.get(id) ?? 'A lesson that was removed' }));
 }

@@ -6,7 +6,7 @@ import { DataService, lessonMediaIds, trashDaysLeft } from '../../core/data.serv
 import { Confirm } from '../../core/confirm';
 import { EditHistory } from '../../core/edit-history';
 import { MediaTrash } from '../../core/media-trash';
-import { clipMediaIds, pastedPage, readClip, writeClip } from '../../core/page-clipboard';
+import { clipMediaIds, copyFiles, pastedPage, readClip, writeClip } from '../../core/page-clipboard';
 import {
   Activity,
   ActivityKind,
@@ -38,6 +38,7 @@ import {
   formatBytes,
   levelName,
   noClass,
+  onPhones,
   plural,
   trueFalseWords,
   uid,
@@ -67,7 +68,7 @@ import { Ribbon, RibbonAction, RibbonState, RibbonTab } from './ribbon';
 import { guideSeconds, kindInfo, newKindSet } from '../../core/number-activities';
 import { dayToOffer, lessonMinutes } from '../../core/day-length';
 import { isActivityPage, styleLabel } from '../../core/play-order';
-import { Processing } from '../../core/processing';
+import { Processing, sourceElement } from '../../core/processing';
 import { media } from '../../core/storage';
 import { MediaImage } from '../../shared/media-image';
 import { shrinkPicture, turnPicture } from '../../shared/picture';
@@ -85,6 +86,7 @@ import { CHECK_LABELS, CheckKey, IF_SKIPPED, Issue, failingChecks, hasStory, les
 import { FormDialog } from '../../shared/form-dialog';
 import { ClassPicker } from '../../shared/class-picker';
 import { ClassRequestDialog } from '../../shared/class-request';
+import { LessonActions } from '../../shared/lesson-actions';
 import { SendDialog } from '../../shared/send-dialog';
 import { MissingPanel, PublishState, UnitRow } from './missing-panel';
 import { RecordAll } from './record-all';
@@ -115,7 +117,7 @@ function readFlag(key: string): boolean {
 }
 
 /** Fields Undo leaves alone: who the lesson is, where it is published and for whom, and its world (set outside the editing). */
-const NOT_UNDONE = ['id', 'status', 'version', 'createdAt', 'updatedAt', 'publishedAt', 'classIds', 'day', 'unitId', 'unitIndex', 'kind', 'subject', 'skippedChecks'] as const;
+const NOT_UNDONE = ['id', 'status', 'version', 'createdAt', 'updatedAt', 'publishedAt', 'unpublishedAt', 'classIds', 'day', 'unitId', 'unitIndex', 'kind', 'subject', 'skippedChecks'] as const;
 
 /** A box the teacher types words into (its own Ctrl+Z, Ctrl+C and Ctrl+V stay the browser's). */
 function isTextBox(el: EventTarget | Element | null): el is HTMLElement {
@@ -402,6 +404,7 @@ export class LessonEditor {
       bytes: formatBytes(this.bytes()),
       publishLabel: this.publishLabel(),
       publishDisabled: this.publishState() === 'published',
+      onPhones: !!l && onPhones(l),
       checkpoint: this.isCheckpoint(),
       subject: l?.subject,
       computerVoice: this.settings().computerVoice,
@@ -499,6 +502,12 @@ export class LessonEditor {
         return this.openPreview({ kind: 'lesson' });
       case 'publish':
         return this.publishNow(event);
+      case 'copy':
+        return void this.makeCopy(event);
+      case 'unpublish':
+        return void this.unpublish(event);
+      case 'archive':
+        return void this.archive(event);
       case 'delete':
         void this.deleteLesson(event);
         return;
@@ -1145,10 +1154,7 @@ export class LessonEditor {
       } else {
         this.choosing.set(false);
         this.selectedId.set(null);
-        const found = untracked(() => this.data.lesson(id));
-        this.lesson.set(found ? structuredClone(found) : null);
-        this.persisted = !!found;
-        this.notFound.set(!found);
+        untracked(() => this.openSaved(id));
       }
     });
     // AHA's suggested part times (Plan 07, step 3). Without them the editor works as before.
@@ -1380,7 +1386,7 @@ export class LessonEditor {
     // Removed pictures and recordings that no lesson uses now are deleted (the copied page's are kept for pasting).
     const l = this.lesson();
     const inLessons = this.data.mediaInUse();
-    const known = new Set([...this.data.lessons(), ...this.data.trashedLessons()].map((x) => x.id));
+    const known = new Set(this.data.everyLesson().map((x) => x.id));
     if (l) {
       for (const id of lessonMediaIds(l)) inLessons.add(id);
       known.add(l.id);
@@ -1442,20 +1448,14 @@ export class LessonEditor {
   /** A copy of a page whose picture and recordings are copies too, so deleting one page never breaks the other. */
   private async withOwnFiles(source: LessonPage): Promise<{ page: LessonPage; missing: boolean } | null> {
     const ids = pageMediaIds(source);
-    const renamed: Record<string, string> = {};
+    let renamed: Record<string, string> = {};
     if (ids.length) {
       const r = await this.processing.run({
         title: 'Copying the page',
         detail: 'With its own copy of the picture and recordings',
         quick: true,
         run: async () => {
-          for (const id of ids) {
-            const blob = await media.get(id);
-            if (!blob) continue;
-            const copy = uid(id.startsWith('img') ? 'img' : 'aud');
-            await media.put(copy, blob);
-            renamed[id] = copy;
-          }
+          renamed = await copyFiles(ids);
         },
       });
       if (!r.ok) return null;
@@ -1997,6 +1997,12 @@ export class LessonEditor {
 
   /** Published, but its class was removed. */
   readonly noClass = noClass;
+  /** "Published · v2", "Unpublished", "Draft of v3" (the phones keep version 2 meanwhile) or "Draft". */
+  readonly stateText = computed(() => {
+    const l = this.lesson();
+    if (l?.status === 'published') return `Published · v${l.version}`;
+    return l?.unpublishedAt ? 'Unpublished' : l?.publishedAt ? `Draft of v${l.version + 1}` : 'Draft';
+  });
 
   /** The classes this teacher can send to (their own; administrators can choose any). */
   readonly sendable = computed(() => this.data.classes().filter((c) => c.canSend));
@@ -2015,10 +2021,10 @@ export class LessonEditor {
     this.scheduleSave();
   }
 
-  /** A published lesson was sent to other classes, as it is: the editor takes over where it goes now. */
-  onSent(): void {
-    const saved = this.data.lesson(this.lesson()!.id);
-    if (saved) this.lesson.update((l) => l && { ...l, classIds: saved.classIds, day: saved.day, skippedChecks: saved.skippedChecks });
+  /** It was sent to other classes or unpublished, as it is: the editor takes over where it goes now. */
+  takePlace(): void {
+    const s = this.data.lesson(this.lesson()!.id);
+    if (s) this.lesson.update((l) => l && { ...l, status: s.status, unpublishedAt: s.unpublishedAt, classIds: s.classIds, day: s.day, skippedChecks: s.skippedChecks });
   }
 
   /** The lengths a teacher can choose: 5 to 45 minutes (AHA's day on the phone is 20 to 45). */
@@ -2073,7 +2079,7 @@ export class LessonEditor {
     const n = (l?.classIds ?? []).length;
     return (
       `“${l?.title || 'Untitled lesson'}” goes to the family phones of the children in ${n === 1 ? 'this class' : 'these classes'} at their next check-in.` +
-      (l?.publishedAt ? ' It takes the place of the version they have now.' : '') +
+      (l && onPhones(l) ? ' It takes the place of the version they have now.' : '') +
       (this.skipList().some((s) => s.key !== 'day') ? ' When you finish the rest, publish again and they get the new version.' : '')
     );
   });
@@ -2173,7 +2179,7 @@ export class LessonEditor {
     const l = this.lesson();
     if (!l) return;
     const name = l.title || 'Untitled lesson';
-    const live = l.status === 'published' || !!l.publishedAt;
+    const live = onPhones(l);
     const ok = await this.confirm.ask({
       title: 'Move this lesson to the Trash?',
       detail:
@@ -2182,16 +2188,56 @@ export class LessonEditor {
       action: 'Move to Trash',
     });
     if (!ok) return;
-    // Saved first, so the Trash keeps the lesson exactly as it is now.
-    if (this.saveTimer || !this.persisted) {
-      clearTimeout(this.saveTimer);
-      this.saveTimer = undefined;
-      this.data.saveLesson(this.lesson()!);
-      this.persisted = true;
-    }
+    this.saveFirst();
     this.data.trashLesson(l.id);
     // The Lessons page says where it went, with Undo.
     void this.router.navigate(['/app/lessons'], { state: { trashed: { kind: 'lesson', id: l.id, title: name } } });
+  }
+
+  /** Saved first, so the Trash, the Archive or a copy has the lesson exactly as it is now. */
+  private saveFirst(): void {
+    if (!this.saveTimer && this.persisted) return;
+    clearTimeout(this.saveTimer);
+    this.saveTimer = undefined;
+    this.data.saveLesson(this.lesson()!);
+    this.saved.set('saved');
+    this.persisted = true;
+  }
+
+  // ---------- Unpublish, Archive and Make a copy (shared/lesson-actions.ts) ----------
+  private readonly actions = inject(LessonActions);
+
+  async unpublish(event?: Event): Promise<void> {
+    const from = sourceElement(event) ?? undefined;
+    this.saveFirst();
+    if (await this.actions.unpublish({ kind: 'lesson', id: this.lesson()!.id }, from)) this.takePlace();
+  }
+
+  async archive(event?: Event): Promise<void> {
+    const from = sourceElement(event) ?? undefined;
+    this.saveFirst();
+    if (await this.actions.archive({ kind: 'lesson', id: this.lesson()!.id }, from)) void this.router.navigate(['/app/lessons']);
+  }
+
+  /** The copy opens here, ready to change. */
+  async makeCopy(event?: Event): Promise<void> {
+    this.saveFirst();
+    const copy = await this.actions.copy({ kind: 'lesson', id: this.lesson()!.id }, event);
+    if (copy) void this.router.navigate(['/edit', copy.id]);
+  }
+
+  /** The lesson asked for is in the Archive: the editor offers to bring it back. */
+  readonly inArchive = computed(() => (this.notFound() ? this.data.archivedLessons().find((l) => l.id === this.id()) : undefined));
+
+  /** A part of an archived story unit comes back with its unit. */
+  async bringBackHere(event: Event): Promise<void> {
+    const l = this.inArchive();
+    if (!l) return;
+    const unit = this.data.archivedUnits().find((u) => u.id === l.unitId);
+    const done = unit
+      ? await this.actions.bringBack({ kind: 'unit', id: unit.id }, unit.title, event)
+      : await this.actions.bringBack({ kind: 'lesson', id: l.id }, l.title || 'Untitled lesson', event);
+    if (done) this.openSaved(l.id);
   }
 
   /** The lesson asked for is in the Trash: the editor offers to bring it back. */
@@ -2207,7 +2253,11 @@ export class LessonEditor {
     if (!t) return;
     if (t.unitId && this.data.trashedUnits().some((u) => u.id === t.unitId)) this.data.restoreUnit(t.unitId);
     else this.data.restoreLesson(t.id);
-    const found = this.data.lesson(t.id);
+    this.openSaved(t.id);
+  }
+
+  private openSaved(id: string): void {
+    const found = this.data.lesson(id);
     this.lesson.set(found ? structuredClone(found) : null);
     this.persisted = !!found;
     this.notFound.set(!found);

@@ -6,6 +6,7 @@ import { Guide, subjectTools } from '../../core/subject-ribbon';
 import { SubjectKey, subjectIcon } from '../../core/subjects';
 import { minutesLabel } from '../../core/tarl-activities';
 import { VOICES, VoiceKey, isVoice } from '../../core/voices';
+import { ACTION_ICONS } from '../../shared/lesson-actions';
 import { ScrollEdges } from '../../shared/scroll-edges';
 import { WaveBand } from '../../shared/wave-band';
 
@@ -39,6 +40,9 @@ export type RibbonAction =
   | { kind: 'shortcuts' }
   | { kind: 'play' }
   | { kind: 'publish' }
+  | { kind: 'copy' }
+  | { kind: 'unpublish' }
+  | { kind: 'archive' }
   | { kind: 'delete' };
 
 /** What the ribbon needs to know to show its buttons as they are now. */
@@ -71,6 +75,8 @@ export interface RibbonState {
   bytes: string;
   publishLabel: string;
   publishDisabled: boolean;
+  /** The family phones have it: it can be unpublished. */
+  onPhones: boolean;
   checkpoint: boolean;
   /** The lesson's subject: the ribbon shows the tools it needs (core/subject-ribbon.ts). */
   subject: SubjectKey | undefined;
@@ -387,7 +393,14 @@ const I = {
           </div>
           <div class="grp">
             <div class="btns">
-              <button type="button" class="rb small danger" (click)="act.emit({ kind: 'delete' })" title="Kept in the Trash for 30 days"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="ic.remove" /></svg><span>Move to Trash</span></button>
+              <div class="stack">
+                <button type="button" class="rb small" (click)="act.emit({ kind: 'copy' })" title="A new draft with its own pictures and recordings"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="more.copy" /></svg><span>Make a Copy</span></button>
+                <button type="button" class="rb small" (click)="act.emit({ kind: 'unpublish' })" [disabled]="!s.onPhones" [title]="s.onPhones ? 'Off the family phones, and back to a draft' : 'No family phone has it now'"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="more.unpublish" /></svg><span>Unpublish</span></button>
+              </div>
+              <div class="stack">
+                <button type="button" class="rb small" (click)="act.emit({ kind: 'archive' })" title="Put away for as long as you want"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="more.archive" /></svg><span>Archive</span></button>
+                <button type="button" class="rb small danger" (click)="act.emit({ kind: 'delete' })" title="Kept in the Trash for 30 days"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="ic.remove" /></svg><span>Move to Trash</span></button>
+              </div>
             </div>
             <span class="cap">Lesson</span>
           </div>
@@ -647,6 +660,7 @@ export class Ribbon {
   }
   readonly icon = subjectIcon;
   readonly ic = I;
+  readonly more = ACTION_ICONS;
   readonly styles = DISPLAY_STYLES;
   readonly styleIcon: Record<DisplayStyle, string> = { pad: I.pad, storybook: I.storybook, focus: I.focus };
   /** AHA's activities by guide and learning level, and the ones that are not in AHA's guides. */

@@ -1,5 +1,6 @@
 import { pageMediaIds } from './math-builder';
-import { LessonPage, uid } from './models';
+import { Lesson, LessonPage, uid } from './models';
+import { media } from './storage';
 
 const KEY = 'pl-page-clipboard';
 
@@ -35,7 +36,45 @@ export function clipMediaIds(): string[] {
   return c ? pageMediaIds(c.page) : [];
 }
 
+/** Copies of these files under new names (old → new). One that cannot be found is not in the answer. */
+export async function copyFiles(ids: string[]): Promise<Record<string, string>> {
+  const renamed: Record<string, string> = {};
+  for (const id of new Set(ids)) {
+    const blob = await media.get(id);
+    if (!blob) continue;
+    const copy = uid(id.startsWith('img') ? 'img' : 'aud');
+    await media.put(copy, blob);
+    renamed[id] = copy;
+  }
+  return renamed;
+}
+
 type Voiced = { audioId?: string; audioBytes?: number; audioSeconds?: number };
+type Pictured = { pictureId?: string; pictureBytes?: number };
+
+/** Its recording under the new name; false when there is no copy of it (it is then left out). */
+function ownAudio(x: Voiced, renamed: Record<string, string>): boolean {
+  if (!x.audioId) return true;
+  const n = renamed[x.audioId];
+  if (n) {
+    x.audioId = n;
+    return true;
+  }
+  delete x.audioId;
+  delete x.audioBytes;
+  delete x.audioSeconds;
+  return false;
+}
+
+function ownPicture(x: Pictured, renamed: Record<string, string>): void {
+  if (!x.pictureId) return;
+  const n = renamed[x.pictureId];
+  if (n) x.pictureId = n;
+  else {
+    delete x.pictureId;
+    delete x.pictureBytes;
+  }
+}
 
 /**
  * A pasted page: a new page id, and its picture and recordings under the new names in `renamed` (old → new), since
@@ -45,30 +84,24 @@ type Voiced = { audioId?: string; audioBytes?: number; audioSeconds?: number };
 export function pastedPage(page: LessonPage, renamed: Record<string, string>): LessonPage {
   const copy = structuredClone(page);
   copy.id = uid('pg');
-  const swap = (x: Voiced): boolean => {
-    if (!x.audioId) return true;
-    const n = renamed[x.audioId];
-    if (n) {
-      x.audioId = n;
-      return true;
-    }
-    delete x.audioId;
-    delete x.audioBytes;
-    delete x.audioSeconds;
-    return false;
-  };
-  if (!swap(copy)) {
+  if (!ownAudio(copy, renamed)) {
     delete copy.timings;
     delete copy.voice;
   }
-  if (copy.pictureId) {
-    const n = renamed[copy.pictureId];
-    if (n) copy.pictureId = n;
-    else {
-      delete copy.pictureId;
-      delete copy.pictureBytes;
+  ownPicture(copy, renamed);
+  for (const b of copy.blocks ?? []) if (b.type === 'set') b.items.forEach((it) => ownAudio(it, renamed));
+  return copy;
+}
+
+/** A whole lesson copied the same way: new ids for the lesson, its pages and its questions, and its own files. */
+export function copiedLesson(lesson: Lesson, renamed: Record<string, string>): Lesson {
+  const copy = structuredClone(lesson);
+  for (const a of copy.activities) {
+    a.id = uid('act');
+    for (const x of [a, ...(a.choiceMedia ?? [])]) {
+      ownAudio(x, renamed);
+      ownPicture(x, renamed);
     }
   }
-  for (const b of copy.blocks ?? []) if (b.type === 'set') b.items.forEach(swap);
-  return copy;
+  return { ...copy, id: uid('lsn'), pages: lesson.pages.map((p) => pastedPage(p, renamed)) };
 }

@@ -6,12 +6,15 @@ import { Router, RouterLink } from '@angular/router';
 import { ImportDraft, ImportDraftData } from '../../core/import-draft';
 import { ImportDialog } from '../../shared/import-dialog';
 import { DataService, LessonOrUnit } from '../../core/data.service';
-import { LEVELS, Lesson, LessonPage, Level, PACK_LIMIT_BYTES, TRASH_DAYS, Unit, formatBytes, languageLabel, levelName, noClass, plural } from '../../core/models';
+import { LEVELS, Lesson, LessonPage, Level, PACK_LIMIT_BYTES, TRASH_DAYS, Unit, formatBytes, languageLabel, levelName, noClass, onPhones, plural } from '../../core/models';
 import { lessonIssues } from '../../core/lesson-checks';
 import { needsVoice } from '../../core/lesson-parts';
 import { SUBJECTS, SubjectTheme, subjectIcon, subjectOf } from '../../core/subjects';
 import { isActivityPage } from '../../core/play-order';
+import { ACTION_ICONS, LessonAction, LessonActions } from '../../shared/lesson-actions';
+import { LessonMenu } from '../../shared/lesson-menu';
 import { SendDialog } from '../../shared/send-dialog';
+import { ArchivePanel } from './archive-panel';
 import { TrashPanel } from './trash-panel';
 
 /** The colours of a card whose lesson has no subject yet: quiet greys (the card asks for a subject). */
@@ -31,7 +34,7 @@ type Filter = 'all' | 'draft' | 'published';
 /** Lesson library (WEB-05). */
 @Component({
   selector: 'pl-lessons',
-  imports: [RouterLink, FormsModule, DatePipe, ImportDialog, SendDialog, TrashPanel],
+  imports: [RouterLink, FormsModule, DatePipe, ArchivePanel, ImportDialog, LessonMenu, SendDialog, TrashPanel],
   template: `
     <div class="page-head">
       <div>
@@ -39,11 +42,17 @@ type Filter = 'all' | 'draft' | 'published';
         <p>Short voice lessons for each reading level. Drafts save as you work.</p>
       </div>
       <div class="head-actions">
-        <!-- The Trash: lessons moved there wait 30 days before they are deleted for good. -->
-        <button type="button" class="trash-btn" (click)="trashOpen.set(true)" [title]="trashCount() ? 'Trash (' + trashCount() + ')' : 'Trash'" [attr.aria-label]="trashCount() ? 'Trash, ' + trashCount() + (trashCount() === 1 ? ' item' : ' items') : 'Trash, empty'">
-          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="bin" /></svg>
-          @if (trashCount()) { <span class="badge">{{ trashCount() > 99 ? '99+' : trashCount() }}</span> }
-        </button>
+        <div class="shelves">
+          <!-- The Archive: lessons put away for as long as the teacher wants. -->
+          <button type="button" class="shelf-btn" (click)="archiveOpen.set(true)" [title]="archiveCount() ? 'Archive (' + archiveCount() + ')' : 'Archive'" [attr.aria-label]="archiveCount() ? 'Archive, ' + plural(archiveCount(), 'item') : 'Archive, empty'">
+            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.archive" /></svg>
+          </button>
+          <!-- The Trash: lessons moved there wait 30 days before they are deleted for good. -->
+          <button type="button" class="shelf-btn" (click)="trashOpen.set(true)" [title]="trashCount() ? 'Trash (' + trashCount() + ')' : 'Trash'" [attr.aria-label]="trashCount() ? 'Trash, ' + plural(trashCount(), 'item') : 'Trash, empty'">
+            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.trash" /></svg>
+            @if (trashCount()) { <span class="badge">{{ trashCount() > 99 ? '99+' : trashCount() }}</span> }
+          </button>
+        </div>
         <a class="btn btn-ghost" routerLink="/edit/new">+ New lesson</a>
         <button type="button" class="btn btn-primary" (click)="importing.set(true)" aria-label="Import a lesson file">
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M5 15v4h14v-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
@@ -58,6 +67,10 @@ type Filter = 'all' | 'draft' | 'published';
 
     @if (trashOpen()) {
       <pl-trash-panel (closed)="trashOpen.set(false)" (restored)="clearMessage()" />
+    }
+
+    @if (archiveOpen()) {
+      <pl-archive-panel (closed)="archiveOpen.set(false)" />
     }
 
     @if (sending(); as what) {
@@ -114,10 +127,7 @@ type Filter = 'all' | 'draft' | 'published';
                     {{ lvName(u.unit.level, u.unit.language) }} level · {{ langOf(u.unit.language) }}@if (u.unit.sourceLabel) { · {{ u.unit.sourceLabel }} }@if (u.unit.author) { · by {{ u.unit.author }} }
                   </p>
                 </div>
-                <button type="button" class="u-trash" (click)="trashUnit(u.unit)" title="Kept in the Trash for 30 days">
-                  <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="bin" /></svg>
-                  <span>Move to Trash</span>
-                </button>
+                <pl-lesson-menu class="u-more" [what]="{ kind: 'unit', id: u.unit.id }" (pick)="act({ kind: 'unit', id: u.unit.id }, $event)" />
               </div>
               <div class="u-body">
                 <p class="u-meta">
@@ -186,7 +196,7 @@ type Filter = 'all' | 'draft' | 'published';
           @let w = pal(l.subject);
           @let st = stats(l);
           <!-- In the colours of the lesson's subject world, as the children see it on the phone. The whole card opens
-               the lesson (its title link covers it); the bin sits above that. -->
+               the lesson (its title link covers it); the "⋯" menu sits above that. -->
           <article class="lcard" [class.bare]="!l.subject" [style.--deep]="w.deep" [style.--main]="w.main" [style.--hl]="w.hl" [style.--tint]="w.tint">
             <div class="lc-inner">
               <div class="lc-head">
@@ -195,7 +205,7 @@ type Filter = 'all' | 'draft' | 'published';
                     @if (l.status === 'published') {
                       <span class="lc-pill status"><svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>Published v{{ l.version }}</span>
                     } @else {
-                      <span class="lc-pill status">{{ l.publishedAt ? 'Draft of v' + (l.version + 1) : 'Draft' }}</span>
+                      <span class="lc-pill status">{{ l.unpublishedAt ? 'Unpublished' : l.publishedAt ? 'Draft of v' + (l.version + 1) : 'Draft' }}</span>
                     }
                     @if (l.status === 'published' && (l.skippedChecks ?? []).length) {
                       <span class="lc-pill warn"><b aria-hidden="true">!</b>{{ missing(l) }} missing</span>
@@ -208,9 +218,7 @@ type Filter = 'all' | 'draft' | 'published';
                   <h2 class="lc-title"><a class="stretch" [routerLink]="['/edit', l.id]">{{ l.title || 'Untitled lesson' }}</a></h2>
                   <p class="lc-goal" [title]="l.objective">{{ l.objective || 'No learning goal yet' }}</p>
                 </div>
-                <button type="button" class="lc-trash" (click)="trashLesson(l)" title="Move to Trash" [attr.aria-label]="'Move ' + (l.title || 'Untitled lesson') + ' to the Trash'">
-                  <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="bin" /></svg>
-                </button>
+                <pl-lesson-menu class="lc-more" [what]="{ kind: 'lesson', id: l.id }" (pick)="act({ kind: 'lesson', id: l.id }, $event)" />
               </div>
               <span class="medal lc-medal" aria-hidden="true">
                 @if (w.hero) {
@@ -257,16 +265,18 @@ type Filter = 'all' | 'draft' | 'published';
   `,
   styles: `
     .head-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-    .trash-btn path, .lc-trash path, .u-trash path, .lc-pill path, .medal path {
+    :host { display: block; position: relative; }
+    .shelf-btn path, .lc-pill path, .medal path {
       fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
     }
-    /* The Trash: an icon only, before "+ New lesson", so the other buttons stay where they are. */
-    .trash-btn {
+    /* The Archive and the Trash: icons only, before "+ New lesson", so the other buttons stay where they are. */
+    .shelves { display: flex; gap: 8px; }
+    .shelf-btn {
       position: relative; width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--surface);
       color: var(--ink-2); cursor: pointer; display: grid; place-items: center; padding: 0;
     }
-    .trash-btn:hover { border-color: var(--accent); color: var(--accent); }
-    .trash-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    .shelf-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .shelf-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
     .badge {
       position: absolute; top: -7px; right: -7px; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; display: grid; place-items: center;
       background: var(--bad); color: #fff; font: 700 11.5px var(--font); box-shadow: 0 0 0 2px var(--ground, #fff);
@@ -344,12 +354,10 @@ type Filter = 'all' | 'draft' | 'published';
       margin: 0; font-size: 13px; line-height: 1.4; color: color-mix(in srgb, #fff 80%, var(--deep));
       display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden;
     }
-    .lc-trash {
-      position: absolute; z-index: 2; top: 19px; right: 19px; width: 28px; height: 28px; border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center;
-      background: rgba(255, 255, 255, .12); color: rgba(255, 255, 255, .86); cursor: pointer; transition: background .15s, color .15s;
-    }
-    .lc-trash:hover { background: #fff; color: var(--bad); }
-    .lc-trash:focus-visible { outline: 2px solid var(--hl); outline-offset: 2px; }
+    /* The "⋯" menu, on the dark band of a card or a unit. */
+    .lc-more, .u-more { --am-bg: rgba(255, 255, 255, .14); --am-ink: #fff; --am-ink-on: var(--deep); --am-ring: var(--hl); }
+    .lc-more { --am-size: 28px; position: absolute; z-index: 2; top: 19px; right: 19px; }
+    .u-more { --am-size: 38px; flex: none; }
     /* Above the band (it comes later), below the title link's cover (z-index 1), so it opens the lesson too. */
     .lc-medal { position: relative; width: 56px; height: 56px; margin: -29px auto 0; flex: none; }
     .lc-medal img { width: 34px; height: 34px; }
@@ -399,16 +407,9 @@ type Filter = 'all' | 'draft' | 'published';
         var(--deep); }
     .u-medal { width: 56px; height: 56px; flex: none; }
     .u-medal img { width: 34px; height: 34px; }
-    /* The name keeps at least 220 px; where that does not fit beside "Move to Trash", the button drops below it. */
-    .u-text { flex: 1 1 220px; min-width: 0; }
+    .u-text { flex: 1; min-width: 0; }
     .u-text h3 { margin: 0; font: 700 23px/1.2 var(--serif); color: #fff; overflow-wrap: anywhere; }
     .u-text p { margin: 3px 0 0; font-size: 13px; color: color-mix(in srgb, #fff 80%, var(--deep)); }
-    .u-trash {
-      flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .3);
-      background: rgba(255, 255, 255, .1); color: rgba(255, 255, 255, .9); font: 700 13px var(--font); cursor: pointer; white-space: nowrap;
-    }
-    .u-trash:hover { background: #fff; border-color: #fff; color: var(--bad); }
-    .u-trash:focus-visible { outline: 2px solid var(--hl); outline-offset: 2px; }
     .u-body { display: grid; gap: 10px; padding: 14px 18px 8px; }
     .u-meta { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 13.5px; color: var(--ink-soft); }
     .u-world { font: 800 11px/1.3 var(--font); letter-spacing: .1em; text-transform: uppercase; color: var(--deep); }
@@ -433,11 +434,10 @@ type Filter = 'all' | 'draft' | 'published';
     .stop.cp.live .disc { color: #f6cc59; }
     .cap { font-weight: 700; font-size: 14px; color: var(--deep); }
     .state { font-size: 12px; color: var(--ink-soft); }
-    /* Phones: the unit's bin is an icon in the card's corner, as on the lesson cards; the name keeps the row. */
+    /* Phones: the menu goes to the unit's corner, as on the lesson cards; the name keeps the row. */
     @media (max-width: 599px) {
       .u-head { padding-right: 64px; }
-      .u-trash { position: absolute; z-index: 2; top: 15px; right: 15px; width: 40px; height: 40px; margin: 0; padding: 0; justify-content: center; border-radius: 50%; }
-      .u-trash span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+      .u-more { position: absolute; z-index: 2; top: 16px; right: 16px; }
     }
     /* Phones: the path wraps into an even grid of smaller circles instead of running off the card. */
     @media (max-width: 599px) {
@@ -470,10 +470,12 @@ type Filter = 'all' | 'draft' | 'published';
       .lcard:hover, .stop:hover .disc { transform: none; }
     }
     .lbl-short { display: none; }
-    /* Phones: the three header buttons in one even row (two even rows on the smallest phones), and nothing a
-       teacher needs to read under 12 px. */
+    /* Phones: the Archive and the Trash beside the page's name, the two main buttons in one even row under it, and
+       nothing a teacher needs to read under 12 px. */
     @media (max-width: 599px) {
-      .head-actions { width: 100%; display: grid; grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+      .shelves { position: absolute; top: 0; right: 0; }
+      .page-head h1 { min-height: 44px; display: flex; align-items: center; padding-right: 104px; }
+      .head-actions { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
       .head-actions .btn { padding: 0 10px; }
       .lbl-long { display: none; }
       .lbl-short { display: inline; }
@@ -485,19 +487,10 @@ type Filter = 'all' | 'draft' | 'published';
       .u-world { font-size: 12px; }
       .state { font-size: 12px; }
     }
-    @media (max-width: 359px) {
-      .head-actions { grid-template-columns: 44px minmax(0, 1fr); }
-      .head-actions .btn-primary { grid-column: 1 / -1; }
-    }
-    /* Touch screens: the card's small bin gets a 44 px touch area. */
     @media (pointer: coarse) {
-      .lc-trash::after { content: ""; position: absolute; inset: -8px; border-radius: 50%; }
-      .u-trash { position: relative; }
-      .u-trash::after { content: ""; position: absolute; inset: -6px; border-radius: 999px; }
       button.need { position: relative; }
       button.need::after { content: ""; position: absolute; inset: -10px 0; border-radius: 999px; }
     }
-    @media (pointer: coarse) and (max-width: 599px) { .u-trash { position: absolute; } }
   `,
 })
 export class Lessons {
@@ -647,13 +640,35 @@ export class Lessons {
 
   stateLabel(l: Lesson): string {
     if (noClass(l)) return 'No class';
+    if (l.unpublishedAt) return 'Unpublished';
     if (l.status === 'published') return (l.skippedChecks ?? []).length ? `Published · ${this.missing(l)} missing` : 'Published';
     if (this.isRecorded(l)) return 'Recorded';
     return `${this.recorded(l.pages)}/${this.voicePages(l.pages)} recorded`;
   }
 
+  // ---------- The "⋯" menu ----------
+  private readonly actions = inject(LessonActions);
+  readonly icons = ACTION_ICONS;
+  readonly archiveOpen = signal(false);
+  readonly archiveCount = computed(() => this.data.archiveItems().length);
+
+  /** What was chosen in the menu of a lesson or a story unit. */
+  act(what: LessonOrUnit, { id, from }: { id: LessonAction; from: HTMLElement }): void {
+    switch (id) {
+      case 'send':
+        return this.sending.set(what);
+      case 'unpublish':
+        return void this.actions.unpublish(what, from);
+      case 'copy':
+        return void this.actions.copy(what, from);
+      case 'archive':
+        return void this.actions.archive(what, from);
+      case 'trash':
+        return void (what.kind === 'unit' ? this.trashUnit(this.data.unit(what.id)!) : this.trashLesson(this.data.lesson(what.id)!));
+    }
+  }
+
   // ---------- The Trash ----------
-  readonly bin = 'M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5';
   readonly trashOpen = signal(false);
   readonly trashCount = computed(() => this.data.trash().length);
   /** The message at the bottom: what went to the Trash, with Undo. */
@@ -663,7 +678,7 @@ export class Lessons {
   /** Asks first (a published lesson leaves the family phones), then offers Undo. */
   async trashLesson(l: Lesson): Promise<void> {
     const name = l.title || 'Untitled lesson';
-    const live = l.status === 'published' || !!l.publishedAt;
+    const live = onPhones(l);
     const ok = await this.confirm.ask({
       title: 'Move this lesson to the Trash?',
       detail: `“${name}”${live ? ' leaves the family phones at their next check-in.' : ''} You can restore it from the Trash for ${TRASH_DAYS} days; after that it is deleted for good.`,
@@ -677,7 +692,7 @@ export class Lessons {
   /** A whole unit, with every lesson in it. */
   async trashUnit(u: Unit): Promise<void> {
     const n = this.data.unitLessons(u.id).length;
-    const live = this.data.unitLessons(u.id).some((l) => l.status === 'published' || !!l.publishedAt);
+    const live = this.data.unitLessons(u.id).some(onPhones);
     const ok = await this.confirm.ask({
       title: 'Move this unit to the Trash?',
       detail: `“${u.title}” and its ${plural(n, 'lesson')} go to the Trash${live ? ' and leave the family phones at their next check-in' : ''}. You can restore them together for ${TRASH_DAYS} days.`,

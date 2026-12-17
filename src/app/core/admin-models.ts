@@ -473,6 +473,14 @@ export function describeAudit(e: Pick<AuditEntry, 'action' | 'entity'>): string 
       return `Moved ${what} to the Trash`;
     case 'restore':
       return `Restored ${what} from the Trash`;
+    case 'unpublish':
+      return `Unpublished ${what}`;
+    case 'archive':
+      return `Archived ${what}`;
+    case 'unarchive':
+      return `Brought ${what} back from the Archive`;
+    case 'copy':
+      return `Made a copy of ${what}`;
     default:
       return `${e.action} ${what}`;
   }

@@ -451,9 +451,20 @@ export interface Lesson {
   partTimers?: Record<string, PartTimer>;
   /** The day the lesson is for ("2026-12-16"): a day of lessons fits 20 to 45 minutes (core/day-length.ts). */
   day?: string;
+  /** Taken off the family phones since then: a draft again, until it is published as the next version. */
+  unpublishedAt?: string;
+  /** In the Archive since then: off the phones and out of the teacher's list, for as long as they want. */
+  archivedAt?: string;
   /** In the Trash since then: hidden everywhere, restorable as it was, deleted for good after TRASH_DAYS. */
   trashedAt?: string;
 }
+
+/**
+ * On the family phones: published, and not unpublished, archived or in the Trash. One the teacher is changing (a draft
+ * again) is still there, in its published version.
+ */
+export const onPhones = (l: Pick<Lesson, 'publishedAt' | 'unpublishedAt' | 'archivedAt' | 'trashedAt'>): boolean =>
+  !!l.publishedAt && !l.unpublishedAt && !l.archivedAt && !l.trashedAt;
 
 /** Published, but in no class: its class was removed. No family phone has it until it is sent to another one. */
 export const noClass = (l: Pick<Lesson, 'status' | 'classIds'>): boolean => l.status === 'published' && !l.classIds?.length;
@@ -500,6 +511,8 @@ export interface Unit {
   /** The subject world of the whole unit; its lessons share it. */
   subject?: SubjectKey;
   createdAt: string;
+  /** In the Archive (with its lessons) since then. */
+  archivedAt?: string;
   /** In the Trash (with its lessons) since then. */
   trashedAt?: string;
 }

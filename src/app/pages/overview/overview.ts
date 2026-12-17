@@ -498,7 +498,7 @@ export class Overview {
   readonly progress = computed(() => roundProgress(this.data.learners(), this.register(), this.round));
   readonly numParts = computed(() => numeracyParts(this.data.learners(), this.register()));
   readonly recent = computed(() => recentAssessments(this.data.learners(), this.data.assessments(), this.register()));
-  readonly paper = computed(() => paperToCheck(this.data.results(), this.data.learners(), this.data.lessons()));
+  readonly paper = computed(() => paperToCheck(this.data.results(), this.data.learners(), this.data.keptLessons()));
 
   // ---------- Lessons and levels (kept in this browser's copy of the center's records) ----------
   readonly published = computed(() => this.data.lessons().filter((l) => l.status === 'published'));
