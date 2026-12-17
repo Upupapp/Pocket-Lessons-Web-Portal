@@ -7,6 +7,7 @@ import { Guide, subjectTools } from '../../core/subject-ribbon';
 import { SubjectKey, subjectIcon } from '../../core/subjects';
 import { minutesLabel } from '../../core/tarl-activities';
 import { VOICES, VoiceKey, isVoice } from '../../core/voices';
+import { DragScroll } from '../../shared/drag-scroll';
 import { ACTION_ICONS } from '../../shared/lesson-actions';
 import { ScrollEdges } from '../../shared/scroll-edges';
 import { WaveBand } from '../../shared/wave-band';
@@ -155,7 +156,7 @@ const FORMAT: { name: string; buttons: FormatButton[] }[] = [
 
 @Component({
   selector: 'pl-ribbon',
-  imports: [ActivityGroups, ScrollEdges, WaveBand],
+  imports: [ActivityGroups, DragScroll, ScrollEdges, WaveBand],
   template: `
     @let s = state();
     <div class="tabrow">
@@ -225,7 +226,7 @@ const FORMAT: { name: string; buttons: FormatButton[] }[] = [
     @if (toolStrip.left()) {
       <button type="button" class="edge" tabindex="-1" aria-label="Show the tools on the left" (click)="toolStrip.by(-1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6" /></svg></button>
     }
-    <div class="panel" role="tabpanel" [id]="'rp-' + tab()" [attr.aria-labelledby]="'rt-' + tab()" plScrollEdges #toolStrip="scrollEdges">
+    <div class="panel" role="tabpanel" [id]="'rp-' + tab()" [attr.aria-labelledby]="'rt-' + tab()" plScrollEdges plDragScroll #toolStrip="scrollEdges">
       @switch (tab()) {
         @case ('insert') {
           <div class="grp">
@@ -506,6 +507,10 @@ const FORMAT: { name: string; buttons: FormatButton[] }[] = [
     .tabs button:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; border-radius: 6px; }
     /* The same height on every tab, so the page below never jumps when the tab changes. */
     .panel { display: flex; align-items: stretch; gap: 0; padding: 6px 8px 4px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; background: transparent; border-top: 1px solid var(--line); height: var(--rb-h); box-sizing: border-box; }
+    /* More tools than fit: the mouse can pull the row along (the arrows do the same). */
+    .more-l > .panel, .more-r > .panel { cursor: grab; user-select: none; }
+    .panel-wrap > .panel.dragging, .panel.dragging .rb:not(:disabled) { cursor: grabbing; }
+    .panel.dragging .rb:not(.on, .primary) { background: none; border-color: transparent; transform: none; }
     .grp { display: grid; grid-template-rows: 1fr auto; padding: 0 8px; border-right: 1px solid var(--line); flex: none; }
     .grp:last-child { border-right: 0; }
     .btns { display: flex; align-items: stretch; gap: 2px; }
