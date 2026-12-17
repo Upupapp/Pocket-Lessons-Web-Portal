@@ -10,6 +10,7 @@ import { VOICES, VoiceKey, isVoice } from '../../core/voices';
 import { ACTION_ICONS } from '../../shared/lesson-actions';
 import { ScrollEdges } from '../../shared/scroll-edges';
 import { WaveBand } from '../../shared/wave-band';
+import { ActivityGroups } from './activity-groups';
 
 export type RibbonTab = 'lesson' | 'insert' | 'activities' | 'voice' | 'review';
 
@@ -154,7 +155,7 @@ const FORMAT: { name: string; buttons: FormatButton[] }[] = [
 
 @Component({
   selector: 'pl-ribbon',
-  imports: [ScrollEdges, WaveBand],
+  imports: [ActivityGroups, ScrollEdges, WaveBand],
   template: `
     @let s = state();
     <div class="tabrow">
@@ -219,15 +220,7 @@ const FORMAT: { name: string; buttons: FormatButton[] }[] = [
     @if (tab() === 'activities') {
       <!-- The activities of AHA's lesson format, then AHA's activities as its two TaRL Activity Guides sort them: the
            teacher picks the guide, then sees its learning levels. All in one row would be too many to look through. -->
-      <div class="pick" role="group" aria-label="Which activities">
-        @for (g of sections(); track g.key) {
-          <button type="button" [class.on]="section() === g.key" [attr.aria-pressed]="section() === g.key" [attr.aria-label]="g.name" (click)="show(g.key)" [title]="g.tip"><b>{{ g.name }}</b><b class="short">{{ g.short }}</b></button>
-        }
-        @if (tools().hidden; as h) {
-          <!-- The subject's own ribbon leaves these out; one tap brings them back. -->
-          <button type="button" class="extra" [attr.aria-pressed]="showAll()" (click)="flipAll()" [title]="showAll() ? 'Hide the ' + h + ' tools again' : 'This subject’s ribbon leaves the ' + h + ' tools out. Show them too.'"><b>{{ (showAll() ? 'Hide ' : '+ ') + h }} tools</b><b class="short">{{ (showAll() ? '– ' : '+ ') + h }}</b></button>
-        }
-      </div>
+      <pl-activity-groups [groups]="sections()" [on]="section()" [extra]="tools().hidden" [shown]="showAll()" (pick)="show($event)" (flip)="flipAll()" />
     }
     @if (toolStrip.left()) {
       <button type="button" class="edge" tabindex="-1" aria-label="Show the tools on the left" (click)="toolStrip.by(-1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6" /></svg></button>
@@ -468,7 +461,7 @@ const FORMAT: { name: string; buttons: FormatButton[] }[] = [
     .grow { flex: 1; }
     /* Where a strip has more than fits (only then; never on a wide screen): its edge fades, and an arrow beside it
        moves it along. The arrows take their own room, so they never cover a tab or a tool. */
-    .panel-wrap { display: flex; --rb-h: 98px; position: relative; isolation: isolate; }
+    .panel-wrap { display: flex; --rb-h: 104px; position: relative; isolation: isolate; }
     .panel-wrap .panel { flex: 1; min-width: 0; }
     .edge {
       flex: none; width: 34px; border: 0; padding: 0; cursor: pointer; display: grid; place-items: center; color: var(--ink-2); background: none;
@@ -521,17 +514,6 @@ const FORMAT: { name: string; buttons: FormatButton[] }[] = [
     .sec { display: flex; align-items: stretch; flex: none; animation: sec-in .22s ease-out; }
     @keyframes sec-in { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: none; } }
     @media (prefers-reduced-motion: reduce) { .sec { animation: none; } }
-    .pick { flex: none; display: grid; grid-template-rows: repeat(3, auto); grid-auto-flow: column; gap: 3px; align-content: center; padding: 2px 10px 4px 12px; border-top: 1px solid var(--line); border-right: 1px solid var(--line); }
-    .pick .short { display: none; }
-    .pick button {
-      min-height: 26px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink-2); cursor: pointer; text-align: left; white-space: nowrap;
-    }
-    .pick b { font: 700 12.5px/1 var(--font); }
-    .pick button:hover { border-color: var(--accent); color: var(--title); }
-    .pick .extra { border-style: dashed; background: none; color: var(--accent); }
-    .pick .on { background: var(--accent); border-color: var(--accent); color: #fff; }
-    .pick .on:hover { color: #fff; }
-    .pick button:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
     .voice-pick { display: grid; align-content: center; gap: 4px; padding: 0 8px 0 4px; font: 600 12px var(--font); color: var(--ink-2); }
     .voice-pick .select { min-height: 34px; padding: 2px 8px; font-size: 13px; width: auto; }
     .rb-level .cap { font-weight: 700; color: var(--title); }
@@ -621,11 +603,6 @@ const FORMAT: { name: string; buttons: FormatButton[] }[] = [
       .btns { gap: 1px; }
       .cap { display: none; }
       /* The learning levels stay readable: their names stand in front of their activities. */
-      .pick { display: flex; align-items: center; gap: 3px; padding: 0 4px; }
-      .pick button { position: relative; width: 52px; min-height: 40px; padding: 0 2px; text-align: center; border-radius: 7px; }
-      .pick button::after { content: ""; position: absolute; inset: -4px -1px; }
-      .pick b { display: none; }
-      .pick .short { display: block; font-size: 10px; }
       .rb-level { display: flex; align-items: center; }
       .rb-level .cap { display: block; order: -1; width: 62px; white-space: normal; padding: 0 2px; font-size: 9.5px; line-height: 1.15; }
       .rb { gap: 2px; border-radius: 6px; font-size: 10px; line-height: 1.15; }
