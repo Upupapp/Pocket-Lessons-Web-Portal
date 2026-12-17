@@ -1,4 +1,4 @@
-import { Component, ElementRef, afterNextRender, afterRenderEffect, computed, inject, input, model, output, signal, untracked, viewChild } from '@angular/core';
+import { Component, ElementRef, afterNextRender, afterRenderEffect, computed, inject, input, linkedSignal, model, output, signal, untracked, viewChild } from '@angular/core';
 import { FORMAT_KINDS } from '../../core/child-tasks';
 import { ActivityKind, BlockType, DisplayStyle, SetKind } from '../../core/models';
 import { AHA_GUIDES, KindInfo, OTHER_KINDS } from '../../core/number-activities';
@@ -12,6 +12,7 @@ import { ACTION_ICONS } from '../../shared/lesson-actions';
 import { ScrollEdges } from '../../shared/scroll-edges';
 import { WaveBand } from '../../shared/wave-band';
 import { ActivityGroups } from './activity-groups';
+import { CardPlace, RibbonTool, ToolCard } from './tool-card';
 
 export type RibbonTab = 'lesson' | 'insert' | 'activities' | 'voice' | 'review';
 
@@ -126,22 +127,25 @@ const I = {
   publish: 'M12 16V4M7 9l5-5 5 5M5 14v5.5h14V14',
 };
 
-interface FormatButton {
-  label: string;
-  tip: string;
-  icon: string;
-  set: SetKind;
-  question?: ActivityKind;
+/** The tools under one name on the ribbon: a learning level, or a kind of page or activity. */
+interface ToolRow {
+  name: string;
+  tools: RibbonTool[];
 }
 
-const question = (type: ActivityKind, label: string, icon: string, tip: string): FormatButton => ({ label, tip, icon, set: 'quiz', question: type });
-const formatKinds = (...keys: string[]): FormatButton[] => FORMAT_KINDS.filter((k) => keys.includes(k.key)).map((k) => ({ label: k.short ?? k.label, tip: k.hint, icon: k.icon, set: k.key }));
+const ADD = 'Add this Activity';
+/** A question of one type inside the part. */
+const question = (type: ActivityKind, name: string, icon: string, hint: string): RibbonTool => ({ id: 'question-' + type, name, short: name, hint, meta: '', add: ADD, icon, action: { kind: 'activity', set: 'quiz', question: type } });
+const activity = (k: KindInfo): RibbonTool => ({
+  id: k.key, name: k.label, short: k.short ?? k.label, hint: k.hint, meta: k.minutes ? `${k.levels} · ${minutesLabel(k.minutes)} in AHA’s guide` : k.levels, add: ADD, icon: k.icon, action: { kind: 'activity', set: k.key },
+});
+const formatKinds = (...keys: string[]): RibbonTool[] => FORMAT_KINDS.filter((k) => keys.includes(k.key)).map((k) => ({ ...activity(k), meta: '' }));
 
 /** The activities of AHA's lesson format, in any part of any lesson (core/child-tasks.ts). */
-const FORMAT: { name: string; buttons: FormatButton[] }[] = [
+const FORMAT: ToolRow[] = [
   {
     name: 'Questions in this part',
-    buttons: [
+    tools: [
       question('choice', 'Multiple Choice', 'memo', 'One right choice, in words, pictures or sounds.'),
       question('multi', 'Multiple Select', 'sparkles', 'More than one right choice: the child ticks them all.'),
       question('truefalse', 'True or False', 'bulb', 'A sentence that is true or false.'),
@@ -150,13 +154,14 @@ const FORMAT: { name: string; buttons: FormatButton[] }[] = [
       question('order', 'Put in Order', 'books', 'Build the sentence, or the order of the story: the child puts the words or events in order.'),
     ],
   },
-  { name: 'Check-ins', buttons: formatKinds('checkin', 'rating') },
-  { name: 'Say and write', buttons: formatKinds('typed', 'speak', 'role') },
+  { name: 'Check-ins', tools: formatKinds('checkin', 'rating') },
+  { name: 'Say and write', tools: formatKinds('typed', 'speak', 'role') },
 ];
 
 @Component({
   selector: 'pl-ribbon',
-  imports: [ActivityGroups, DragScroll, ScrollEdges, WaveBand],
+  host: { '(document:pointerdown)': 'away($event)', '(window:resize)': 'place()' },
+  imports: [ActivityGroups, DragScroll, ScrollEdges, ToolCard, WaveBand],
   template: `
     @let s = state();
     <div class="tabrow">
@@ -215,7 +220,7 @@ const FORMAT: { name: string; buttons: FormatButton[] }[] = [
     </div>
     @if (!collapsed()) {
     <!-- Hide and show: the panel folds away and back smoothly; its tool groups drop in one after another. -->
-    <div class="panel-wrap" [animate.enter]="motion() ? 'rb-open' : ''" animate.leave="rb-close" [class.more-l]="toolStrip.left()" [class.more-r]="toolStrip.right()">
+    <div class="panel-wrap" [animate.enter]="motion() ? 'rb-open' : ''" animate.leave="rb-close" [class.more-l]="toolStrip.left()" [class.more-r]="toolStrip.right()" [class.picking]="picked()">
     <!-- The portal's green wave essence under the tools: a pale mint wash and waves along the bottom, strongest on the right. -->
     <pl-wave-band variant="ribbon" />
     @if (tab() === 'activities') {
@@ -226,111 +231,54 @@ const FORMAT: { name: string; buttons: FormatButton[] }[] = [
     @if (toolStrip.left()) {
       <button type="button" class="edge" tabindex="-1" aria-label="Show the tools on the left" (click)="toolStrip.by(-1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6" /></svg></button>
     }
-    <div class="panel" role="tabpanel" [id]="'rp-' + tab()" [attr.aria-labelledby]="'rt-' + tab()" plScrollEdges plDragScroll #toolStrip="scrollEdges">
-      @switch (tab()) {
-        @case ('insert') {
-          <div class="grp">
-            <div class="btns">
-              <button type="button" class="rb big" (click)="act.emit({ kind: 'part' })"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="ic.part" /></svg><span>New Part</span></button>
-              <div class="stack">
-                <button type="button" class="rb small" (click)="act.emit({ kind: 'rename-part' })"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="ic.rename" /></svg><span>{{ s.inPart ? 'Rename part' : 'Name this part' }}</span></button>
-                <button type="button" class="rb small" (click)="act.emit({ kind: 'remove-part' })" [disabled]="!s.canRemovePart"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="ic.remove" /></svg><span>Remove part</span></button>
-              </div>
-              <!-- A big button: a third small one would not fit the ribbon's height (cut off on phones and tablets). -->
-              <button type="button" class="rb big" (click)="act.emit({ kind: 'timer' })" [disabled]="!s.inPart" title="A countdown on this part: time to answer its activities, or a break. It never marks a child wrong."><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="ic.hourglass" /></svg><span>{{ s.timer ? 'Timer ' + s.timer : 'Part Timer' }}</span></button>
-            </div>
-            <span class="cap">Parts</span>
-          </div>
-          <div class="grp">
-            <div class="btns">
-              <button type="button" class="rb big" (click)="act.emit({ kind: 'reading' })" title="Words to read, a picture and your voice (Ctrl+M)"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="ic.reading" /></svg><span>Reading Page</span></button>
-              <button type="button" class="rb big" (click)="act.emit({ kind: 'song' })" title="A nursery rhyme or song the child sings along with your voice, verse by verse; the Chorus is written once"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="ic.song" /></svg><span>Sing-Along</span></button>
-            </div>
-            <span class="cap">Read or sing</span>
-          </div>
-          <div class="grp">
-            <div class="btns">
-              @for (b of blocks(); track b.type) {
-                <button type="button" class="rb big" (click)="act.emit({ kind: 'block', type: b.type })" [title]="b.hint">
-                  <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="b.icon" /></svg><span>{{ b.label }}</span>
-                </button>
-              }
-            </div>
-            <span class="cap">Content · added to this page, or on a new page after it</span>
-          </div>
-          <div class="grp">
-            <div class="btns">
-              <button type="button" class="rb big" (click)="act.emit({ kind: 'affirm' })" title="Your words of encouragement in a speech bubble from the guide, on a page of their own after this one (Kaya mo 'yan! Mahusay!)">
-                <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="ic.affirm" /></svg><span>Affirmation</span>
-              </button>
-            </div>
-            <span class="cap">Encourage · its own page</span>
-          </div>
-          @if (tools().hidden === 'Math') {
-            <div class="grp">
-              <div class="btns"><button type="button" class="rb small" [attr.aria-pressed]="showAll()" (click)="flipAll()" title="Number Cards, Worked Examples and the number activities"><span>{{ showAll() ? 'Hide Math tools' : '+ Math tools' }}</span></button></div>
-              <span class="cap">This subject</span>
-            </div>
-          }
-        }
-        @case ('activities') {
-          <!-- One of AHA's guides (chosen on the left) by learning level, or the other practice. -->
-          @if (guide(); as g) {
-            <div class="sec" role="group" [attr.aria-label]="g.name + ', from AHA’s Activity Guide'">
-              @for (l of g.levels; track l.level) {
-                <div class="grp rb-level" role="group" [attr.aria-label]="l.level">
-                  <div class="btns">
-                    @for (k of l.kinds; track k.key) {
-                      <button type="button" class="rb big pic" (click)="act.emit({ kind: 'activity', set: k.key })" [title]="k.label + ': ' + tip(k)">
-                        <img [src]="icon(k.icon)" alt="" width="26" height="26" /><span>{{ k.short ?? k.label }}</span>
-                      </button>
+    <div class="panel" role="tabpanel" [id]="'rp-' + tab()" [attr.aria-labelledby]="'rt-' + tab()" plScrollEdges plDragScroll #toolStrip="scrollEdges" (scroll)="place()" (click)="blank($event)">
+      @if (tab() === 'insert' || tab() === 'activities') {
+        <!-- A click chooses something to add; the card below the ribbon says what it is, and its button adds it. Left and
+             right go to the one beside it. Activities: one of AHA's guides by learning level (chosen on the left), AHA's
+             lesson format, or the other practice. -->
+        @for (key of [tab() + section()]; track key) {
+          <div class="sec" role="toolbar" [attr.aria-label]="rowName()" (keydown)="keys($event)">
+            @for (g of rows(); track g.name) {
+              <div class="grp" [class.rb-level]="tab() === 'activities'" role="group" [attr.aria-label]="g.name">
+                <div class="btns">
+                  @for (k of g.tools; track k.id) {
+                    @let sel = k.id === pickedId();
+                    <button
+                      type="button"
+                      class="rb big"
+                      [class.pic]="k.icon"
+                      [class.sel]="sel"
+                      [disabled]="!!k.disabled"
+                      [attr.data-tool]="k.id"
+                      [attr.aria-pressed]="sel"
+                      [attr.aria-describedby]="sel ? 'rb-card-what' : null"
+                      [attr.tabindex]="k.id === tabStop() ? 0 : -1"
+                      [title]="sel ? '' : k.name + ': ' + k.hint"
+                      (click)="choose(k.id)"
+                    >
+                      @if (k.icon) { <img [src]="icon(k.icon)" alt="" width="26" height="26" /> } @else { <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="k.path" /></svg> }<span>{{ k.short }}</span>
+                    </button>
+                    @if (k.id === 'part') {
+                      <div class="stack">
+                        <button type="button" class="rb small" (click)="act.emit({ kind: 'rename-part' })"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="ic.rename" /></svg><span>{{ s.inPart ? 'Rename part' : 'Name this part' }}</span></button>
+                        <button type="button" class="rb small" (click)="act.emit({ kind: 'remove-part' })" [disabled]="!s.canRemovePart"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="ic.remove" /></svg><span>Remove part</span></button>
+                      </div>
                     }
-                  </div>
-                  <span class="cap">{{ l.level }}</span>
+                  }
                 </div>
-              }
-            </div>
-          } @else if (section() === 'format') {
-            <div class="sec" role="group" aria-label="The activities of AHA’s lesson format">
-              @for (g of format; track g.name) {
-                <div class="grp rb-level" role="group" [attr.aria-label]="g.name">
-                  <div class="btns">
-                    @for (b of g.buttons; track b.label) {
-                      <button type="button" class="rb big pic" (click)="act.emit({ kind: 'activity', set: b.set, question: b.question })" [title]="b.label + ': ' + b.tip">
-                        <img [src]="icon(b.icon)" alt="" width="26" height="26" /><span>{{ b.label }}</span>
-                      </button>
-                    }
-                  </div>
-                  <span class="cap">{{ g.name }}</span>
-                </div>
-              }
-            </div>
-          } @else {
-          <div class="sec" role="group" aria-label="Other practice">
-            @if (tools().numbers) {
-            <div class="grp rb-level" role="group" aria-label="Numbers">
-              <div class="btns">
-                @for (k of otherKinds; track k.key) {
-                  <button type="button" class="rb big pic" (click)="act.emit({ kind: 'activity', set: k.key })" [title]="tip(k)">
-                    <img [src]="icon(k.icon)" alt="" width="26" height="26" /><span>{{ k.label }}</span>
-                  </button>
-                }
+                <span class="cap">{{ g.name }}</span>
               </div>
-              <span class="cap">Numbers</span>
-            </div>
             }
-            <div class="grp rb-level" role="group" aria-label="Any subject">
-              <div class="btns">
-                <button type="button" class="rb big pic" (click)="act.emit({ kind: 'activity', set: 'practice' })" title="Type pad, word tiles or choices, checked against your answer key">
-                  <img [src]="icon('memo')" alt="" width="26" height="26" /><span>Quick Practice</span>
-                </button>
-                <button type="button" class="rb big" (click)="act.emit({ kind: 'question' })" title="A question at the end of the lesson: choices, true or false, matching, put in order and more"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="ic.question" /></svg><span>{{ s.checkpoint ? 'Checkpoint Question' : 'Tap Question' }}</span></button>
+            @if (tab() === 'insert' && tools().hidden === 'Math') {
+              <div class="grp">
+                <div class="btns"><button type="button" class="rb small" [attr.aria-pressed]="showAll()" (click)="flipAll()" title="Number Cards, Worked Examples and the number activities"><span>{{ showAll() ? 'Hide Math tools' : '+ Math tools' }}</span></button></div>
+                <span class="cap">This subject</span>
               </div>
-              <span class="cap">Any subject</span>
-            </div>
+            }
           </div>
-          }
         }
+      }
+      @switch (tab()) {
         @case ('voice') {
           <div class="grp">
             <div class="btns">
@@ -449,6 +397,9 @@ const FORMAT: { name: string; buttons: FormatButton[] }[] = [
     @if (toolStrip.right()) {
       <button type="button" class="edge" tabindex="-1" aria-label="Show more tools" (click)="toolStrip.by(1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6" /></svg></button>
     }
+    @if (picked(); as k) {
+      <pl-tool-card [tool]="k" [place]="cardPlace()" (add)="addPicked()" (keydown)="keys($event)" />
+    }
     </div>
     }
   `,
@@ -464,6 +415,8 @@ const FORMAT: { name: string; buttons: FormatButton[] }[] = [
        moves it along. The arrows take their own room, so they never cover a tab or a tool. */
     .panel-wrap { display: flex; --rb-h: 104px; position: relative; isolation: isolate; }
     .panel-wrap .panel { flex: 1; min-width: 0; }
+    /* The card of the chosen tool floats over the page below. */
+    .panel-wrap.picking { z-index: 6; }
     .edge {
       flex: none; width: 34px; border: 0; padding: 0; cursor: pointer; display: grid; place-items: center; color: var(--ink-2); background: none;
     }
@@ -510,7 +463,7 @@ const FORMAT: { name: string; buttons: FormatButton[] }[] = [
     /* More tools than fit: the mouse can pull the row along (the arrows do the same). */
     .more-l > .panel, .more-r > .panel { cursor: grab; user-select: none; }
     .panel-wrap > .panel.dragging, .panel.dragging .rb:not(:disabled) { cursor: grabbing; }
-    .panel.dragging .rb:not(.on, .primary) { background: none; border-color: transparent; transform: none; }
+    .panel.dragging .rb:not(.on, .primary, .sel) { background: none; border-color: transparent; transform: none; }
     .grp { display: grid; grid-template-rows: 1fr auto; padding: 0 8px; border-right: 1px solid var(--line); flex: none; }
     .grp:last-child { border-right: 0; }
     .btns { display: flex; align-items: stretch; gap: 2px; }
@@ -535,6 +488,7 @@ const FORMAT: { name: string; buttons: FormatButton[] }[] = [
     .rb:hover:not(:disabled) { background: var(--white); border-color: var(--line); }
     .rb:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
     .rb.on { background: var(--accent-tint); border-color: var(--accent-tint-2); color: var(--title); }
+    .rb.sel, .rb.sel:hover:not(:disabled) { background: var(--white); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); color: var(--title); }
     .rb:disabled { opacity: .42; cursor: not-allowed; }
     /* Wide enough for its name on one line, so "Coming soon" and the caption below stay inside the ribbon. */
     .rb.big.soon { width: 112px; }
@@ -688,6 +642,13 @@ export class Ribbon {
         if (open) this.toolStrip()?.reset();
       });
     });
+    // An arrow that shows or goes moves the row: the card stays under its button.
+    afterRenderEffect(() => {
+      const s = this.toolStrip();
+      s?.left();
+      s?.right();
+      untracked(() => this.place());
+    });
   }
   readonly icon = subjectIcon;
   readonly ic = I;
@@ -701,7 +662,6 @@ export class Ribbon {
     literacy: { name: 'TaRL Literacy', short: 'Literacy', tip: 'From AHA’s TaRL Literacy Activity Guide' },
     other: { name: 'Other Practice', short: 'Other', tip: 'More practice from Pocket Lessons' },
   };
-  readonly format = FORMAT;
   /** The tools this lesson's subject leaves out, brought back by the teacher. */
   readonly showAll = signal(false);
   readonly tools = computed(() => subjectTools(this.state().subject, this.showAll()));
@@ -724,16 +684,141 @@ export class Ribbon {
     this.showAll.update((v) => !v);
   }
 
+  /** What the Insert tab adds. Renaming and removing a part are not in it: they work at once. */
+  private readonly insertRows = computed<ToolRow[]>(() => {
+    const { inPart, timer } = this.state();
+    const page = { meta: 'On its own page, after this one', add: 'Add this Page' };
+    return [
+      {
+        name: 'Parts',
+        tools: [
+          { id: 'part', name: 'New Part', short: 'New Part', hint: 'A part of the lesson with its own name and its own pages.', meta: '', add: 'Add this Part', path: I.part, action: { kind: 'part' } },
+          {
+            id: 'timer', name: 'Part Timer', short: timer ? 'Timer ' + timer : 'Part Timer', hint: 'A countdown on this part: time to answer its activities, or a break. It never marks a child wrong.', meta: '', add: timer ? 'Change this Timer' : 'Add this Timer',
+            path: I.hourglass, disabled: !inPart, action: { kind: 'timer' },
+          },
+        ],
+      },
+      {
+        name: 'Read or sing',
+        tools: [
+          { id: 'reading', name: 'Reading Page', short: 'Reading Page', hint: 'Words to read, a picture and your voice.', ...page, path: I.reading, action: { kind: 'reading' } },
+          { id: 'song', name: 'Sing-Along', short: 'Sing-Along', hint: 'A nursery rhyme or song the child sings along with your voice, verse by verse. The Chorus is written once.', ...page, path: I.song, action: { kind: 'song' } },
+        ],
+      },
+      {
+        name: 'Content · added to this page, or on a new page after it',
+        tools: this.blocks().map((b) => ({ id: 'block-' + b.type, name: b.label, short: b.label, hint: b.hint + '.', meta: 'On this page, or on a new page after it', add: 'Add this Content', path: b.icon, action: { kind: 'block', type: b.type } })),
+      },
+      {
+        name: 'Encourage · its own page',
+        tools: [{ id: 'affirm', name: 'Affirmation', short: 'Affirmation', hint: 'Your words of encouragement in a speech bubble from the guide (Kaya mo ’yan! Mahusay!).', ...page, path: I.affirm, action: { kind: 'affirm' } }],
+      },
+    ];
+  });
+  /** What the Insert or the Activities tab has to add; the activities by learning level or by kind. */
+  readonly rows = computed<ToolRow[]>(() => {
+    if (this.tab() === 'insert') return this.insertRows();
+    const g = this.guide();
+    if (g) return g.levels.map((l) => ({ name: l.level, tools: l.kinds.map(activity) }));
+    if (this.section() === 'format') return FORMAT;
+    const any: ToolRow = {
+      name: 'Any subject',
+      tools: [
+        { id: 'practice', name: 'Quick Practice', short: 'Quick Practice', hint: 'Type pad, word tiles or choices, checked against your answer key.', meta: '', add: ADD, icon: 'memo', action: { kind: 'activity', set: 'practice' } },
+        {
+          id: 'question', name: this.questionName(), short: this.questionName(), hint: 'A question at the end of the lesson: choices, true or false, matching, put in order and more.', meta: '', add: ADD, path: I.question, action: { kind: 'question' },
+        },
+      ],
+    };
+    return this.tools().numbers ? [{ name: 'Numbers', tools: OTHER_KINDS.map(activity) }, any] : [any];
+  });
+  private readonly questionName = computed(() => (this.state().checkpoint ? 'Checkpoint Question' : 'Tap Question'));
+  private readonly all = computed(() => this.rows().flatMap((r) => r.tools).filter((k) => !k.disabled));
+  readonly rowName = computed(() => {
+    if (this.tab() === 'insert') return 'Add to the lesson';
+    const g = this.guide();
+    return g ? g.name + ', from AHA’s Activity Guide' : this.section() === 'format' ? 'The activities of AHA’s lesson format' : 'Other practice';
+  });
+
+  // ---------- Choose something on the ribbon, then add it ----------
+  /** What is chosen; none again with another tab or other activities on show. */
+  readonly pickedId = linkedSignal<string, string | null>({ source: () => `${this.tab()} ${this.collapsed()} ${this.section()} ${this.showAll()}`, computation: () => null });
+  readonly picked = computed(() => this.all().find((k) => k.id === this.pickedId()));
+  /** The Tab key stops once in the row: at the chosen tool, or the first; left and right go on from there. */
+  readonly tabStop = computed(() => this.picked()?.id ?? this.all()[0]?.id);
+  readonly cardPlace = signal<CardPlace>({ left: 8, width: 300, tip: null });
+
+  choose(id: string): void {
+    this.pickedId.set(id);
+    const b = this.toolButton(id);
+    b?.focus({ preventScroll: true });
+    this.toolStrip()?.clear(b);
+    this.place();
+  }
+
+  addPicked(): void {
+    const k = this.picked();
+    if (!k) return;
+    this.close();
+    this.act.emit(k.action);
+  }
+
+  /** Closes the card; the keyboard stays at the button. */
+  private close(): void {
+    this.toolButton(this.pickedId())?.focus({ preventScroll: true });
+    this.pickedId.set(null);
+  }
+
+  keys(e: KeyboardEvent): void {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    const here = (e.target as Element).closest<HTMLElement>('[data-tool]')?.dataset['tool'];
+    const id = here ?? this.pickedId();
+    const i = this.all().findIndex((k) => k.id === id);
+    if (i < 0) return;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      const next = this.all()[i + (e.key === 'ArrowLeft' ? -1 : 1)];
+      this.choose((next ?? this.all()[i]).id);
+    } else if (e.key === 'Escape' && this.picked()) this.close();
+    // Enter on the chosen tool adds it; a key held down does not choose and add in one go.
+    else if (e.key === 'Enter' && here && (here === this.pickedId() || e.repeat)) {
+      if (!e.repeat) this.addPicked();
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  /** A press outside the tools closes the card, and so does a click between them (a drag of the row does not). */
+  away(e: Event): void {
+    if (this.pickedId() && !(e.target as Element).closest?.('.panel-wrap')) this.pickedId.set(null);
+  }
+  blank(e: Event): void {
+    if (this.pickedId() && !(e.target as Element).closest('[data-tool]')) this.pickedId.set(null);
+  }
+
+  /** The card stands under its button, inside the screen, also while the row moves. */
+  place(): void {
+    const b = this.toolButton(this.pickedId());
+    const wrap = b?.closest('.panel-wrap')?.getBoundingClientRect();
+    const row = b?.closest('.panel')?.getBoundingClientRect();
+    if (!b || !wrap || !row) return;
+    const r = b.getBoundingClientRect();
+    const mid = r.left + r.width / 2;
+    const width = Math.min(304, wrap.width - 16);
+    const left = Math.max(8, Math.min(mid - wrap.left - width / 2, wrap.width - width - 8));
+    const inView = mid > row.left && mid < row.right;
+    this.cardPlace.set({ left, width, tip: inView ? Math.max(18, Math.min(mid - wrap.left - left, width - 18)) : null });
+  }
+
+  private toolButton(id: string | null): HTMLElement | null {
+    return id ? this.host.querySelector<HTMLElement>(`[data-tool="${id}"]`) : null;
+  }
+
   readonly voices = VOICES;
   pickVoice(v: string): void {
     if (isVoice(v)) this.act.emit({ kind: 'voice', voice: v });
   }
-  readonly otherKinds = OTHER_KINDS;
 
-  /** What the child does, the levels it suits and the minutes AHA's guide gives it. */
-  tip(k: KindInfo): string {
-    return `${k.hint} (${k.levels}${k.minutes ? ` · ${minutesLabel(k.minutes)}` : ''})`;
-  }
   /** The content a page can hold, in the order teachers reach for them. */
   readonly blocks = computed(() => this.allBlocks.filter((b) => !this.tools().hiddenBlocks.includes(b.type)));
   private readonly allBlocks: { type: BlockType; label: string; hint: string; icon: string }[] = [

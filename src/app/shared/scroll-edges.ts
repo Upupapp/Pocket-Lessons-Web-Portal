@@ -54,6 +54,16 @@ export class ScrollEdges {
     else if (r.right > s.right) this.el.scrollBy({ left: r.right - s.right + 28, behavior: this.motion() });
   }
 
+  /** Brings one of its items clear of the fade and the arrow at its edges; in the middle where there is little room. */
+  clear(item: Element | null | undefined): void {
+    if (!item) return;
+    const s = this.el.getBoundingClientRect();
+    const r = item.getBoundingClientRect();
+    const room = Math.max(0, Math.min(66, (s.width - r.width) / 2));
+    if (r.left - s.left < room) this.el.scrollBy({ left: r.left - s.left - room, behavior: this.motion() });
+    else if (s.right - r.right < room) this.el.scrollBy({ left: r.right - s.right + room, behavior: this.motion() });
+  }
+
   /** Back to the start (another tab's tools). */
   reset(): void {
     this.el.scrollLeft = 0;
