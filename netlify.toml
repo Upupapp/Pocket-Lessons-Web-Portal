@@ -1,6 +1,6 @@
 # Netlify settings for the Pocket Lessons teacher web portal.
 [build]
-  # One file for both sites: the private staging site sets POCKET_API_URL (see scripts/netlify-build.mjs).
+  # The live site sets POCKET_API_URL in its Netlify settings (see scripts/netlify-build.mjs).
   command = "node scripts/netlify-build.mjs"
   publish = "dist/pocket-lessons-portal/browser"
 

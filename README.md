@@ -46,7 +46,7 @@ On Windows you can also double-click `run-local.cmd`, which starts the pilot pre
 
 Sign in with the sample account (button on the sign-in page), or join with an invitation code: `TONDO-2027`, `SUNRISE-2027`, `SMOKEY-2027`, `TRIAS-2027`. With the server, the API's seed script creates the sample account and the codes.
 
-The API address for each build is set in `src/environments/`. The production build has none yet, so Netlify keeps serving the pilot preview until a staging API exists.
+The API address for each build is set in `src/environments/`. The production build has none: it is the sample version, whose data stays in the browser. The live site gets its address from its Netlify settings.
 
 Recording needs a microphone and a secure address (`localhost` or `https`).
 
@@ -59,7 +59,7 @@ npm test             # unit tests (Vitest)
 
 ## Deploy on Netlify
 
-Connect this repository in Netlify. `netlify.toml` sets the build command, the publish folder, the redirect that keeps deep links working, and `noindex` headers. No extra settings are needed.
+Connect this repository in Netlify. `netlify.toml` sets the build command, the publish folder, the redirect that keeps deep links working, and `noindex` headers. The production branch is `main`. For the live site, set `POCKET_API_URL` to the server's address (`https://<server>/api/v1`); without it, Netlify builds the sample version.
 
 ## Project layout
 
@@ -93,7 +93,7 @@ Before a release, run:
 
 1. `npm test` in this repository.
 2. `npm test` in the backend repository.
-3. `npm run build`. The build must not contain the local API address, so the Netlify site stays a pilot preview.
+3. `npm run build`. The build must not contain the local API address.
 
 Then sign in with `npm start` against a local API and work through every screen:
 

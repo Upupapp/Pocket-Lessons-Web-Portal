@@ -1,7 +1,7 @@
-// Netlify build for both sites from one netlify.toml.
-//  - The public sample site (branch main) has no POCKET_API_URL: the usual production build (data stays in the browser).
-//  - The private staging site (branch staging) sets POCKET_API_URL=https://<API_HOST>/api/v1 in its Netlify settings:
-//    this writes it into the staging environment and builds with the "Staging" ribbon.
+// Netlify build of the main branch, the only branch. What is built depends on the site's Netlify settings:
+//  - With POCKET_API_URL=https://<API_HOST>/api/v1 (the live site): the address is written into the staging environment,
+//    and the site is built with the "Staging" ribbon.
+//  - Without it: the sample version (the usual production build; data stays in the browser).
 import { spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 
