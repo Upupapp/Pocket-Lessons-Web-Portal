@@ -38,9 +38,18 @@ export const AFFIRM_STARTERS: readonly { label: string; words: Omit<AffirmBlock,
   },
 ];
 
+/** About how wide the longest word is, in letter heights: capitals are wide, marks are narrow. */
+function widestWord(text: string): number {
+  const wide = (c: string) => (/[\p{Lu}\p{N}]/u.test(c) ? 0.76 : /\p{L}/u.test(c) ? 0.58 : /\p{Extended_Pictographic}/u.test(c) ? 1.2 : 0.35);
+  return Math.max(0, ...text.split(/\s+/).map((w) => [...w].reduce((n, c) => n + wide(c), 0)));
+}
+/** The room for the heading in the bubble and for the closing line beside the guide, in phone points. */
+const HEAD_ROOM = 240;
+const CLOSE_ROOM = 138;
+
 /**
  * The Affirmation's words on the phone, in phone points: the heading, the message and the closing line. A longer text
- * starts a little smaller; the page's text size (core/text-size.ts, 100 to 60 %) then makes all three smaller
+ * starts a little smaller, and so does a heading with a long word ("CONGRATULATIONS!" stays on one line); the page's text size (core/text-size.ts, 100 to 60 %) then makes all three smaller
  * together, never below a size a child can still read. The phone works them out the same way (child_affirm.dart
  * affirmSizes): keep the two in step.
  */
@@ -50,7 +59,12 @@ export function affirmSizes(b: Pick<AffirmBlock, 'title' | 'text' | 'closing'>, 
   const c = (b.closing ?? '').trim().length;
   const s = Math.min(100, scale) / 100;
   const at = (base: number, floor: number) => (s >= 1 ? base : Math.max(floor, Math.round(base * s)));
-  return { head: at(t > 28 ? 25 : t > 16 ? 30 : 36, 18), msg: at(m > 300 ? 15 : m > 150 ? 17 : 19, 13), close: at(c > 26 ? 20 : 25, 15) };
+  const fit = (size: number, floor: number, room: number, text = '') => Math.min(size, Math.max(floor, Math.floor(room / Math.max(1, widestWord(text)))));
+  return {
+    head: fit(at(t > 28 ? 25 : t > 16 ? 30 : 36, 18), 18, HEAD_ROOM, b.title),
+    msg: at(m > 300 ? 15 : m > 150 ? 17 : 19, 13),
+    close: fit(at(c > 26 ? 20 : 25, 15), 15, CLOSE_ROOM, b.closing),
+  };
 }
 
 /**

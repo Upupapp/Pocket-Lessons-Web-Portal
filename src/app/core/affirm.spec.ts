@@ -48,6 +48,8 @@ describe('Affirmations', () => {
   it('their words get smaller together with the page’s text size, never too small', () => {
     expect(affirmSizes(affirm())).toEqual({ head: 36, msg: 19, close: 25 });
     expect(affirmSizes(affirm({ title: 'A heading of more than sixteen' }))).toMatchObject({ head: 25 });
+    // A long word stays whole: the heading gets smaller until it fits.
+    expect(affirmSizes(affirm({ title: 'CONGRATULATIONS!', closing: 'Congratulations!' }))).toMatchObject({ head: 20, close: 15 });
     expect(affirmSizes(affirm(), 80)).toEqual({ head: 29, msg: 15, close: 20 });
     expect(affirmSizes(affirm(), 60)).toEqual({ head: 22, msg: 13, close: 15 });
     const p = page(affirm(), 80);

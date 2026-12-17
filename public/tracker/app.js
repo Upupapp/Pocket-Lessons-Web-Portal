@@ -2077,6 +2077,22 @@
   }
 
   // ------------------------------------------------------------------ events
+  // From a box that is open straight to another cell: closing the box draws the sheet again, so the cell that was
+  // pressed is gone before the click arrives. The same cell of the new sheet is clicked instead.
+  let pressed = null;
+  document.addEventListener('pointerdown', (e) => {
+    const cell = e.target.closest?.('#body td.ed, #body td.mk'), open = $('#body td.ed input');
+    pressed = cell && open && !cell.contains(open) && isSection() ? { cell, row: sec().rows[+cell.dataset.r], f: cell.dataset.f, k: cell.dataset.k } : null;
+  }, true);
+  document.addEventListener('mouseup', () => {
+    const p = pressed;
+    pressed = null;
+    if (!p || p.cell.isConnected || !p.row) return;
+    setTimeout(() => {
+      const i = isSection() ? sec().rows.indexOf(p.row) : -1;
+      if (i >= 0) (p.k != null ? cellOf(i, +p.k) : $(`#body td.ed[data-r="${i}"][data-f="${p.f}"]`))?.click();
+    });
+  });
   document.addEventListener('click', (e) => {
     const t = e.target;
     if (t.closest('[data-grip]')) return; // the handle only drags
