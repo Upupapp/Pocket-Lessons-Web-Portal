@@ -113,6 +113,16 @@ describe('the lesson’s tap questions in the teacher preview', () => {
     expect(ctrl[1].getAttribute('aria-label')).toBe('Wala pang boses ang pahinang ito');
   });
 
+  it('an English lesson: the listening buttons in English, as on the phone', () => {
+    const f = mountWhole();
+    f.componentRef.setInput('lesson', { ...f.componentInstance.lesson(), language: 'English' });
+    f.detectChanges();
+    const ctrl = [...el(f).querySelectorAll<HTMLButtonElement>('.screen .rd-ctrl .rc')];
+    expect(ctrl.map((b) => b.textContent?.trim())).toEqual(['Replay', 'No voice yet', 'Slower']);
+    expect(ctrl[1].getAttribute('aria-label')).toBe('This page has no voice yet');
+    expect(screenText(f)).not.toMatch(/Ulitin|Mabagal|Wala pang/);
+  });
+
   it('the child’s BALIK: none on the first screen, then back a page, as on the phone', () => {
     const f = mountWhole();
     expect(screenText(f)).toContain('Unang pahina ito.');

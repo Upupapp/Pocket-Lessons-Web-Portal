@@ -28,7 +28,7 @@ import { pictureFactor, pictureRatio } from '../../core/picture-look';
 import { LESSON_FONT, lessonTextSize, subjectIcon, subjectOf, themeVars } from '../../core/subjects';
 import { pageTextSize, textScaleOf } from '../../core/text-size';
 import { FitText } from '../../shared/fit-text';
-import { clock, kindOf, partTimer, readyInfo, readyLines, readyTime, timedIndexes, timerFil, timerLabel } from '../../core/part-timers';
+import { clock, kindOf, partTimer, readyInfo, readyLines, readyTime, timedIndexes, timerLabel, timerWords } from '../../core/part-timers';
 import { PrepIcon } from '../../shared/prep-icon';
 
 type Screen = 'start' | 'step' | 'finish';
@@ -271,7 +271,7 @@ export class LessonPreview {
   }
   // ---------- Part timers (core/part-timers.ts), as on the phone ----------
   readonly clock = clock;
-  readonly timerFil = timerFil;
+  readonly timerWords = timerWords;
   /** Seconds counted on each timed part (by its name), and the parts whose time is up. Cleared by Start over. */
   readonly timerUsed = signal<Record<string, number>>({});
   readonly timerUp = signal<Record<string, boolean>>({});

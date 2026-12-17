@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LessonPage, PartTimer, SetBlock } from './models';
-import { clock, partTimeLine, readyInfo, readyLines, readyTime, shortTimers, tidyTimers, timedIndexes, timerFil, timerLabel, voiceSeconds } from './part-timers';
+import { clock, partTimeLine, readyInfo, readyLines, readyTime, shortTimers, tidyTimers, timedIndexes, timerFil, timerLabel, timerWords, voiceSeconds } from './part-timers';
 
 // A made-up lesson: a story page and an activity in Bata Break, a break part, and a reflection with no activity.
 const set = (n: number, seconds = 0): SetBlock => ({
@@ -23,6 +23,7 @@ describe('part timers', () => {
     const bata = readyInfo(pages, 'Bata Break', t, 1);
     expect(bata).toEqual({ seconds: 120, questions: 2, answer: 'number', paper: null, sound: true });
     expect(readyTime(bata)).toBe('May 2 minuto ka para sa 2 tanong.');
+    expect(readyTime(bata, true)).toBe('You have 2 minutes for 2 questions.');
     expect(readyLines(bata).map((l) => l.icon)).toEqual(['pad', 'sound']);
     // A number activity is answered its own way; a paper activity asks for the notebook (or paper) and pencil.
     const count: SetBlock = { ...set(3), kind: 'count' };
@@ -31,6 +32,7 @@ describe('part timers', () => {
     const first = readyInfo(mixed, 'OOTD', t, 0);
     expect([first.questions, first.answer, first.paper]).toEqual([5, 'choice', 'sheet']);
     expect(readyLines(first).map((l) => l.text)).toEqual(['Pipiliin mo ang tamang sagot.', 'Ihanda ang iyong papel at lapis.']);
+    expect(readyLines(first, true).map((l) => l.text)).toEqual(['You’ll pick the right answer.', 'Get your paper and pencil ready.']);
     expect(readyInfo(mixed, 'OOTD', t, 1).answer).toBeNull();
     // A timed part with no activity: only the time.
     const hugot = readyInfo(pages, 'Hugot', { seconds: 60 });
@@ -41,6 +43,7 @@ describe('part timers', () => {
     expect([clock(120), clock(605), clock(0.4), clock(0)]).toEqual(['2:00', '10:05', '0:01', '0:00']);
     expect([timerLabel(120), timerLabel(45), timerLabel(90)]).toEqual(['2 min', '45 s', '1 min 30 s']);
     expect([timerFil(60), timerFil(30), timerFil(90)]).toEqual(['1 minuto', '30 segundo', '1 minuto at 30 segundo']);
+    expect([60, 30, 90, 120, 61].map((s) => timerWords(s, true))).toEqual(['1 minute', '30 seconds', '1 minute and 30 seconds', '2 minutes', '1 minute and 1 second']);
   });
 
   it('time to answer counts on the part’s activity pages, or on all its pages when it has none; a break on all of them', () => {

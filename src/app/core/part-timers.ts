@@ -45,6 +45,16 @@ export function timerFil(seconds: number): string {
   if (!m) return `${r} segundo`;
   return r ? `${m} minuto at ${r} segundo` : `${m} minuto`;
 }
+/** The same in the lesson's language; English: "2 minutes", "30 seconds", "1 minute and 30 seconds" (as on the phone). */
+export function timerWords(seconds: number, english: boolean): string {
+  if (!english) return timerFil(seconds);
+  const s = Math.round(seconds);
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  const n = (k: number, word: string) => `${k} ${word}${k === 1 ? '' : 's'}`;
+  if (!m) return n(r, 'second');
+  return r ? `${n(m, 'minute')} and ${n(r, 'second')}` : n(m, 'minute');
+}
 
 export function kindOf(t: PartTimer): TimerKind {
   return t.kind ?? 'answer';
@@ -143,19 +153,22 @@ export function readyInfo(pages: LessonPage[], section: string, t: PartTimer, at
 export type ReadyIcon = 'pad' | 'tiles' | 'choices' | 'sound' | 'notebook' | 'sheet';
 
 /** "May 2 minuto ka para sa 5 tanong." (or "May 2 minuto ka." when the part has no questions). */
-export function readyTime(r: ReadyInfo): string {
-  return r.questions ? `May ${timerFil(r.seconds)} ka para sa ${r.questions} tanong.` : `May ${timerFil(r.seconds)} ka.`;
+export function readyTime(r: ReadyInfo, english = false): string {
+  const time = timerWords(r.seconds, english);
+  if (english) return r.questions ? `You have ${time} for ${r.questions} question${r.questions === 1 ? '' : 's'}.` : `You have ${time}.`;
+  return r.questions ? `May ${time} ka para sa ${r.questions} tanong.` : `May ${time} ka.`;
 }
 
 /** What to get ready, each line with its picture, in the child's words (Filipino, as on the phone). */
-export function readyLines(r: ReadyInfo): { icon: ReadyIcon; text: string }[] {
+export function readyLines(r: ReadyInfo, english = false): { icon: ReadyIcon; text: string }[] {
   const out: { icon: ReadyIcon; text: string }[] = [];
-  if (r.answer === 'number') out.push({ icon: 'pad', text: 'I-type mo ang sagot.' });
-  if (r.answer === 'words') out.push({ icon: 'tiles', text: 'Bubuuin mo ang sagot gamit ang mga salita.' });
-  if (r.answer === 'choice') out.push({ icon: 'choices', text: 'Pipiliin mo ang tamang sagot.' });
-  if (r.sound) out.push({ icon: 'sound', text: 'Lakasan ang tunog at makinig kay Teacher.' });
-  if (r.paper === 'sheet') out.push({ icon: 'sheet', text: 'Ihanda ang iyong papel at lapis.' });
-  if (r.paper === 'notebook') out.push({ icon: 'notebook', text: 'Ihanda ang iyong kuwaderno at lapis.' });
+  const t = (fil: string, en: string) => (english ? en : fil);
+  if (r.answer === 'number') out.push({ icon: 'pad', text: t('I-type mo ang sagot.', 'You’ll type the answer.') });
+  if (r.answer === 'words') out.push({ icon: 'tiles', text: t('Bubuuin mo ang sagot gamit ang mga salita.', 'You’ll build the answer from word tiles.') });
+  if (r.answer === 'choice') out.push({ icon: 'choices', text: t('Pipiliin mo ang tamang sagot.', 'You’ll pick the right answer.') });
+  if (r.sound) out.push({ icon: 'sound', text: t('Lakasan ang tunog at makinig kay Teacher.', 'Turn the sound up and listen to Teacher.') });
+  if (r.paper === 'sheet') out.push({ icon: 'sheet', text: t('Ihanda ang iyong papel at lapis.', 'Get your paper and pencil ready.') });
+  if (r.paper === 'notebook') out.push({ icon: 'notebook', text: t('Ihanda ang iyong kuwaderno at lapis.', 'Get your notebook and pencil ready.') });
   return out;
 }
 

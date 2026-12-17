@@ -531,6 +531,9 @@ const FORMAT: { name: string; buttons: FormatButton[] }[] = [
     .rb:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
     .rb.on { background: var(--accent-tint); border-color: var(--accent-tint-2); color: var(--title); }
     .rb:disabled { opacity: .42; cursor: not-allowed; }
+    /* Wide enough for its name on one line, so "Coming soon" and the caption below stay inside the ribbon. */
+    .rb.big.soon { width: 112px; }
+    .rb.big.soon span { max-width: 106px; }
     .rb.soon:disabled { opacity: 1; color: var(--muted); }
     .rb.soon svg { color: var(--muted); }
     .rb em { font-style: normal; }
@@ -614,7 +617,8 @@ const FORMAT: { name: string; buttons: FormatButton[] }[] = [
       .rb.small svg { width: 13px; height: 13px; }
       .stack { gap: 1px; }
       .rb .n { top: 0; right: 1px; min-width: 14px; height: 14px; padding: 0 3px; font-size: 9.5px; }
-      .rb.soon { min-width: 56px; }
+      .rb.big.soon { width: auto; min-width: 56px; }
+      .rb.big.soon span { max-width: 84px; }
       .rb.soon em { position: absolute; top: 0; left: 50%; transform: translateX(-50%); padding: 0 3px; font-size: 7px; letter-spacing: 0; white-space: nowrap; }
       .meter-box { min-width: 54px; padding: 0 4px; }
       .mb-n { font-size: 13px; }
