@@ -12,7 +12,7 @@ import { ACTION_ICONS } from '../../shared/lesson-actions';
 import { ScrollEdges } from '../../shared/scroll-edges';
 import { WaveBand } from '../../shared/wave-band';
 import { ActivityGroups } from './activity-groups';
-import { CardPlace, RibbonTool, ToolCard } from './tool-card';
+import { CardPlace, RibbonCard, RibbonTool } from './ribbon-card';
 
 export type RibbonTab = 'lesson' | 'insert' | 'activities' | 'voice' | 'review';
 
@@ -161,7 +161,7 @@ const FORMAT: ToolRow[] = [
 @Component({
   selector: 'pl-ribbon',
   host: { '(document:pointerdown)': 'away($event)', '(window:resize)': 'place()' },
-  imports: [ActivityGroups, DragScroll, ScrollEdges, ToolCard, WaveBand],
+  imports: [ActivityGroups, DragScroll, RibbonCard, ScrollEdges, WaveBand],
   template: `
     @let s = state();
     <div class="tabrow">
@@ -398,7 +398,7 @@ const FORMAT: ToolRow[] = [
       <button type="button" class="edge" tabindex="-1" aria-label="Show more tools" (click)="toolStrip.by(1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6" /></svg></button>
     }
     @if (picked(); as k) {
-      <pl-tool-card [tool]="k" [place]="cardPlace()" (add)="addPicked()" (keydown)="keys($event)" />
+      <pl-ribbon-card [tool]="k" [place]="cardPlace()" (add)="addPicked()" (keydown)="keys($event)" />
     }
     </div>
     }

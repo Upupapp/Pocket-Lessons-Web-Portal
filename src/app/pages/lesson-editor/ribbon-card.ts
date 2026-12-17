@@ -29,7 +29,7 @@ export interface CardPlace {
 
 /** The card under the button chosen on the ribbon: what it is, and the button that adds it. Nothing is added before that. */
 @Component({
-  selector: 'pl-tool-card',
+  selector: 'pl-ribbon-card',
   host: { id: 'rb-card', role: 'group', 'aria-label': 'What you chose', '[style.left.px]': 'place().left', '[style.width.px]': 'place().width' },
   template: `
     @if (place().tip; as x) { <i class="tip" [style.left.px]="x" aria-hidden="true"></i> }
@@ -57,7 +57,7 @@ export interface CardPlace {
     @media (prefers-reduced-motion: reduce) { :host { animation: none; } }
   `,
 })
-export class ToolCard {
+export class RibbonCard {
   readonly tool = input.required<RibbonTool>();
   readonly place = input.required<CardPlace>();
   readonly add = output<void>();
