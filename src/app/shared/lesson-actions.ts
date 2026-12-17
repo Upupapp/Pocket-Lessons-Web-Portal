@@ -103,7 +103,7 @@ export class LessonActions {
       detail: name,
       from,
       run: () => this.data.archive(what, true),
-      done: { title: `“${name}” is in the Archive`, detail: 'Find it with the Archive button on the Lessons page.' },
+      done: { title: `“${name}” is in the Archive`, detail: 'Find it with the Archive button on Lessons.' },
     });
     return r.ok;
   }
@@ -115,7 +115,7 @@ export class LessonActions {
       detail: name,
       from,
       run: () => this.data.archive(what, false),
-      done: { title: `“${name}” is back in your lessons`, detail: 'As a draft: publish it again to send it to the family phones.' },
+      done: { title: `“${name}” is back in your lessons`, detail: 'It is a draft: publish it to send it again.' },
     });
     return r.ok;
   }

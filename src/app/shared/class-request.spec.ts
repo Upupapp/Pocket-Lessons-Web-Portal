@@ -32,8 +32,12 @@ afterAll(() => vi.unstubAllGlobals());
 
 describe('a teacher asking for a class', () => {
   async function open(settings: TeacherSettings) {
-    const sent: ClassRequest[] = [];
-    const data = { settings: signal(settings), requestClass: async (r: ClassRequest) => void sent.push(r) } as unknown as DataService;
+    const sent: (ClassRequest | 'taken back')[] = [];
+    const data = {
+      settings: signal(settings),
+      requestClass: async (r: ClassRequest) => void sent.push(r),
+      takeBackRequest: async () => void sent.push('taken back'),
+    } as unknown as DataService;
     TestBed.configureTestingModule({
       imports: [ClassRequestDialog],
       providers: [
@@ -59,35 +63,72 @@ describe('a teacher asking for a class', () => {
     await new Promise((r) => setTimeout(r));
   }
 
-  it('needs a program; the reading level may be "Not sure yet" and the schedule may be empty', async () => {
+  async function fill(f: ComponentFixture<ClassRequestDialog>, name: string, value: string): Promise<void> {
+    const b = box<HTMLInputElement | HTMLSelectElement>(f, name);
+    b.value = value;
+    b.dispatchEvent(new Event(b instanceof HTMLSelectElement ? 'change' : 'input'));
+    await settle(f);
+  }
+  const day = (f: ComponentFixture<ClassRequestDialog>, name: string) => el(f).querySelector<HTMLButtonElement>(`.days [aria-label=${name}]`)!;
+  async function press(f: ComponentFixture<ClassRequestDialog>, ...names: string[]): Promise<void> {
+    for (const n of names) day(f, n).click();
+    await settle(f);
+  }
+  const message = (f: ComponentFixture<ClassRequestDialog>) => el(f).querySelector('.dlg-error')?.textContent?.trim() ?? null;
+
+  it('needs the class name, a program, the days and the time; the reading level may be "Not sure yet"', async () => {
     const { f, sent } = await open({ computerVoice: false });
     expect(el(f).textContent).toContain('Ask for a class');
     await send(f);
-    expect(el(f).querySelector('.dlg-error')?.textContent?.trim()).toBe('Choose a program.');
-    expect(box(f, 'p').classList).toContain('miss');
-    expect(document.activeElement).toBe(box(f, 'p'));
+    expect(message(f)).toBe('Enter the class name, choose a program, choose the days and enter the time it starts and ends.');
+    expect(document.activeElement).toBe(box(f, 'n'));
+    expect(['n', 'p', 'start', 'end'].every((n) => box(f, n).classList.contains('miss'))).toBe(true);
+    expect(el(f).querySelector('.days')!.classList).toContain('miss');
+
+    // The message gets shorter as each box is filled, and the cursor goes to the first one still needed.
+    await fill(f, 'n', 'Group D');
+    await fill(f, 'p', 'Sample Program');
+    expect(message(f)).toBe('Choose the days and enter the time it starts and ends.');
+    await send(f);
+    expect(document.activeElement).toBe(day(f, 'Monday'));
+    await press(f, 'Monday', 'Wednesday', 'Friday', 'Thursday', 'Thursday');
+    await fill(f, 'start', '13:00');
+    expect(message(f)).toBe('Enter the time it ends.');
+    await fill(f, 'end', '12:30');
+    expect(message(f)).toBeNull();
+    await send(f);
+    expect(message(f)).toBe('The class ends after it starts.');
+    expect(document.activeElement).toBe(box(f, 'end'));
     expect(sent).toEqual([]);
 
-    const program = box<HTMLSelectElement>(f, 'p');
-    program.value = 'Sample Program';
-    program.dispatchEvent(new Event('change'));
-    await settle(f);
-    expect(el(f).querySelector('.dlg-error')).toBeNull();
+    await fill(f, 'end', '14:30');
     await send(f);
-    expect(sent).toEqual([{ program: 'Sample Program', level: null, schedule: null }]);
+    expect(sent).toEqual([{ name: 'Group D', program: 'Sample Program', level: null, schedule: 'Mon, Wed, Fri · 1:00–2:30 PM' }]);
+    expect(message(f)).toBeNull();
   });
 
-  it('asked before: opens with what they asked for, to change it', async () => {
-    const { f, sent } = await open({
-      computerVoice: false,
-      classRequestedAt: '2026-12-13T00:00:00.000Z',
-      classRequest: { program: 'Sample Program', level: 'Word', schedule: 'Mon to Fri · 1:00 PM' },
-    });
+  const asked = { computerVoice: false, classRequestedAt: '2026-12-13T00:00:00.000Z' };
+  it('asked before: opens with what they asked for, to change it or take it back', async () => {
+    const { f, sent } = await open({ ...asked, classRequest: { name: 'Group D', program: 'Sample Program', level: 'Word', schedule: 'Mon to Fri · 1:00–2:30 PM' } });
     expect(el(f).textContent).toContain('Change your request');
-    expect(box<HTMLSelectElement>(f, 'p').value).toBe('Sample Program');
-    expect(box<HTMLSelectElement>(f, 'l').value).toBe('Word');
-    expect(box<HTMLInputElement>(f, 's').value).toBe('Mon to Fri · 1:00 PM');
+    expect(['n', 'p', 'l', 'start', 'end'].map((n) => box<HTMLInputElement>(f, n).value)).toEqual(['Group D', 'Sample Program', 'Word', '13:00', '14:30']);
+    expect([...el(f).querySelectorAll('.days .on')].map((b) => b.textContent)).toEqual(['Mon', 'Tue', 'Wed', 'Thu', 'Fri']);
+    await press(f, 'Friday');
     await send(f);
-    expect(sent).toEqual([{ program: 'Sample Program', level: 'Word', schedule: 'Mon to Fri · 1:00 PM' }]);
+    expect(sent).toEqual([{ name: 'Group D', program: 'Sample Program', level: 'Word', schedule: 'Mon to Thu · 1:00–2:30 PM' }]);
+
+    el(f).querySelector<HTMLButtonElement>('.dlg-actions .start')!.click();
+    await new Promise((r) => setTimeout(r));
+    expect(sent[1]).toBe('taken back');
+  });
+
+  it('asked before the name and the end time were asked for: it needs them now', async () => {
+    const { f, sent } = await open({ ...asked, classRequest: { name: null, program: 'Sample Program', level: null, schedule: 'Mon to Fri · 1:00 PM' } });
+    await send(f);
+    expect(message(f)).toBe('Enter the class name and enter the time it ends.');
+    await fill(f, 'n', 'Group D');
+    await fill(f, 'end', '14:00');
+    await send(f);
+    expect(sent).toEqual([{ name: 'Group D', program: 'Sample Program', level: null, schedule: 'Mon to Fri · 1:00–2:00 PM' }]);
   });
 });

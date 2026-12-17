@@ -6,7 +6,8 @@ import { plural } from '../core/models';
 
 /**
  * The classes a lesson goes to, as ticks: the teacher's own (administrators and program staff can choose any in the
- * center). A colleague's class that is on the lesson stays on it, and is named under the list.
+ * center). A colleague's class that is on the lesson stays on it, and is named under the list. Below it the teacher can
+ * ask the administrator for a class: the first one, or one more.
  */
 @Component({
   selector: 'pl-class-picker',
@@ -25,17 +26,20 @@ import { plural } from '../core/models';
         }
       </div>
     } @else {
-      <p class="small muted">You have no classes yet. Ask your administrator for one: say the program, reading level and schedule you need.</p>
-      @if (settings().classRequestedAt; as at) {
-        <p class="small asked">Asked your administrator on {{ at | date: 'd MMM' }}{{ requestSummary(settings().classRequest) ? ': ' + requestSummary(settings().classRequest) : '' }}.</p>
-        <button type="button" class="btn btn-ghost btn-sm" (click)="ask.emit()">Change your request</button>
-      } @else {
-        <button type="button" class="btn btn-ghost btn-sm" (click)="ask.emit()">Ask your administrator</button>
-      }
+      <p class="small muted">You have no classes yet. Ask your administrator for one: say its name, program, days and time.</p>
     }
     @for (c of others(); track c.id) {
       <p class="small muted">Also sent to {{ c.name }}{{ c.teacherName ? ' (' + c.teacherName + '’s class)' : '' }}.</p>
     }
+    <div class="ask">
+      @if (settings().classRequestedAt; as at) {
+        <p class="small asked">{{ sendable().length ? 'You asked for another class' : 'Asked your administrator' }} on {{ at | date: 'd MMM' }}{{ requestSummary(settings().classRequest) ? ': ' + requestSummary(settings().classRequest) : '' }}.</p>
+        <button type="button" class="btn btn-ghost btn-sm" (click)="ask.emit()">Change your request</button>
+      } @else {
+        @if (sendable().length) { <span class="small muted">Need another class?</span> }
+        <button type="button" class="btn btn-ghost btn-sm" (click)="ask.emit()">Ask your administrator</button>
+      }
+    </div>
   `,
   styles: `
     :host { display: block; }
@@ -45,14 +49,16 @@ import { plural } from '../core/models';
     .row.on { border-color: var(--accent); background: var(--accent-tint, var(--mint)); }
     .row:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
     .text { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
-    .asked { color: var(--good); font-weight: 700; }
+    .ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 4px; }
+    .ask p { margin: 0; }
+    .asked { color: var(--good); font-weight: 700; overflow-wrap: anywhere; }
   `,
 })
 export class ClassPicker {
   private readonly data = inject(DataService);
   readonly picked = input.required<string[]>();
   readonly pickedChange = output<string[]>();
-  /** A teacher with no class wants to ask the administrator for one. */
+  /** The teacher wants to ask the administrator for a class. */
   readonly ask = output<void>();
   readonly settings = this.data.settings;
   readonly plural = plural;

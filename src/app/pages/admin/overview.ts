@@ -52,9 +52,9 @@ interface Everything {
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v13M2 19h20M9 9h6M9 13h4" /></svg>
           </span>
           <p>
-            <strong>{{ t.name }} ({{ t.center }}) asked for a class{{ t.lessonsWaiting ? ' · ' + t.lessonsWaiting + (t.lessonsWaiting === 1 ? ' lesson is' : ' lessons are') + ' waiting' : '' }}.</strong>
+            <strong>{{ t.name }} ({{ t.center }}) asked for {{ t.classes ? 'another' : 'a' }} class{{ t.lessonsWaiting ? ' · ' + t.lessonsWaiting + (t.lessonsWaiting === 1 ? ' lesson is' : ' lessons are') + ' waiting' : '' }}.</strong>
             @if (requestSummary(t.request); as wants) { <span class="wants">{{ wants }}</span> }
-            Teachers can send lessons only to their own classes. Asked {{ t.requestedAt | date: 'd MMM, h:mm a' }}.
+            {{ t.classes ? '' : 'Teachers can send lessons only to their own classes. ' }}Asked {{ t.requestedAt | date: 'd MMM, h:mm a' }}.
           </p>
           <a class="btn btn-primary btn-sm" routerLink="/admin/classes" [queryParams]="{ center: t.centerId, give: t.id }">Give a class</a>
         </div>

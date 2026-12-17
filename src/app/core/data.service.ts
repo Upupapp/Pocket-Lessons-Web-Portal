@@ -126,7 +126,7 @@ export interface TeacherSettings {
   computerVoice: boolean;
   /** When the teacher asked the administrator for a class ("Ask your administrator"). */
   classRequestedAt?: string;
-  /** What they asked for: program, reading level and schedule. */
+  /** What they asked for: the class's name, program, reading level, days and time. */
   classRequest?: ClassRequest;
 }
 import { local, media } from './storage';
@@ -1126,14 +1126,22 @@ export class DataService {
   }
 
   /**
-   * "Ask your administrator": a teacher with no class asks for one, saying the program, reading level and schedule
-   * (it shows on the administrator's dashboard). Asking again changes the details; the first date stays.
+   * "Ask your administrator": a teacher asks for a class, or for one more, with its name, program, reading level, days
+   * and time (it shows on the administrator's dashboard). Asking again changes the details; the first date stays.
    */
   async requestClass(request: ClassRequest): Promise<void> {
+    const { name, program, level, schedule } = request;
+    const body = { name: name ?? undefined, program: program ?? undefined, level, schedule: schedule ?? undefined };
     const at = apiMode
-      ? (await api.post<{ classRequestedAt: string }>('/classes/request', { program: request.program ?? undefined, level: request.level, schedule: request.schedule ?? undefined })).classRequestedAt
+      ? (await api.post<{ classRequestedAt: string }>('/classes/request', body)).classRequestedAt
       : (this.settings().classRequestedAt ?? new Date().toISOString());
     this.settings.update((s) => ({ ...s, classRequestedAt: at, classRequest: { ...request } }));
+  }
+
+  /** They no longer need the class they asked for: it leaves the administrator's dashboard. */
+  async takeBackRequest(): Promise<void> {
+    if (apiMode) await api.delete('/classes/request');
+    this.settings.update(({ classRequestedAt: _at, classRequest: _request, ...s }) => s);
   }
 
   /** The labelled computer voice for one page's text (only where the administrator allows it). */

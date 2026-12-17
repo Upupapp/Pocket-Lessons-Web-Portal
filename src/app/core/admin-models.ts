@@ -54,7 +54,7 @@ export interface AdminStaff {
   /** Invited by the administrator and has not used the setup link yet. */
   setupPending: boolean;
   createdAt: string;
-  /** What they asked for ("Ask your administrator") while they still have no class. */
+  /** What they asked for ("Ask your administrator"), until they are put on another class. */
   request?: (ClassRequest & { at: string }) | null;
 }
 
@@ -317,15 +317,18 @@ export interface AuditEntry {
   entityId: string;
 }
 
-/** A teacher who asked for a class ("Ask your administrator") and has none yet. */
+/** A teacher who asked for a class ("Ask your administrator"): their first, or one more. */
 export interface WaitingTeacher {
   id: string;
   name: string;
   centerId: string;
   center: string;
   requestedAt: string;
-  /** The program, reading level and schedule they asked for. */
+  /** The class's name, program, reading level, days and time they asked for. */
   request?: ClassRequest;
+  /** The classes they have already. */
+  classes: number;
+  /** Their lessons that cannot go out because they have no class. */
   lessonsWaiting: number;
 }
 
@@ -464,6 +467,10 @@ export function describeAudit(e: Pick<AuditEntry, 'action' | 'entity'>): string 
       return `Changed ${what}`;
     case 'delete':
       return `Removed ${what}`;
+    case 'class-request':
+      return 'Asked for a class';
+    case 'class-request-back':
+      return 'Took back a request for a class';
     case 'publish':
     case 'publish-anyway':
       return `Published ${what}`;

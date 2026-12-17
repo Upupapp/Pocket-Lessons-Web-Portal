@@ -1,27 +1,38 @@
 import { Component, ElementRef, inject, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AdminService } from '../core/admin.service';
-import { requestSummary } from '../core/class-request';
+import { askFor, requestSummary } from '../core/class-request';
+import { readSchedule, scheduleLine, timesProblem } from '../core/class-schedule';
 import { DataService } from '../core/data.service';
 import { LEVELS } from '../core/models';
 import { Processing } from '../core/processing';
 import { FormDialog } from './form-dialog';
+import { ScheduleBox, ScheduleField } from './schedule-field';
+
+/** What a request cannot be sent without (AHA, 17 December 2026), in the order of the form. */
+type Need = 'name' | 'program' | ScheduleBox;
 
 /**
- * "Ask your administrator" for a class: the teacher says the program (from the administrator's list), the reading level
- * (or "Not sure yet") and the schedule, so the administrator can give the class at once. Opening it again changes the
- * request. The same lists as the administrator's class form, so their New class form fills itself in.
+ * "Ask your administrator" for a class, or for one more: the teacher says its name, the program (from the
+ * administrator's list), the reading level (or "Not sure yet"), the days and the time, so the administrator can give
+ * it at once. Opening it again changes the request. The same boxes as the administrator's class form, so their New
+ * class form fills itself in.
  */
 @Component({
   selector: 'pl-class-request',
-  imports: [FormsModule, FormDialog],
+  imports: [FormsModule, FormDialog, ScheduleField],
   template: `
-    <pl-form-dialog #fd [title]="asked ? 'Change your request' : 'Ask for a class'" lead="Say what you need. Your administrator sees it on their dashboard and gives you a class." (closed)="closed.emit()">
+    <pl-form-dialog #fd [title]="asked ? 'Change your request' : 'Ask for a class'" lead="Say what you need. Your administrator sees it on their dashboard and gives you the class." (closed)="closed.emit()">
       <form (ngSubmit)="send(fd, $event)" novalidate>
-        @let miss = tried() && !program;
+        @let miss = missing();
         <div class="dlg-grid">
+          <label class="field span"><span>Class name</span>
+            <input #nameBox class="input" name="n" [(ngModel)]="name" placeholder="e.g. Group D" maxlength="60" autocomplete="off"
+              [class.miss]="miss.includes('name')" [attr.aria-invalid]="miss.includes('name') || null" [attr.aria-describedby]="miss.includes('name') ? 'req-missing' : null" />
+          </label>
           <label class="field"><span>Program</span>
-            <select #programBox class="select" name="p" [(ngModel)]="program" [class.miss]="miss" [attr.aria-invalid]="miss || null" [attr.aria-describedby]="miss ? 'req-missing' : null">
+            <select #programBox class="select" name="p" [(ngModel)]="program"
+              [class.miss]="miss.includes('program')" [attr.aria-invalid]="miss.includes('program') || null" [attr.aria-describedby]="miss.includes('program') ? 'req-missing' : null">
               <option value="" disabled>{{ programs().length ? 'Choose a program' : 'Loading programs…' }}</option>
               @for (p of programs(); track p) { <option [value]="p">{{ p }}</option> }
             </select>
@@ -32,14 +43,12 @@ import { FormDialog } from './form-dialog';
               @for (lv of levels; track lv) { <option [value]="lv">{{ lv }}</option> }
             </select>
           </label>
-          <label class="field span"><span>Schedule</span>
-            <input class="input" name="s" [(ngModel)]="schedule" placeholder="e.g. Mon to Fri · 1:00 PM" maxlength="80" autocomplete="off" aria-describedby="req-when" />
-            <span class="hint" id="req-when">The days and time you can teach. Leave it empty if you are not sure yet.</span>
-          </label>
+          <pl-schedule-field [(times)]="times" [miss]="boxes(miss)" missId="req-missing" />
         </div>
-        @if (miss) { <p class="dlg-error" role="alert" id="req-missing">Choose a program.</p> }
+        @if (miss.length) { <p class="dlg-error" role="alert" id="req-missing">{{ missingText(miss) }}</p> }
         @else if (error()) { <p class="dlg-error" role="alert">{{ error() }}</p> }
         <div class="dlg-actions">
+          @if (asked) { <button type="button" class="btn btn-danger start" [disabled]="busy()" (click)="takeBack(fd, $event)">Take back request</button> }
           <button type="button" class="btn btn-ghost" (click)="fd.close()">Cancel</button>
           <button class="btn btn-primary" type="submit" [disabled]="busy()">{{ asked ? 'Save request' : 'Send request' }}</button>
         </div>
@@ -54,17 +63,21 @@ export class ClassRequestDialog {
   readonly closed = output<void>();
   readonly levels = LEVELS;
   readonly programs = signal<string[]>([]);
+  /** Set when sending was tried with something missing: from then on the missing boxes show in red until filled. */
   readonly tried = signal(false);
   readonly busy = signal(false);
   readonly error = signal('');
+  private readonly nameBox = viewChild<ElementRef<HTMLInputElement>>('nameBox');
   private readonly programBox = viewChild<ElementRef<HTMLSelectElement>>('programBox');
+  private readonly schedule = viewChild(ScheduleField);
 
   /** Asked before: the pop-up opens with what they asked for. */
   readonly asked = !!this.data.settings().classRequestedAt;
   private readonly before = this.data.settings().classRequest;
+  name = this.before?.name ?? '';
   program = '';
   level = this.before?.level ?? '';
-  schedule = this.before?.schedule ?? '';
+  times = readSchedule(this.before?.schedule);
 
   constructor() {
     void this.admin.programs().then(
@@ -78,21 +91,70 @@ export class ClassRequestDialog {
     );
   }
 
+  private needs(): Need[] {
+    const { days, start, end } = this.times;
+    const has: Record<Need, boolean> = { name: !!this.name.trim(), program: !!this.program, days: !!days.length, start: !!start, end: !!end };
+    return (Object.keys(has) as Need[]).filter((k) => !has[k]);
+  }
+
+  missing(): Need[] {
+    return this.tried() ? this.needs() : [];
+  }
+
+  boxes(miss: Need[]): ScheduleBox[] {
+    return miss.filter((k): k is ScheduleBox => k !== 'name' && k !== 'program');
+  }
+
+  missingText(miss: Need[]): string {
+    const both = miss.includes('start') && miss.includes('end');
+    const asks: Record<Need, string> = {
+      name: 'enter the class name',
+      program: 'choose a program',
+      days: 'choose the days',
+      start: both ? 'enter the time it starts and ends' : 'enter the time it starts',
+      end: both ? '' : 'enter the time it ends',
+    };
+    return askFor(miss.map((k) => asks[k]).filter(Boolean));
+  }
+
   async send(fd: FormDialog, event?: Event): Promise<void> {
     this.error.set('');
-    if (!this.program) {
+    const [first] = this.needs();
+    if (first) {
       this.tried.set(true);
-      this.programBox()?.nativeElement.focus();
+      if (first === 'name' || first === 'program') (first === 'name' ? this.nameBox() : this.programBox())?.nativeElement.focus();
+      else this.schedule()?.focus(first);
       return;
     }
-    const request = { program: this.program, level: this.level || null, schedule: this.schedule.trim() || null };
-    this.busy.set(true);
-    const r = await this.processing.run({
+    const problem = timesProblem(this.times);
+    if (problem) {
+      this.error.set(problem);
+      this.schedule()?.focus('end');
+      return;
+    }
+    const request = { name: this.name.trim(), program: this.program, level: this.level || null, schedule: scheduleLine(this.times) };
+    await this.run(fd, {
       title: this.asked ? 'Changing your request' : 'Asking your administrator for a class',
       from: event,
       run: () => this.data.requestClass(request),
       done: { title: this.asked ? 'Your request is changed' : 'Your administrator has been asked', detail: requestSummary(request) },
     });
+  }
+
+  /** They no longer need it: it leaves the administrator's dashboard. */
+  async takeBack(fd: FormDialog, event?: Event): Promise<void> {
+    await this.run(fd, {
+      title: 'Taking back your request',
+      from: event,
+      run: () => this.data.takeBackRequest(),
+      done: { title: 'Your request is taken back', detail: requestSummary(this.before) },
+    });
+  }
+
+  private async run(fd: FormDialog, work: Parameters<Processing['run']>[0]): Promise<void> {
+    this.error.set('');
+    this.busy.set(true);
+    const r = await this.processing.run(work);
     this.busy.set(false);
     if (r.ok) fd.close();
     else this.error.set(r.error);

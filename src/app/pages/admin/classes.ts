@@ -6,8 +6,10 @@ import { AdminCenter, AdminClass, AdminStaff, Program, SchoolYear, programChoice
 import { AdminService, adminError } from '../../core/admin.service';
 import { LEVELS, plural, uid } from '../../core/models';
 import { Processing } from '../../core/processing';
-import { ClassRequest, requestFit, requestSummary } from '../../core/class-request';
+import { ClassRequest, askFor, requestFit, requestSummary } from '../../core/class-request';
+import { readSchedule, scheduleLine, timesProblem } from '../../core/class-schedule';
 import { FormDialog } from '../../shared/form-dialog';
+import { ScheduleField } from '../../shared/schedule-field';
 
 /** The boxes a class cannot be saved without, in the order they appear on the form. */
 type ClassNeed = 'center' | 'name' | 'program';
@@ -20,7 +22,7 @@ const NEED_ASK: Record<ClassNeed, string> = { center: 'choose a center', name: '
  */
 @Component({
   selector: 'pl-admin-classes',
-  imports: [FormsModule, RouterLink, FormDialog],
+  imports: [FormsModule, RouterLink, FormDialog, ScheduleField],
   template: `
     <div class="page-head">
       <div>
@@ -40,7 +42,7 @@ const NEED_ASK: Record<ClassNeed, string> = { center: 'choose a center', name: '
         <form (ngSubmit)="save($event)" novalidate>
         @let miss = missing();
         <div class="dlg-grid">
-          <label class="field"><span>Center</span>
+          <label class="field span"><span>Center</span>
             <select #centerBox class="select" name="c" [(ngModel)]="form.centerId" (ngModelChange)="form.teacherIds = []"
               [class.miss]="miss.includes('center')" [attr.aria-invalid]="miss.includes('center') || null" [attr.aria-describedby]="miss.includes('center') ? 'cls-missing' : null">
               @for (c of centers(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }
@@ -49,6 +51,11 @@ const NEED_ASK: Record<ClassNeed, string> = { center: 'choose a center', name: '
           <label class="field"><span>Class name</span>
             <input #nameBox class="input" name="n" [(ngModel)]="form.name" placeholder="e.g. Group D" maxlength="60" autocomplete="off"
               [class.miss]="miss.includes('name')" [attr.aria-invalid]="miss.includes('name') || null" [attr.aria-describedby]="miss.includes('name') ? 'cls-missing' : null" />
+          </label>
+          <label class="field"><span>School year</span>
+            <select class="select" name="y" [(ngModel)]="form.schoolYear">
+              @for (y of years(); track y.id) { <option [value]="y.id">{{ y.label }}{{ y.current ? ' (current)' : '' }}</option> }
+            </select>
           </label>
           <label class="field"><span>Program</span>
             <select #programBox class="select" name="p" [(ngModel)]="form.program" [class.miss]="miss.includes('program')" [attr.aria-invalid]="miss.includes('program') || null"
@@ -60,17 +67,12 @@ const NEED_ASK: Record<ClassNeed, string> = { center: 'choose a center', name: '
               <span class="hint prog-note" id="prog-note">Not on the programs list — choose one from the list.</span>
             }
           </label>
-          <label class="field"><span>School year</span>
-            <select class="select" name="y" [(ngModel)]="form.schoolYear">
-              @for (y of years(); track y.id) { <option [value]="y.id">{{ y.label }}{{ y.current ? ' (current)' : '' }}</option> }
-            </select>
-          </label>
           <label class="field"><span>Reading level</span>
             <select class="select" name="l" [(ngModel)]="form.level">
               @for (lv of levels; track lv) { <option [value]="lv">{{ lv }}</option> }
             </select>
           </label>
-          <label class="field"><span>Schedule</span><input class="input" name="s" [(ngModel)]="form.schedule" placeholder="e.g. Mon to Fri · 3:00 PM" maxlength="80" autocomplete="off" /></label>
+          <pl-schedule-field [(times)]="form.times" />
           <fieldset class="field span picks">
             <legend class="label">Teachers</legend>
             <span class="hint">Tick one or more. Each teacher can send lessons to the class and see its children.</span>
@@ -121,7 +123,7 @@ const NEED_ASK: Record<ClassNeed, string> = { center: 'choose a center', name: '
           } @else {
             <p class="small muted">No classes at {{ g.center }} yet. Make one with {{ g.name }} as its teacher.</p>
           }
-          <button type="button" class="btn btn-ghost btn-sm new-with" (click)="newClassFor(g)">+ New class with {{ g.name }}</button>
+          <button type="button" class="btn btn-ghost btn-sm new-with" (click)="newClassFor(g)">+ New class {{ g.request?.name ? '“' + g.request?.name + '” ' : '' }}with {{ g.name }}</button>
           @if (giveError()) { <p class="dlg-error" role="alert">{{ giveError() }}</p> }
           <div class="dlg-actions">
             <button type="button" class="btn btn-ghost" (click)="gd.close()">Cancel</button>
@@ -227,6 +229,7 @@ export class AdminClassesPage {
   private readonly centerBox = viewChild<ElementRef<HTMLSelectElement>>('centerBox');
   private readonly nameBox = viewChild<ElementRef<HTMLInputElement>>('nameBox');
   private readonly programBox = viewChild<ElementRef<HTMLSelectElement>>('programBox');
+  private readonly schedule = viewChild(ScheduleField);
   readonly center = signal('');
   readonly program = signal('');
   /** The school year shown: the current one at first. */
@@ -280,7 +283,7 @@ export class AdminClassesPage {
 
   private blank() {
     const current = this.years().find((y) => y.current)?.id ?? null;
-    return { centerId: '', name: '', program: '', level: 'Word', schedule: '', schoolYear: current as string | null, teacherIds: [] as string[] };
+    return { centerId: '', name: '', program: '', level: 'Word', times: readSchedule(''), schoolYear: current as string | null, teacherIds: [] as string[] };
   }
 
   /** What the class still needs before it can be saved, in the order of the boxes. */
@@ -299,9 +302,7 @@ export class AdminClassesPage {
 
   /** Only what is missing: "Choose a program." or "Enter the class name and choose a program." */
   missingText(miss: ClassNeed[]): string {
-    const asks = miss.map((k) => NEED_ASK[k]);
-    const text = asks.length > 1 ? `${asks.slice(0, -1).join(', ')} and ${asks.at(-1)}` : (asks[0] ?? '');
-    return text && `${text[0].toUpperCase()}${text.slice(1)}.`;
+    return askFor(miss.map((k) => NEED_ASK[k]));
   }
 
   teachersFor(centerId: string): AdminStaff[] {
@@ -360,15 +361,16 @@ export class AdminClassesPage {
     this.editName = '';
     this.editKeep = [];
     this.olderProgram = '';
-    // A teacher's request fills in the program (if still on the list), the reading level and the schedule.
+    // A teacher's request fills in the class's name, program (if still on the list), reading level, days and time.
     const r = preset.request;
     const blank = this.blank();
     this.form = {
       ...blank,
       centerId: preset.centerId || this.center() || this.centers()[0]?.id || '',
+      name: r?.name ?? '',
       program: r?.program && this.programs().some((p) => p.name === r.program) ? r.program : '',
       level: r?.level && (LEVELS as readonly string[]).includes(r.level) ? r.level : blank.level,
-      schedule: r?.schedule ?? '',
+      times: readSchedule(r?.schedule),
       teacherIds: preset.teacherIds ?? [],
     };
     this.formError.set('');
@@ -388,7 +390,7 @@ export class AdminClassesPage {
       name: c.name,
       program: c.program,
       level: c.level,
-      schedule: c.schedule,
+      times: readSchedule(c.schedule),
       schoolYear: c.schoolYear ?? null,
       teacherIds: [...this.editKeep],
     };
@@ -406,6 +408,13 @@ export class AdminClassesPage {
       ({ center: this.centerBox, name: this.nameBox, program: this.programBox })[needs[0]]()?.nativeElement.focus();
       return;
     }
+    const { times, ...form } = this.form;
+    const problem = timesProblem(times);
+    if (problem) {
+      this.formError.set(problem);
+      this.schedule()?.focus(times.start ? 'end' : 'start');
+      return;
+    }
     const id = this.editId || uid('cls');
     const name = this.form.name.trim();
     const isNew = !this.editId;
@@ -416,7 +425,7 @@ export class AdminClassesPage {
       from: event,
       errorText: adminError,
       run: async () => {
-        await this.admin.saveClass(id, { ...this.form, teacherIds: [...this.form.teacherIds] });
+        await this.admin.saveClass(id, { ...form, schedule: scheduleLine(times), teacherIds: [...form.teacherIds] });
         await this.refresh();
         this.editing.set(false);
       },

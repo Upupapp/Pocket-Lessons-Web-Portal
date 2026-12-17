@@ -944,7 +944,7 @@ export class LessonEditor {
   readonly detailsOpen = signal(false);
   readonly classesOpen = signal(false);
   readonly sendOpen = signal(false);
-  /** "Ask your administrator": the pop-up for the program, reading level and schedule (class-request.ts). */
+  /** "Ask your administrator": the pop-up for the class they need (class-request.ts). */
   readonly askOpen = signal(false);
 
   /** In a lesson with parts, a numeracy level is set from its own field. */
@@ -1251,7 +1251,7 @@ export class LessonEditor {
         this.suggest();
         return;
       case 'ask-admin':
-        // A pop-up for the program, reading level and schedule they need (class-request.ts).
+        // A pop-up for the class they need: its name, program, level, days and time (class-request.ts).
         this.askOpen.set(true);
         return;
       case 'lighter':

@@ -1,14 +1,17 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { AdminClass, AdminStaff } from '../../core/admin-models';
+import { AdminClass, AdminStaff, ClassInput } from '../../core/admin-models';
 import { AdminService } from '../../core/admin.service';
+import { Processing, ProcessOptions } from '../../core/processing';
 import { AdminClassesPage } from './classes';
 
 // Made-up data, served here: the test never reaches a server.
 const cls = (id: string, program: string, level: string) =>
   ({ id, name: `Class ${id}`, centerId: 'ctr_test', center: 'Sample Center', program, level, schedule: '', children: 0, teachers: [], teacherIds: [], schoolYear: null }) as unknown as AdminClass;
+const saved: ClassInput[] = [];
 const admin = {
+  saveClass: async (_id: string, c: ClassInput) => void saved.push(c),
   centers: async () => [{ id: 'ctr_test', name: 'Sample Center' }],
   classes: async () => [cls('A', 'Other Program', 'Word'), cls('B', 'Sample Program', 'Short Story'), cls('C', 'Sample Program', 'Word')],
   staff: async () => [],
@@ -18,6 +21,12 @@ const admin = {
   ],
   schoolYears: async () => [],
 } as unknown as AdminService;
+const processing = {
+  run: async (o: ProcessOptions) => {
+    await o.run?.();
+    return { ok: true };
+  },
+} as unknown as Processing;
 const teacher = {
   id: 'usr_test',
   name: 'Sample Teacher',
@@ -26,7 +35,7 @@ const teacher = {
   active: true,
   classes: [],
   classIds: [],
-  request: { program: 'Sample Program', level: 'Word', schedule: 'Mon to Fri · 1:00 PM', at: '2026-12-13T00:00:00.000Z' },
+  request: { name: 'Group D', program: 'Sample Program', level: 'Word', schedule: 'Mon to Fri · 1:00–2:30 PM', at: '2026-12-13T00:00:00.000Z' },
 } as unknown as AdminStaff;
 
 // The test page has no modal dialogs: the pop-up opens as a plain one.
@@ -114,24 +123,68 @@ describe('the New class form', () => {
     expect(message(f)).toBeNull();
     expect(el(f).querySelectorAll('.miss').length).toBe(0);
     expect(box(f, 'n').getAttribute('autocomplete')).toBe('off');
-    expect(box(f, 's').getAttribute('autocomplete')).toBe('off');
   });
 });
 
 describe('giving a teacher the class they asked for', () => {
-  it('lists the classes that fit the request first, and a new class starts with what they asked for', async () => {
-    TestBed.configureTestingModule({ imports: [AdminClassesPage], providers: [provideRouter([]), { provide: AdminService, useValue: admin }] });
+  async function page(): Promise<ComponentFixture<AdminClassesPage>> {
+    saved.length = 0;
+    TestBed.configureTestingModule({
+      imports: [AdminClassesPage],
+      providers: [provideRouter([]), { provide: AdminService, useValue: admin }, { provide: Processing, useValue: processing }],
+    });
     const f = TestBed.createComponent(AdminClassesPage);
     for (let i = 0; i < 50 && !f.componentInstance.loaded(); i++) await new Promise((r) => setTimeout(r));
-    const page = f.componentInstance;
+    return f;
+  }
 
-    expect(page.classesFor(teacher).map((c) => c.name)).toEqual(['Class C', 'Class B', 'Class A']);
+  it('lists the classes that fit the request first, and a new class starts with what they asked for', async () => {
+    const f = await page();
+    const p = f.componentInstance;
+    expect(p.classesFor(teacher).map((c) => c.name)).toEqual(['Class C', 'Class B', 'Class A']);
 
-    page.newClassFor(teacher);
-    expect(page.form).toMatchObject({ centerId: 'ctr_test', program: 'Sample Program', level: 'Word', schedule: 'Mon to Fri · 1:00 PM', teacherIds: ['usr_test'] });
+    p.giving.set(teacher);
+    f.detectChanges();
+    const make = (f.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.new-with')!;
+    expect(make.textContent).toBe('+ New class “Group D” with Sample Teacher');
+    make.click();
+    expect(p.form).toMatchObject({ centerId: 'ctr_test', name: 'Group D', program: 'Sample Program', level: 'Word', times: { days: [1, 2, 3, 4, 5], start: '13:00', end: '14:30' }, teacherIds: ['usr_test'] });
+    await p.save();
+    expect(saved).toEqual([{ centerId: 'ctr_test', name: 'Group D', program: 'Sample Program', level: 'Word', schedule: 'Mon to Fri · 1:00–2:30 PM', schoolYear: null, teacherIds: ['usr_test'] }]);
 
     // A program no longer on the list, or no level yet: the administrator chooses.
-    page.newClassFor({ ...teacher, request: { program: 'Old Program', level: null, schedule: null, at: '' } } as AdminStaff);
-    expect(page.form).toMatchObject({ program: '', level: 'Word', schedule: '' });
+    p.newClassFor({ ...teacher, request: { name: null, program: 'Old Program', level: null, schedule: null, at: '' } } as AdminStaff);
+    expect(p.form).toMatchObject({ name: '', program: '', level: 'Word', times: { days: [], start: '', end: '' } });
+  });
+
+  it('a schedule written before in other words stays until the days or the time are changed', async () => {
+    const f = await page();
+    const p = f.componentInstance;
+    const older = { ...cls('C', 'Sample Program', 'Word'), schedule: 'Mon to Fri, after lunch' };
+    const note = () => (f.nativeElement as HTMLElement).querySelector('pl-schedule-field .hint')?.textContent?.trim();
+    const settle = async () => {
+      f.detectChanges();
+      await f.whenStable();
+    };
+    p.edit(older);
+    await settle();
+    expect(note()).toBe('Written before as “Mon to Fri, after lunch”. It stays until you change the days or the time.');
+    await p.save();
+    expect(saved[0].schedule).toBe('Mon to Fri, after lunch');
+
+    p.edit(older);
+    await settle();
+    const start = (f.nativeElement as HTMLElement).querySelector<HTMLInputElement>('[name=start]')!;
+    start.value = '13:00';
+    start.dispatchEvent(new Event('input'));
+    await settle();
+    expect(note()).toBe('Written before as “Mon to Fri, after lunch”. The days and time above replace it.');
+    await p.save();
+    expect(saved[1].schedule).toBe('Mon to Fri · 1:00 PM');
+    // Nothing has to be filled in here, but an end needs a start, and comes after it.
+    p.edit({ ...older, schedule: '' });
+    p.form.times = { days: [], start: '', end: '14:00' };
+    await p.save();
+    expect([saved.length, p.formError()]).toEqual([2, 'Enter the time the class starts.']);
   });
 });
