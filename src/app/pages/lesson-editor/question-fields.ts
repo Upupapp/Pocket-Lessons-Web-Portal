@@ -7,11 +7,14 @@ import {
 import {
   MAX_BLANKS,
   MAX_ITEMS,
+  MAX_SPOTS,
   MIN_ITEMS,
+  Spot,
   blankCount,
   withSentence,
 } from '../../core/boards';
 import { Activity } from '../../core/models';
+import { MediaImage } from '../../shared/media-image';
 
 /**
  * Writing the answer board of a question in the lesson editor: put in order, fill in the blanks, tap the picture, drag
@@ -19,6 +22,7 @@ import { Activity } from '../../core/models';
  */
 @Component({
   selector: 'pl-question-fields',
+  imports: [MediaImage],
   template: `
     @let q = a();
     @switch (q.kind) {
@@ -62,6 +66,30 @@ import { Activity } from '../../core/models';
           @if (q.choices.length < maxItems) { <button type="button" class="link" (click)="addItem()">+ Add an extra word</button> }
         </fieldset>
       }
+      @case ('hotspot') {
+        @if (q.pictureId) {
+          <p class="how">{{ q.spots?.length ? 'A tap inside any circle is right. Click the picture to add a place, up to ' + maxSpots + '.' : 'Click the right place on the picture.' }}</p>
+          <div class="pic" [style.aspect-ratio]="q.pictureRatio || 1" [style.--ratio]="q.pictureRatio || 1" (click)="addSpot($event)">
+            <pl-media-image [mediaId]="q.pictureId" alt="The picture of this question" />
+            @for (s of q.spots ?? []; track $index; let j = $index) { <i class="spot" [style.left.%]="s.x" [style.top.%]="s.y" [style.width.%]="s.r * 2">{{ j + 1 }}</i> }
+          </div>
+          @for (s of q.spots ?? []; track $index; let j = $index) {
+            <div class="row">
+              <span class="no">{{ j + 1 }}</span>
+              <label class="size">Size of the place
+                <select class="select sm" (change)="sizeSpot(j, +val($event))">
+                  @for (z of sizes; track z.r) { <option [value]="z.r" [selected]="z.r === s.r">{{ z.label }}</option> }
+                </select>
+              </label>
+              <button type="button" class="icon" (click)="removeSpot(j)" [attr.aria-label]="'Remove place ' + (j + 1)">✕</button>
+            </div>
+          }
+          <button type="button" class="link" (click)="pictureRemoved.emit()">Remove the picture</button>
+        } @else {
+          <label class="btn btn-ghost btn-sm up"><input type="file" accept="image/*" class="sr-only" (change)="pictureChosen.emit($event)" />+ Add the picture</label>
+          <p class="how">Then click the right place on it. For the child, the whole picture can be tapped.</p>
+        }
+      }
     }
   `,
   styles: `
@@ -80,11 +108,21 @@ import { Activity } from '../../core/models';
     .btn { justify-self: start; }
     .textarea { min-height: 68px; }
     .field { display: grid; gap: 6px; span { font-weight: 700; font-size: 13.5px; } }
+    .how { margin: 0; font-size: 13.5px; color: var(--muted); }
+    .up { cursor: pointer; &:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; } }
+    .pic { position: relative; width: min(100%, 420px, calc(360px * var(--ratio))); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; cursor: crosshair; }
+    .pic pl-media-image { height: 100%; --fit: fill; }
+    .spot { position: absolute; aspect-ratio: 1; transform: translate(-50%, -50%); display: grid; place-items: center; border-radius: 50%; border: 3px solid var(--accent); box-shadow: 0 0 0 2px #fff; background: #ffffff66; color: var(--accent); font: 700 14px/1 var(--font); pointer-events: none; }
+    .size { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 700; }
+    .select.sm { min-height: 34px; padding-block: 4px; font-size: 13.5px; width: auto; max-width: 180px; }
   `,
 })
 export class QuestionFields {
   readonly a = input.required<Activity>();
   readonly changed = output<Partial<Activity>>();
+  /** The picture's file, and "Remove the picture": the editor saves and deletes files. */
+  readonly pictureChosen = output<Event>();
+  readonly pictureRemoved = output<void>();
 
   readonly minItems = MIN_ITEMS;
   readonly maxItems = MAX_ITEMS;
@@ -135,5 +173,33 @@ export class QuestionFields {
       box.focus();
       box.setSelectionRange(left.length, left.length);
     });
+  }
+
+  // ---------- The right places on the picture ----------
+  readonly maxSpots = MAX_SPOTS;
+  readonly sizes = [
+    { r: 8, label: 'Small' },
+    { r: 12, label: 'Medium' },
+    { r: 18, label: 'Large' },
+  ];
+
+  private setSpots(spots: Spot[]): void {
+    this.changed.emit({ spots });
+  }
+
+  addSpot(e: MouseEvent): void {
+    const spots = this.a().spots ?? [];
+    if (spots.length >= MAX_SPOTS) return;
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const pct = (v: number) => Math.round(v * 1000) / 10;
+    this.setSpots([...spots, { x: pct((e.clientX - box.left) / box.width), y: pct((e.clientY - box.top) / box.height), r: spots.at(-1)?.r ?? 12 }]);
+  }
+
+  sizeSpot(i: number, r: number): void {
+    this.setSpots((this.a().spots ?? []).map((s, j) => (j === i ? { ...s, r } : s)));
+  }
+
+  removeSpot(i: number): void {
+    this.setSpots((this.a().spots ?? []).filter((_, j) => j !== i));
   }
 }

@@ -23,20 +23,40 @@ export const BOARD_KINDS = [
     en: 'Fill in the blanks',
     prompt: 'e.g. Piliin ang tamang salita para sa patlang.',
   },
+  {
+    key: 'hotspot',
+    label: 'Tap the picture',
+    fil: 'Hanapin sa larawan',
+    en: 'Find it in the picture',
+    prompt: 'e.g. Nasaan ang pusa? Tapikin ito.',
+  },
 ] as const;
 
 export type BoardKind = (typeof BOARD_KINDS)[number]['key'];
+
+/** A right place on the picture: its middle in percent of the picture's width and height, its radius in percent of the width. */
+export interface Spot {
+  x: number;
+  y: number;
+  r: number;
+}
 
 /** What a board question holds besides its prompt, `choices` and `answer`. */
 export interface BoardParts {
   /** Fill in the blanks and Dropdown: the sentence, with "___" for each blank. */
   sentence?: string;
+  /** Tap the picture: the picture, its width over its height, and the right places (any one of them is right). */
+  pictureId?: string;
+  pictureBytes?: number;
+  pictureRatio?: number;
+  spots?: Spot[];
 }
 
 /** Put in order: the choices, in the right order. Fill in the blanks: each blank's word, then the extra words. */
 export const MIN_ITEMS = 3;
 export const MAX_ITEMS = 6;
 export const MAX_BLANKS = 4;
+export const MAX_SPOTS = 4;
 
 export function boardKind(kind: string | undefined): (typeof BOARD_KINDS)[number] | undefined {
   return BOARD_KINDS.find((b) => b.key === kind);
@@ -81,6 +101,9 @@ export function boardProblem(a: Activity): string {
       if (items.length > MAX_ITEMS) return `At most ${MAX_ITEMS} words`;
       return extra.some((x) => items.slice(0, n).some((y) => same(x, y))) ? 'An extra word is also a right answer' : '';
     }
+    case 'hotspot':
+      if (!a.pictureId) return 'Add the picture';
+      return a.spots?.length ? '' : 'Mark the right place on the picture';
     default:
       return '';
   }
@@ -92,6 +115,8 @@ export function boardProblem(a: Activity): string {
 export interface BoardAnswer {
   /** The item at each place, the word or option in each blank, or the box of each item. */
   put: Record<number, number>;
+  /** Tap the picture: where, in percent. */
+  at?: { x: number; y: number };
 }
 
 export const NO_ANSWER: BoardAnswer = { put: {} };
@@ -108,6 +133,7 @@ export function pieceCount(a: Activity): number {
 
 /** The child has answered all of it, so SURIIN can check it. */
 export function answered(a: Activity, x: BoardAnswer): boolean {
+  if (a.kind === 'hotspot') return !!x.at;
   return Object.keys(x.put).length === pieceCount(a);
 }
 
@@ -122,8 +148,15 @@ export function pieceRight(a: Activity, k: number, v: number | undefined): boole
   }
 }
 
+/** Whether a tap at (x, y) is on one of the right places. Heights count in percent of the width, so a place is round. */
+export function onSpot(a: Pick<Activity, 'spots' | 'pictureRatio'>, at: { x: number; y: number }): boolean {
+  const ratio = a.pictureRatio || 1;
+  return (a.spots ?? []).some((s) => Math.hypot(at.x - s.x, (at.y - s.y) / ratio) <= s.r);
+}
+
 export function boardRight(a: Activity, x: BoardAnswer): boolean {
   if (!answered(a, x)) return false;
+  if (a.kind === 'hotspot') return onSpot(a, x.at!);
   return Array.from({ length: pieceCount(a) }, (_, k) => k).every((k) => pieceRight(a, k, x.put[k]));
 }
 
@@ -134,6 +167,7 @@ export function keepRight(a: Activity, x: BoardAnswer): BoardAnswer {
 
 /** The right answer on the board, shown after the last miss. */
 export function rightAnswer(a: Activity): BoardAnswer {
+  if (a.kind === 'hotspot') return { put: {}, at: a.spots?.[0] && { x: a.spots[0].x, y: a.spots[0].y } };
   const of = (k: number) => {
     return k;
   };
@@ -147,6 +181,8 @@ export function rightText(a: Activity, english = false): string {
       return a.choices.map((c, i) => `${i + 1}) ${c}`).join('  ');
     case 'blank':
       return filledSentence(a.sentence, a.choices);
+    case 'hotspot':
+      return english ? 'in the circle on the picture' : 'nasa bilog sa larawan';
     default:
       return '';
   }
@@ -164,6 +200,10 @@ export function filledSentence(sentence: string | undefined, words: string[]): s
 /** Every board field cleared: what a question of another type starts from. */
 export const NO_PARTS: BoardParts = {
   sentence: undefined,
+  pictureId: undefined,
+  pictureBytes: undefined,
+  pictureRatio: undefined,
+  spots: undefined,
 };
 
 /** A question changed to this type: the words it had are kept where the new type can use them. */
@@ -177,7 +217,14 @@ export function startBoard(kind: BoardKind, a: Activity): Partial<Activity> {
     // The words wait as extra words until the sentence has its blanks.
     case 'blank':
       return { ...base, sentence: blankCount(a.sentence) ? a.sentence : '', choices: blankCount(a.sentence) ? list(blankCount(a.sentence) + 1) : list(1).slice(0, 2) };
+    case 'hotspot':
+      return { ...base, spots: [], ...olderApps('hotspot', {}) };
   }
+}
+
+/** The tap question a phone with an older app shows for a type that has no choices of its own. */
+export function olderApps(kind: BoardKind, parts: BoardParts): Pick<Activity, 'choices' | 'answer'> {
+  return { choices: ['Nakita ko na', 'Hindi pa'], answer: 0 };
 }
 
 /**

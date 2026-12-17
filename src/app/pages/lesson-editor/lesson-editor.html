@@ -250,7 +250,8 @@
                 }
               </fieldset>
               } @else if (isBoard(a)) {
-              <pl-question-fields [a]="a" (changed)="patchActivity(i, $event)" />
+              <pl-question-fields [a]="a" (changed)="patchActivity(i, $event)" (pictureChosen)="onQuestionPicture(a.id, $event)" (pictureRemoved)="removeQuestionPicture(a.id)" />
+              @if (choiceError(); as ce) { @if (ce.id === a.id) { <p class="error-text" role="alert">{{ ce.text }}</p> } }
               } @else {
               <fieldset class="choices">
                 <legend class="label">Choices · tick the right one. A choice can be words, a picture, a sound, or all of them.</legend>

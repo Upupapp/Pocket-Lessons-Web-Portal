@@ -1487,19 +1487,30 @@ export class LessonEditor {
         detail: 'Shrinking the pictures',
         from: event,
         run: async () => {
-          const pages = this.lesson()!.pages;
-          for (let i = 0; i < pages.length; i++) {
-            const p = pages[i];
-            if (!p.pictureId || (p.pictureBytes ?? 0) < 60_000) continue;
-            const blob = await media.get(p.pictureId);
-            if (!blob) continue;
-            const smaller = await shrinkPicture(new File([blob], 'picture', { type: blob.type || 'image/jpeg' }), 560, 0.6);
-            if (smaller.size >= blob.size * 0.9) continue;
+          /** A large picture made smaller, or null when there is nothing to gain. */
+          const smaller = async (x: { pictureId?: string; pictureBytes?: number }) => {
+            if (!x.pictureId || (x.pictureBytes ?? 0) < 60_000) return null;
+            const blob = await media.get(x.pictureId);
+            if (!blob) return null;
+            const small = await shrinkPicture(new File([blob], 'picture', { type: blob.type || 'image/jpeg' }), 560, 0.6);
+            if (small.size >= blob.size * 0.9) return null;
             const id = uid('img');
-            await media.put(id, smaller);
-            const old = p.pictureId;
-            this.patchPage(i, { pictureId: id, pictureBytes: smaller.size });
-            void this.trash.drop(old);
+            await media.put(id, small);
+            return { pictureId: id, pictureBytes: small.size };
+          };
+          const { pages, activities } = this.lesson()!;
+          for (const [i, p] of pages.entries()) {
+            const to = await smaller(p);
+            if (!to) continue;
+            this.patchPage(i, to);
+            void this.trash.drop(p.pictureId);
+          }
+          // The pictures of "Tap the picture" questions: their places are in percent, so they still fit.
+          for (const [i, a] of activities.entries()) {
+            const to = await smaller(a);
+            if (!to) continue;
+            this.patchActivity(i, to);
+            void this.trash.drop(a.pictureId);
           }
         },
         done: () => ({ title: `${formatBytes(before)} → ${formatBytes(this.bytes())}`, detail: 'Pictures shrunk. Recordings are already compressed when you record.' }),
@@ -1792,6 +1803,46 @@ export class LessonEditor {
     if (!r.ok) this.choiceError.set({ id, text: r.error });
   }
 
+  /** The picture of a "Tap the picture" question. Its places are marked again: they belong to the old picture. */
+  async onQuestionPicture(id: string, event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    this.choiceError.set(null);
+    const r = await this.processing.run({
+      title: 'Adding the picture',
+      detail: file.name,
+      from: input.closest('label'),
+      quick: true,
+      errors: 'inline',
+      run: async () => {
+        const blob = await shrinkPicture(file);
+        const size = await createImageBitmap(blob);
+        const ratio = Math.min(10, Math.max(0.1, size.width / size.height));
+        size.close();
+        const pic = uid('img');
+        await media.put(pic, blob);
+        this.setQuestionPicture(id, { pictureId: pic, pictureBytes: blob.size, pictureRatio: Math.round(ratio * 1000) / 1000, spots: [] });
+      },
+      errorText: (err) => (err instanceof ApiError ? `The picture was not saved. ${err.message}` : 'That file could not be used as a picture. Try a JPG or PNG.'),
+    });
+    if (!r.ok) this.choiceError.set({ id, text: r.error });
+  }
+
+  removeQuestionPicture(id: string): void {
+    this.setQuestionPicture(id, { pictureId: undefined, pictureBytes: undefined, pictureRatio: undefined, spots: [] });
+    this.say('Picture removed.', true);
+  }
+
+  private setQuestionPicture(id: string, change: Partial<Activity>): void {
+    const index = this.lesson()!.activities.findIndex((x) => x.id === id);
+    if (index < 0) return;
+    const before = this.lesson()!.activities[index].pictureId;
+    this.patchActivity(index, change);
+    void this.trash.drop(before);
+  }
+
   removeChoicePicture(id: string, choice: number): void {
     this.setChoiceMedia(id, choice, { pictureId: undefined, pictureBytes: undefined });
     this.say(`Picture of choice ${this.letters[choice]} removed.`, true);
@@ -1872,8 +1923,8 @@ export class LessonEditor {
   setActivityKind(index: number, kind: ActivityKind): void {
     const a = this.lesson()!.activities[index];
     if ((a.kind ?? 'choice') === kind) return;
-    // Only choices can be pictures or sounds (Undo brings them back).
-    const files = choiceMediaIds([a]);
+    // Only choices can be pictures or sounds, and only "Tap the picture" has one of its own (Undo brings them back).
+    const files = [...choiceMediaIds([a]), a.pictureId];
     const board = boardKind(kind);
     // These have no words of the teacher's own to take along.
     const bare = ['truefalse', 'hotspot', 'slider'].includes(a.kind ?? '');
@@ -1939,7 +1990,7 @@ export class LessonEditor {
     const at = cur.activities.findIndex((x) => x.id === a.id);
     if (at < 0) return;
     this.patch({ activities: cur.activities.filter((x) => x.id !== a.id) });
-    for (const id of [a.audioId, ...choiceMediaIds([a])]) void this.trash.drop(id);
+    for (const id of [a.audioId, a.pictureId, ...choiceMediaIds([a])]) void this.trash.drop(id);
     this.say(`Question ${at + 1} removed.`, true);
   }
 

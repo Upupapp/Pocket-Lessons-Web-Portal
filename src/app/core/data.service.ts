@@ -92,7 +92,7 @@ export function lessonMediaIds(lesson: Lesson): string[] {
   return [
     ...lesson.pages.flatMap((p) => [p.audioId, p.pictureId]),
     ...setItemsOf(lesson).map((it) => it.audioId),
-    ...lesson.activities.map((a) => a.audioId),
+    ...lesson.activities.flatMap((a) => [a.audioId, a.pictureId]),
     ...choiceMediaIds(lesson.activities),
   ].filter((x): x is string => !!x);
 }
@@ -860,6 +860,7 @@ export class DataService {
     };
     for (const a of lesson.activities) {
       add(a.audioId, a.audioBytes);
+      add(a.pictureId, a.pictureBytes);
       for (const m of a.choiceMedia ?? []) {
         add(m.pictureId, m.pictureBytes);
         add(m.audioId, m.audioBytes);

@@ -12,6 +12,7 @@ import {
   sentencePieces,
 } from '../core/boards';
 import { Activity } from '../core/models';
+import { MediaImage } from './media-image';
 
 /**
  * The answer board of a question in the child preview, as the phone shows it (screens/child_question_board.dart):
@@ -20,6 +21,7 @@ import { Activity } from '../core/models';
  */
 @Component({
   selector: 'pl-question-board',
+  imports: [MediaImage],
   template: `
     @let q = a();
     @switch (q.kind) {
@@ -49,6 +51,16 @@ import { Activity } from '../core/models';
           }
         </div>
       }
+      @case ('hotspot') {
+        <div class="pic" [style.aspect-ratio]="q.pictureRatio || 1" [style.--ratio]="q.pictureRatio || 1" (click)="tapPicture($event)" role="button" [attr.aria-label]="t('Tapikin ang larawan', 'Tap the picture')">
+          @if (q.pictureId) { <pl-media-image [mediaId]="q.pictureId" alt="" /> } @else { <span class="nopic">{{ t('Wala pang larawan', 'No picture yet') }}</span> }
+          @if (shown()) {
+            @for (s of q.spots ?? []; track $index) { <i class="spot" [style.left.%]="s.x" [style.top.%]="s.y" [style.width.%]="s.r * 2"></i> }
+          } @else if (answer().at; as p) {
+            <i class="pin" [class.bad]="feedback() === 'retry'" [style.left.%]="p.x" [style.top.%]="p.y"></i>
+          }
+        </div>
+      }
     }
   `,
   styles: `
@@ -67,6 +79,12 @@ import { Activity } from '../core/models';
     .bank { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * 8); }
     .word { min-height: calc(var(--u) * 44); padding: calc(var(--u) * 6) calc(var(--u) * 14); border: 2px solid var(--line); border-radius: calc(var(--u) * 14); background: #fff; font-weight: 700; font-size: calc(var(--u) * 16); box-shadow: 0 calc(var(--u) * 3) 0 var(--line); }
     .word:disabled { opacity: .3; box-shadow: none; cursor: default; }
+    .pic { position: relative; margin: 0 auto; width: min(100%, calc(var(--u) * 300 * var(--ratio))); border-radius: calc(var(--u) * 14); overflow: hidden; background: #fff; border: 2px solid var(--line); cursor: crosshair; }
+    .pic pl-media-image { height: 100%; --fit: fill; }
+    .nopic { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-weight: 700; }
+    .spot { position: absolute; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; border: calc(var(--u) * 4) solid var(--c-teal); box-shadow: 0 0 0 calc(var(--u) * 3) #fff; }
+    .pin { position: absolute; width: calc(var(--u) * 30); height: calc(var(--u) * 30); transform: translate(-50%, -50%); border-radius: 50%; background: #0b3b5c66; border: calc(var(--u) * 4) solid #fff; box-shadow: 0 0 0 calc(var(--u) * 3) #0b3b5c; }
+    .pin.bad { box-shadow: 0 0 0 calc(var(--u) * 3) #c4553f; background: #c4553f66 !important; border-color: #fff !important; }
   `,
 })
 export class QuestionBoard {
@@ -129,5 +147,12 @@ export class QuestionBoard {
   fillBlank(i: number): void {
     const next = this.firstEmpty(blankCount(this.a().sentence));
     if (next !== undefined) this.put({ ...this.answer().put, [next]: i });
+  }
+
+  // ---------- Tap the picture ----------
+  tapPicture(e: MouseEvent): void {
+    if (this.locked()) return;
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    this.changed.emit({ put: {}, at: { x: ((e.clientX - box.left) / box.width) * 100, y: ((e.clientY - box.top) / box.height) * 100 } });
   }
 }

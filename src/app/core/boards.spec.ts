@@ -8,6 +8,7 @@ import {
   isBoard,
   keepRight,
   mixed,
+  onSpot,
   rightAnswer,
   rightText,
   startBoard,
@@ -15,13 +16,16 @@ import {
 } from './boards';
 import { lessonIssues } from './lesson-checks';
 import { Activity, Lesson } from './models';
+import { lessonMediaIds } from './data.service';
 
 const q = (over: Partial<Activity>): Activity => ({ id: 'a1', prompt: 'Sagutin ito.', choices: [], answer: 0, ...over });
 const order = q({ kind: 'order', choices: ['Nagising', 'Kumain', 'Pumasok'] });
 const blank = q({ kind: 'blank', sentence: 'Si Ana ay ___ sa ___.', choices: ['pumunta', 'paaralan', 'kumain'] });
+const spot = q({ kind: 'hotspot', pictureId: 'img_1', pictureRatio: 2, spots: [{ x: 50, y: 50, r: 10 }], choices: ['Nakita ko na', 'Hindi pa'] });
 const all = [
   order,
   blank,
+  spot,
 ];
 
 describe('answer boards', () => {
@@ -94,5 +98,25 @@ describe('fill in the blanks', () => {
     expect(withSentence(blank, 'Si ___ ay ___ sa ___.', 0).choices).toEqual(['', 'pumunta', 'paaralan', 'kumain']);
     expect(withSentence(blank, 'Si Ana ay ___.').choices).toEqual(['pumunta', 'kumain']);
     expect(withSentence(blank, 'Si Ana ay ___ sa bayan ng ___.').choices).toEqual(blank.choices);
+  });
+});
+
+describe('tap the picture', () => {
+  it('needs a picture and a place on it', () => {
+    expect(boardProblem({ ...spot, pictureId: undefined })).toContain('picture');
+    expect(boardProblem({ ...spot, spots: [] })).toContain('Mark');
+    expect(rightText(spot, true)).toBe('in the circle on the picture');
+  });
+
+  it('has its picture among the lesson’s files', () => {
+    expect(lessonMediaIds({ pages: [], activities: [order, spot] } as unknown as Lesson)).toEqual(['img_1']);
+  });
+
+  it('counts a place as round on a wide picture', () => {
+    expect(onSpot(spot, { x: 59, y: 50 })).toBe(true);
+    expect(onSpot(spot, { x: 61, y: 50 })).toBe(false);
+    // The picture is twice as wide as high: 19% of its height is 9.5% of its width.
+    expect(onSpot(spot, { x: 50, y: 69 })).toBe(true);
+    expect(onSpot(spot, { x: 50, y: 71 })).toBe(false);
   });
 });
