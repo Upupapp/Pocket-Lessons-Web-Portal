@@ -465,7 +465,14 @@ export function describeAudit(e: Pick<AuditEntry, 'action' | 'entity'>): string 
     case 'delete':
       return `Removed ${what}`;
     case 'publish':
+    case 'publish-anyway':
       return `Published ${what}`;
+    case 'send':
+      return `Changed which classes get ${what}`;
+    case 'trash':
+      return `Moved ${what} to the Trash`;
+    case 'restore':
+      return `Restored ${what} from the Trash`;
     default:
       return `${e.action} ${what}`;
   }

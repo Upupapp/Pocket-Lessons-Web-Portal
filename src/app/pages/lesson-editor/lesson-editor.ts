@@ -1,5 +1,4 @@
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { ApiError, apiMode } from '../../core/api';
@@ -38,6 +37,7 @@ import {
   TimerKind,
   formatBytes,
   levelName,
+  noClass,
   plural,
   trueFalseWords,
   uid,
@@ -83,8 +83,9 @@ import { LessonPart, PAGE_KIND_LABEL, affirmOf, asReadingPage, hasParts, isTextP
 import { SUBJECTS, SubjectKey, isSubject, subjectIcon, subjectOf } from '../../core/subjects';
 import { CHECK_LABELS, CheckKey, IF_SKIPPED, Issue, failingChecks, hasStory, lessonIssues, suggestQuestions, suggestSubject, suggestTitle } from '../../core/lesson-checks';
 import { FormDialog } from '../../shared/form-dialog';
-import { requestSummary } from '../../core/class-request';
-import { ClassRequestDialog } from './class-request';
+import { ClassPicker } from '../../shared/class-picker';
+import { ClassRequestDialog } from '../../shared/class-request';
+import { SendDialog } from '../../shared/send-dialog';
 import { MissingPanel, PublishState, UnitRow } from './missing-panel';
 import { RecordAll } from './record-all';
 import { DayField } from '../../shared/day-field';
@@ -113,8 +114,8 @@ function readFlag(key: string): boolean {
   }
 }
 
-/** Fields Undo leaves alone: who the lesson is, where it is published, and its world (set outside the editing). */
-const NOT_UNDONE = ['id', 'status', 'version', 'createdAt', 'updatedAt', 'publishedAt', 'unitId', 'unitIndex', 'kind', 'subject', 'skippedChecks'] as const;
+/** Fields Undo leaves alone: who the lesson is, where it is published and for whom, and its world (set outside the editing). */
+const NOT_UNDONE = ['id', 'status', 'version', 'createdAt', 'updatedAt', 'publishedAt', 'classIds', 'day', 'unitId', 'unitIndex', 'kind', 'subject', 'skippedChecks'] as const;
 
 /** A box the teacher types words into (its own Ctrl+Z, Ctrl+C and Ctrl+V stay the browser's). */
 function isTextBox(el: EventTarget | Element | null): el is HTMLElement {
@@ -141,7 +142,7 @@ function snip(text: string): string {
 
 @Component({
   selector: 'pl-lesson-editor',
-  imports: [FormsModule, DatePipe, RouterLink, VoiceRecorder, MediaImage, LessonPreview, MissingPanel, RecordAll, FormDialog, ClassRequestDialog, BlockEditor, DayField, LanguageField, WordTiming, SongEditor, QuestionFields, Ribbon, NewLesson, TopMore, WaveBg, WaveBand],
+  imports: [FormsModule, RouterLink, VoiceRecorder, MediaImage, LessonPreview, MissingPanel, RecordAll, FormDialog, ClassPicker, ClassRequestDialog, SendDialog, BlockEditor, DayField, LanguageField, WordTiming, SongEditor, QuestionFields, Ribbon, NewLesson, TopMore, WaveBg, WaveBand],
   templateUrl: './lesson-editor.html',
   styleUrls: [
     './lesson-editor.scss',
@@ -933,9 +934,9 @@ export class LessonEditor {
   // ---------- Pop-ups ----------
   readonly detailsOpen = signal(false);
   readonly classesOpen = signal(false);
+  readonly sendOpen = signal(false);
   /** "Ask your administrator": the pop-up for the program, reading level and schedule (class-request.ts). */
   readonly askOpen = signal(false);
-  readonly requestSummary = requestSummary;
 
   /** In a lesson with parts, a numeracy level is set from its own field. */
   setNumeracyLevel(level: string): void {
@@ -1994,13 +1995,11 @@ export class LessonEditor {
     this.say(`Question ${at + 1} removed.`, true);
   }
 
+  /** Published, but its class was removed. */
+  readonly noClass = noClass;
+
   /** The classes this teacher can send to (their own; administrators can choose any). */
   readonly sendable = computed(() => this.data.classes().filter((c) => c.canSend));
-  /** Classes already on the lesson that this teacher cannot change (a colleague's), shown read-only. */
-  readonly othersOnLesson = computed(() => {
-    const ids = this.lesson()?.classIds ?? [];
-    return this.data.classes().filter((c) => !c.canSend && ids.includes(c.id));
-  });
   readonly classNames = computed(() => {
     const ids = this.lesson()?.classIds ?? [];
     return this.data
@@ -2010,11 +2009,16 @@ export class LessonEditor {
       .join(', ');
   });
 
-  toggleClass(id: string): void {
-    const set = new Set(this.lesson()!.classIds ?? []);
-    if (set.has(id)) set.delete(id);
-    else set.add(id);
-    this.patch({ classIds: this.data.classes().map((c) => c.id).filter((c) => set.has(c)) });
+  /** Who gets the lesson, and its day: a draft's place, kept at once. It is not part of the editing, so Undo leaves it. */
+  place(to: Partial<Pick<Lesson, 'classIds' | 'day'>>): void {
+    this.lesson.set({ ...this.lesson()!, ...to, status: 'draft' });
+    this.scheduleSave();
+  }
+
+  /** A published lesson was sent to other classes, as it is: the editor takes over where it goes now. */
+  onSent(): void {
+    const saved = this.data.lesson(this.lesson()!.id);
+    if (saved) this.lesson.update((l) => l && { ...l, classIds: saved.classIds, day: saved.day, skippedChecks: saved.skippedChecks });
   }
 
   /** The lengths a teacher can choose: 5 to 45 minutes (AHA's day on the phone is 20 to 45). */
@@ -2033,17 +2037,22 @@ export class LessonEditor {
 
   // ---------- Save and publish ----------
 
-  /** The classes and the day, in one pop-up; a lesson sent for the first time starts on today. */
+  /**
+   * The classes and the day, in one pop-up; a lesson sent for the first time starts on today. A published lesson is sent
+   * to other classes as it is, without becoming a draft of the next version.
+   */
   openClasses(): void {
     const l = this.lesson();
-    if (l) this.publishDay.set(dayToOffer(l));
+    if (!l) return;
+    if (l.status === 'published') return this.sendOpen.set(true);
+    this.publishDay.set(dayToOffer(l));
     this.classesOpen.set(true);
   }
 
   /** A day chosen in "Send to classes" is kept on the lesson at once. */
   setDay(day: string): void {
     this.publishDay.set(day);
-    this.patch({ day });
+    this.place({ day });
   }
 
   /** Publish asks first: which classes get the lesson, the day it is for, and what is left for later. */
@@ -2081,7 +2090,7 @@ export class LessonEditor {
     if (!this.publishOpen() || this.requiredMissing()) return;
     const skipped: CheckKey[] = this.skipList().map((s) => s.key);
     this.publishOpen.set(false);
-    if (this.lesson()!.day !== this.publishDay()) this.patch({ day: this.publishDay() });
+    if (this.lesson()!.day !== this.publishDay()) this.place({ day: this.publishDay() });
     this.flush();
     const l = this.lesson()!;
     let published: Lesson | undefined;

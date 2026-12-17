@@ -38,6 +38,12 @@ function setItemsOf(lesson: Lesson): SetItem[] {
   return lesson.pages.flatMap((p) => (p.blocks ?? []).flatMap((b) => (b.type === 'set' ? b.items : [])));
 }
 
+/** A lesson on its own, or a whole story unit with its lessons. */
+export interface LessonOrUnit {
+  kind: 'lesson' | 'unit';
+  id: string;
+}
+
 /** One thing in the Trash: a lesson on its own, or a whole unit with its lessons. */
 export interface TrashItem {
   kind: 'lesson' | 'unit';
@@ -750,6 +756,36 @@ export class DataService {
   /** Every picture and recording any of the teacher's lessons uses (those in the Trash too: they can be restored). */
   mediaInUse(): Set<string> {
     return new Set([...this.lessons(), ...this.trashedLessons()].flatMap(lessonMediaIds));
+  }
+
+  // ---------- What a teacher does with a finished lesson or story unit, besides editing it (AHA, 17 December 2026) ----------
+
+  /** The lesson, or the unit's lessons in path order. */
+  lessonsOf(what: LessonOrUnit): Lesson[] {
+    if (what.kind === 'unit') return this.unitLessons(what.id);
+    const l = this.lesson(what.id);
+    return l ? [l] : [];
+  }
+
+  /**
+   * "Send to another class": the classes that get it from now on, without a new version. A draft only keeps them: it
+   * goes there when it is published.
+   */
+  sendToClasses(what: LessonOrUnit, classIds: string[], day?: string): Promise<void> {
+    const place = { classIds, ...(day ? { day } : {}) };
+    return this.act(what, 'classes', place, (l) => ({ ...l, ...place }));
+  }
+
+  /** One of these actions: done on the server, then shown here as the server has it (the browser-only preview does it here). */
+  private async act(what: LessonOrUnit, action: string, body: object, here: (l: Lesson) => Lesson): Promise<void> {
+    let after: Lesson[];
+    if (apiMode) {
+      // What was typed just before goes first.
+      await this.flush();
+      after = (await api.put<{ lessons: Lesson[] }>(`/${what.kind}s/${what.id}/${action}`, body)).lessons;
+    } else after = this.lessonsOf(what).map(here);
+    const changed = new Map(after.map((l) => [l.id, l]));
+    this.saveLessons(this.lessons().map((l) => changed.get(l.id) ?? l));
   }
 
   // ---------- The Trash: lessons wait here for 30 days before they are deleted for good ----------

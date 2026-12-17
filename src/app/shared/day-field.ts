@@ -30,7 +30,7 @@ import { todayPh } from '../core/time';
           This lesson {{ own() }} min@for (o of c.others; track o.id) { + {{ o.title }} {{ o.minutes }} min }
         </p>
         @if (c.over) {
-          <p class="say">More than {{ max }} minutes that day. Choose another day, or publish it anyway.</p>
+          <p class="say">More than {{ max }} minutes that day. Choose another day, or {{ act() }} it anyway.</p>
         } @else if (c.few) {
           <p class="say">Under {{ min }} minutes so far: there is room for another lesson that day.</p>
         }
@@ -72,6 +72,8 @@ export class DayField {
   /** YYYY-MM-DD. */
   readonly day = input.required<string>();
   readonly dayChange = output<string>();
+  /** What the teacher is about to do with it. */
+  readonly act = input<'publish' | 'send'>('publish');
   readonly max = DAY_MAX_MINUTES;
   readonly min = DAY_MIN_MINUTES;
   readonly today = todayPh();

@@ -1,11 +1,11 @@
 import { Component, ElementRef, inject, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { AdminService } from '../../core/admin.service';
-import { requestSummary } from '../../core/class-request';
-import { DataService } from '../../core/data.service';
-import { LEVELS } from '../../core/models';
-import { Processing } from '../../core/processing';
-import { FormDialog } from '../../shared/form-dialog';
+import { AdminService } from '../core/admin.service';
+import { requestSummary } from '../core/class-request';
+import { DataService } from '../core/data.service';
+import { LEVELS } from '../core/models';
+import { Processing } from '../core/processing';
+import { FormDialog } from './form-dialog';
 
 /**
  * "Ask your administrator" for a class: the teacher says the program (from the administrator's list), the reading level

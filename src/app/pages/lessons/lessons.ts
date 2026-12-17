@@ -5,12 +5,13 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { ImportDraft, ImportDraftData } from '../../core/import-draft';
 import { ImportDialog } from '../../shared/import-dialog';
-import { DataService } from '../../core/data.service';
-import { LEVELS, Lesson, LessonPage, Level, PACK_LIMIT_BYTES, TRASH_DAYS, Unit, formatBytes, languageLabel, levelName, plural } from '../../core/models';
+import { DataService, LessonOrUnit } from '../../core/data.service';
+import { LEVELS, Lesson, LessonPage, Level, PACK_LIMIT_BYTES, TRASH_DAYS, Unit, formatBytes, languageLabel, levelName, noClass, plural } from '../../core/models';
 import { lessonIssues } from '../../core/lesson-checks';
 import { needsVoice } from '../../core/lesson-parts';
 import { SUBJECTS, SubjectTheme, subjectIcon, subjectOf } from '../../core/subjects';
 import { isActivityPage } from '../../core/play-order';
+import { SendDialog } from '../../shared/send-dialog';
 import { TrashPanel } from './trash-panel';
 
 /** The colours of a card whose lesson has no subject yet: quiet greys (the card asks for a subject). */
@@ -30,7 +31,7 @@ type Filter = 'all' | 'draft' | 'published';
 /** Lesson library (WEB-05). */
 @Component({
   selector: 'pl-lessons',
-  imports: [RouterLink, FormsModule, DatePipe, ImportDialog, TrashPanel],
+  imports: [RouterLink, FormsModule, DatePipe, ImportDialog, SendDialog, TrashPanel],
   template: `
     <div class="page-head">
       <div>
@@ -57,6 +58,10 @@ type Filter = 'all' | 'draft' | 'published';
 
     @if (trashOpen()) {
       <pl-trash-panel (closed)="trashOpen.set(false)" (restored)="clearMessage()" />
+    }
+
+    @if (sending(); as what) {
+      <pl-send-dialog [what]="what" (closed)="sending.set(null)" />
     }
 
     <!-- "Moved to the Trash", with Undo, at the bottom of the page: in the browser's top layer, above the footer. -->
@@ -122,6 +127,10 @@ type Filter = 'all' | 'draft' | 'published';
                     <a class="need" [routerLink]="['/edit', u.lessons[0]?.id]">Choose a subject</a>
                   }
                   <span>{{ plural(u.lessons.length, 'circle') }}@if (u.pages) { · {{ u.recorded }} of {{ plural(u.pages, 'reading page') }} recorded } · {{ u.published }} published</span>
+                  @if (u.noClass) {
+                    <!-- Their class was removed: the unit can go to another one. -->
+                    <button type="button" class="need" (click)="sending.set({ kind: 'unit', id: u.unit.id })">No class: send to a class</button>
+                  }
                 </p>
                 <div class="meter"><span [style.width.%]="u.pages ? (u.recorded / u.pages) * 100 : 0"></span></div>
                 <ol class="trail">
@@ -191,6 +200,9 @@ type Filter = 'all' | 'draft' | 'published';
                     @if (l.status === 'published' && (l.skippedChecks ?? []).length) {
                       <span class="lc-pill warn"><b aria-hidden="true">!</b>{{ missing(l) }} missing</span>
                     }
+                    @if (noClass(l)) {
+                      <span class="lc-pill warn"><b aria-hidden="true">!</b>No class</span>
+                    }
                     <span class="lc-pill lang">{{ langOf(l.language) }}</span>
                   </div>
                   <h2 class="lc-title"><a class="stretch" [routerLink]="['/edit', l.id]">{{ l.title || 'Untitled lesson' }}</a></h2>
@@ -213,6 +225,10 @@ type Filter = 'all' | 'draft' | 'published';
                   <p class="lc-world" [title]="w.world"><span>{{ subjectName(l.subject) }}</span></p>
                 } @else {
                   <p class="lc-world"><span class="need">Choose a subject</span></p>
+                }
+                @if (noClass(l)) {
+                  <!-- Its class was removed: one press sends it to another. -->
+                  <button type="button" class="need lc-send" (click)="sending.set({ kind: 'lesson', id: l.id })" [attr.aria-label]="'Send ' + (l.title || 'Untitled lesson') + ' to a class'">Send to a class</button>
                 }
                 <div class="lc-stats" [style.--n]="st.length">
                   @for (x of st; track x.label) {
@@ -292,6 +308,11 @@ type Filter = 'all' | 'draft' | 'published';
       display: inline-block; padding: 3px 10px; border-radius: 999px; background: var(--warn-bg); color: var(--warn); border: 1px solid #efd99a;
       font: 700 12px var(--font); letter-spacing: 0; text-transform: none; text-decoration: none;
     }
+    button.need { cursor: pointer; }
+    button.need:hover { border-color: currentColor; }
+    button.need:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    /* Above the title link's cover, so it does its own thing. */
+    .lc-send { position: relative; z-index: 2; align-self: center; padding: 5px 14px; font-size: 13px; }
 
     /* ---------- A lesson card ---------- */
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 24px 18px; padding-bottom: 6px; }
@@ -473,6 +494,8 @@ type Filter = 'all' | 'draft' | 'published';
       .lc-trash::after { content: ""; position: absolute; inset: -8px; border-radius: 50%; }
       .u-trash { position: relative; }
       .u-trash::after { content: ""; position: absolute; inset: -6px; border-radius: 999px; }
+      button.need { position: relative; }
+      button.need::after { content: ""; position: absolute; inset: -10px 0; border-radius: 999px; }
     }
     @media (pointer: coarse) and (max-width: 599px) { .u-trash { position: absolute; } }
   `,
@@ -542,6 +565,7 @@ export class Lessons {
           pages: lessons.reduce((s, l) => s + this.voicePages(l.pages), 0),
           recorded: lessons.reduce((s, l) => s + this.recorded(l.pages), 0),
           published: lessons.filter((l) => l.status === 'published').length,
+          noClass: lessons.some(noClass),
         };
       });
   });
@@ -614,10 +638,15 @@ export class Lessons {
 
   /** Parts left for later in a lesson published with "Publish anyway". */
   missing(l: Lesson): number {
-    return lessonIssues(l, this.data.packBytes(l), true, this.data.dayMinutes(l)).length;
+    return lessonIssues(l, this.data.packBytes(l), true, this.data.dayMinutes(l)).filter((i) => !i.required).length;
   }
 
+  readonly noClass = noClass;
+  /** The lesson or unit in the "Send to another class" pop-up. */
+  readonly sending = signal<LessonOrUnit | null>(null);
+
   stateLabel(l: Lesson): string {
+    if (noClass(l)) return 'No class';
     if (l.status === 'published') return (l.skippedChecks ?? []).length ? `Published · ${this.missing(l)} missing` : 'Published';
     if (this.isRecorded(l)) return 'Recorded';
     return `${this.recorded(l.pages)}/${this.voicePages(l.pages)} recorded`;

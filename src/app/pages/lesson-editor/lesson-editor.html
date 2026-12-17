@@ -41,6 +41,9 @@
     <span class="tb-state">
       @if (l.status === 'published') {
         <span class="pill pill-teal">Published · v{{ l.version }}</span>
+        @if (noClass(l)) {
+          <button type="button" class="pill pill-sun tb-send" (click)="openClasses()" title="Its class was removed. Send it to another one.">No class</button>
+        }
       } @else if (l.publishedAt) {
         <span class="pill pill-sun">Draft of v{{ l.version + 1 }}</span>
       } @else {
@@ -68,7 +71,7 @@
       <button type="button" class="btn btn-primary btn-sm" (click)="publishNow($event)" [disabled]="publishState() === 'published'">{{ publishLabel() }}</button>
       <!-- Phones: Pages, Phone, Play from start, Undo and Redo move into this sheet, so the top bar is one row. -->
       <pl-top-more
-        [status]="(l.status === 'published' ? 'Published · v' + l.version : l.publishedAt ? 'Draft of v' + (l.version + 1) : 'Draft') + (savedText() ? ' · ' + savedText() : '')"
+        [status]="(l.status === 'published' ? 'Published · v' + l.version + (noClass(l) ? ' · No class' : '') : l.publishedAt ? 'Draft of v' + (l.version + 1) : 'Draft') + (savedText() ? ' · ' + savedText() : '')"
         [canPlay]="!!l.pages.length"
         [canUndo]="history.canUndo()"
         [canRedo]="history.canRedo()"
@@ -730,33 +733,14 @@
     <pl-class-request (closed)="askOpen.set(false)" />
   }
 
+  @if (sendOpen()) {
+    <pl-send-dialog [what]="{ kind: 'lesson', id: l.id }" (sent)="onSent()" (closed)="sendOpen.set(false)" />
+  }
+
   @if (classesOpen()) {
     <pl-form-dialog #classesDlg title="Send to classes" lead="Only children in these classes get the lesson on their family phones." (closed)="classesOpen.set(false)">
       <div id="sec-classes">
-        @if (sendable().length) {
-          <div class="class-list">
-            @for (c of sendable(); track c.id) {
-              <label class="class-row" [class.on]="(l.classIds ?? []).includes(c.id)">
-                <input type="checkbox" [checked]="(l.classIds ?? []).includes(c.id)" (change)="toggleClass(c.id)" />
-                <span class="class-text">
-                  <strong>{{ c.name }}</strong>
-                  <span class="small muted">{{ c.program }} · {{ c.level }} · {{ c.children }} {{ c.children === 1 ? 'child' : 'children' }}</span>
-                </span>
-              </label>
-            }
-          </div>
-        } @else {
-          <p class="small muted">You have no classes yet. Ask your administrator for one: say the program, reading level and schedule you need.</p>
-          @if (settings().classRequestedAt; as at) {
-            <p class="small asked">Asked your administrator on {{ at | date: 'd MMM' }}{{ requestSummary(settings().classRequest) ? ': ' + requestSummary(settings().classRequest) : '' }}.</p>
-            <button type="button" class="btn btn-ghost btn-sm" (click)="fix({ id: 'class', check: 'class', required: true, where: '', what: '', target: '', fix: 'ask-admin' }, $event)">Change your request</button>
-          } @else {
-            <button type="button" class="btn btn-ghost btn-sm" (click)="fix({ id: 'class', check: 'class', required: true, where: '', what: '', target: '', fix: 'ask-admin' }, $event)">Ask your administrator</button>
-          }
-        }
-        @for (c of othersOnLesson(); track c.id) {
-          <p class="small muted">Also sent to {{ c.name }}{{ c.teacherName ? ' (' + c.teacherName + '’s class)' : '' }}.</p>
-        }
+        <pl-class-picker [picked]="l.classIds ?? []" (pickedChange)="place({ classIds: $event })" (ask)="askOpen.set(true)" />
       </div>
       @if ((l.classIds ?? []).length) {
         <!-- The day the lesson is for, and each class's minutes that day (Plan 12; AHA's 20 to 45 a day). -->

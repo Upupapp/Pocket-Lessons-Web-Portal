@@ -455,6 +455,9 @@ export interface Lesson {
   trashedAt?: string;
 }
 
+/** Published, but in no class: its class was removed. No family phone has it until it is sent to another one. */
+export const noClass = (l: Pick<Lesson, 'status' | 'classIds'>): boolean => l.status === 'published' && !l.classIds?.length;
+
 /** Time to answer a part's activities, or a break the child waits through (a dance, a stretch). */
 export type TimerKind = 'answer' | 'break';
 /** Time to answer, when the time is up: the child may finish, or the lesson goes on to the next part. */

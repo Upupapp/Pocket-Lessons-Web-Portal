@@ -27,6 +27,7 @@
   &::placeholder { color: var(--faint, #9aa59f); font-weight: 400; }
 }
 .tb-state { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.tb-send { border: 0; cursor: pointer; &:hover { text-decoration: underline; } &:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; } }
 .tb-unit { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .tb-unit a {
   width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; text-decoration: none; font-size: 12.5px; font-weight: 700;
@@ -214,15 +215,6 @@
   button { width: 22px; height: 22px; border-radius: 50%; border: 0; background: rgba(20, 27, 24, .08); color: inherit; cursor: pointer; font-size: 11px; }
 }
 .rw-add { display: flex; gap: 8px; max-width: 420px; }
-.class-list { display: grid; gap: 8px; margin: 4px 0 8px; }
-.class-row {
-  display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--white); cursor: pointer;
-  input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--accent); flex: none; }
-  &.on { border-color: var(--accent); background: var(--accent-tint, var(--mint)); }
-  &:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
-}
-.class-text { display: grid; gap: 2px; min-width: 0; }
-.asked { color: var(--good); font-weight: 700; }
 .day-part { margin: 12px 0 4px; }
 .skip-list { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 10px; }
 .skip-list li { padding: 10px 12px; border-radius: 10px; background: var(--warn-bg, #fbf3dc); }

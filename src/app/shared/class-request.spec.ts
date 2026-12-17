@@ -1,10 +1,10 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { AdminService } from '../../core/admin.service';
-import { ClassRequest } from '../../core/class-request';
-import { DataService, TeacherSettings } from '../../core/data.service';
-import { Processing, ProcessOptions } from '../../core/processing';
+import { AdminService } from '../core/admin.service';
+import { ClassRequest } from '../core/class-request';
+import { DataService, TeacherSettings } from '../core/data.service';
+import { Processing, ProcessOptions } from '../core/processing';
 import { ClassRequestDialog } from './class-request';
 
 // Made-up programs and a stand-in for the server: the test never reaches one.

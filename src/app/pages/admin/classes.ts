@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AdminCenter, AdminClass, AdminStaff, Program, SchoolYear, programChoices } from '../../core/admin-models';
 import { AdminService, adminError } from '../../core/admin.service';
-import { LEVELS, uid } from '../../core/models';
+import { LEVELS, plural, uid } from '../../core/models';
 import { Processing } from '../../core/processing';
 import { ClassRequest, requestFit, requestSummary } from '../../core/class-request';
 import { FormDialog } from '../../shared/form-dialog';
@@ -483,7 +483,7 @@ export class AdminClassesPage {
   async remove(c: AdminClass, event?: Event): Promise<void> {
     const ok = await this.confirm.ask({
       title: `Remove ${c.name}?`,
-      detail: `${c.center}. Its ${c.children} children leave this class; their other classes and records stay.`,
+      detail: `${c.center}. Its ${plural(c.children, 'child leaves', 'children leave')} this class; their other classes and records stay. Lessons sent to it stay with their teachers, who can send them to another class.`,
       action: 'Remove class',
     });
     if (!ok) return;
