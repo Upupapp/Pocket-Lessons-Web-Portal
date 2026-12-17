@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LessonPage } from './models';
-import { lessonTodo, todoKey } from './todo';
+import { lessonTodo, todoKey, todoParts } from './todo';
 
 // Made-up pages (not from any real lesson), in the shape of a lesson built from an AHA-style worksheet.
 const pages: LessonPage[] = [
@@ -24,6 +24,15 @@ describe('the To-Do List and the parts it names (as on the phone)', () => {
     expect(todoKey('Bata  Break!')).toBe(todoKey('Bata Break'));
     expect(todoKey('Kwentalakayan')).not.toBe(todoKey('Bata Break'));
     expect(todoKey('')).toBe('');
+  });
+
+  it('shows the teacher which part ticks a line: the one they chose, or the one the line names', () => {
+    const sections = ['Magic Word', '#OOTD', 'Pabaong Ensayo'];
+    expect(todoParts({ items: ['Magic Word', 'Output of the Day', 'Maglaro'] }, sections)).toEqual(['Magic Word', '', '']);
+    // Chosen by the teacher; "" is a line for no part, also when its words name one.
+    expect(todoParts({ items: ['Mga salita', 'Magic Word'], parts: ['Magic Word', ''] }, sections)).toEqual(['Magic Word', '']);
+    // A part that is no longer in the lesson.
+    expect(todoParts({ items: ['Kuwento'], parts: ['Bata Break'] }, sections)).toEqual(['']);
   });
 
   it('finds the lesson’s first To-Do List and the lines naming each part', () => {

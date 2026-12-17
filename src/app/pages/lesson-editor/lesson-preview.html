@@ -115,7 +115,7 @@
                 }
                 @if (cardTodo(); as ct) {
                   @for (k of [pc.section + ':' + index() + ':' + run()]; track k) {
-                    <pl-part-todo [lines]="ct.lines" [title]="ct.title" [run]="ct.run" [ready]="ct.ready" [now]="ct.now" (toggle)="onCardTick($event)" />
+                    <pl-part-todo [lines]="ct.lines" [title]="ct.title" [run]="ct.run" [ready]="ct.ready" [now]="ct.now" [english]="english()" (toggle)="onCardTick($event)" />
                   }
                 }
                 <pl-guide [pose]="guidePose()" [size]="cardTodo() ? 84 : 118" [height]="cardTodo() ? 'calc(var(--u) * 84)' : 'calc(var(--u) * 118)'" />
@@ -221,7 +221,18 @@
                    every way of answering tried in an activity preview. -->
               @for (key of [p.id + ':' + (shownSet()?.answer ?? '') + ':' + run()]; track key) {
                 @if (shownSet(); as s) {
-                 @if (writesOnPhone(s)) {
+                 @if (writesOnPhone(s) && isTask(s.kind)) {
+                  <!-- A Check-in, a Self-Rating, an answer in the child's own words, a Speaking Task or a Role-Play. -->
+                  <pl-child-tasks
+                    [block]="s"
+                    [english]="english()"
+                    [saved]="ownDone()[p.id] ?? null"
+                    [canBack]="canBack()"
+                    (back)="back()"
+                    (doneIn)="onOwnDone(p, $event)"
+                    (finished)="next()"
+                  />
+                 } @else if (writesOnPhone(s)) {
                   <!-- In the child's own words: read and checked by the teacher, never marked by the phone. -->
                   <pl-child-own
                     [block]="s"
@@ -283,7 +294,7 @@
                       <pl-guide [pose]="guidePose()" [size]="50" height="calc(var(--u) * 50)" />
                     </div>
                     <!-- The lists answer the child's taps; what the child did stays when they come back to the page. -->
-                    <pl-child-page [page]="p" [size]="blockSize()" [saved]="blockSaved(p)" (progress)="onBlockProgress(p, $event)" />
+                    <pl-child-page [page]="p" [size]="blockSize()" [saved]="blockSaved(p)" [english]="english()" (progress)="onBlockProgress(p, $event)" />
                   </div>
                   <div class="foot bk-foot">
                     @if (canBack()) { <ng-container [ngTemplateOutlet]="balik" /> }
@@ -383,7 +394,13 @@
             } @else if (onActivity(); as a) {
               <!-- While the guide has its moment after SURIIN (guide-moment.ts) taps wait, and the sheet comes after. -->
               <div class="body" [attr.inert]="moment() ? '' : null">
-                <p class="kicker">{{ isCheckpoint() ? t('Tanong ', 'Question ') + (step()!.n + 1) + t(' ng ', ' of ') + questionCount() : boardKind(a.kind) ? t(boardKind(a.kind)!.fil, boardKind(a.kind)!.en) : a.kind === 'match' ? t('Itugma', 'Match the pairs') : a.kind === 'truefalse' ? t('Tama o mali?', 'True or false?') : t('Pakinggan at piliin', 'Listen and choose') }}</p>
+                @if (partSet(); as ps) {
+                  <!-- A question inside a part: the activity it belongs to, and which one this is. -->
+                  <p class="kicker in-part">{{ ps.title }} · {{ asked().n }}/{{ asked().of }}</p>
+                  @if (ps.instruction) { <p class="q-instr">{{ ps.instruction }}</p> }
+                } @else {
+                  <p class="kicker">{{ isCheckpoint() ? t('Tanong ', 'Question ') + asked().n + t(' ng ', ' of ') + asked().of : howTo(a) }}</p>
+                }
                 <div class="ask">
                   <pl-guide [pose]="guidePose()" [size]="76" height="calc(var(--u) * 76)" [hops]="false" [style.visibility]="flying() ? 'hidden' : null" />
                   <div class="bubble q">
@@ -393,8 +410,10 @@
                     <span>{{ a.prompt || 'Tanong' }}</span>
                   </div>
                 </div>
+                @if (looksAtPicture(a) && a.pictureId) { <div class="q-look" [style.aspect-ratio]="a.pictureRatio || 1.5"><pl-media-image [mediaId]="a.pictureId" alt="" /></div> }
+                @if ((partSet() || isCheckpoint()) && a.kind && a.kind !== 'choice') { <p class="q-how">{{ howTo(a) }}</p> }
                 @if (isBoard(a)) {
-                  <pl-question-board [a]="a" [answer]="board()" [feedback]="feedback()" [locked]="!!moment() || feedback() === 'good' || feedback() === 'reveal'" [english]="english()" (changed)="onBoard(a, $event)" />
+                  <pl-question-board [a]="a" [answer]="board()" [feedback]="feedback()" [locked]="!!moment() || feedback() === 'good' || feedback() === 'reveal'" [english]="english()" (changed)="onBoard(a, $event)" (said)="sayChoice($event)" />
                 } @else if (a.kind === 'match') {
                   <!-- Matching: tap a word on the left, then its partner on the right; the number shows the pair. -->
                   <div class="match">
@@ -407,8 +426,11 @@
                     </div>
                     <div class="col">
                       @for (r of matchOrder(); track r) {
-                        <button type="button" class="choice" [class]="matchState('right', r)" (click)="pickRight(r)">
-                          <b>{{ leftFor(r) === null ? '' : leftFor(r)! + 1 }}</b><span>{{ (a.pairs ?? [])[r]?.right || '…' }}</span>
+                        @let pr = (a.pairs ?? [])[r];
+                        <button type="button" class="choice" [class]="matchState('right', r)" [class.has-pic]="!!pr?.pictureId" (click)="pickRight(r)" [attr.aria-label]="pr?.pictureId ? pr.right : null">
+                          <b>{{ leftFor(r) === null ? '' : leftFor(r)! + 1 }}</b>
+                          <!-- A picture alone: its name would give the pair away. -->
+                          @if (pr?.pictureId) { <i class="c-pic"><pl-media-image [mediaId]="pr.pictureId!" alt="" /></i> } @else { <span>{{ pr?.right || '…' }}</span> }
                         </button>
                       }
                     </div>
@@ -444,7 +466,7 @@
                   } @else if (fb === 'retry') {
                     <div class="sheet-head">
                       <span class="badge">?</span>
-                      <div><strong>{{ t('Halos na! Subukan ulit.', 'Almost! Try again.') }}</strong><span>{{ isBoard(a) ? t('Pakinggan muli ang tanong at ayusin ang sagot.', 'Listen again and fix your answer.') : t('Pakinggan muli ang tanong, saka pumili.', 'Listen to the question again, then choose.') }}</span></div>
+                      <div><strong>{{ t('Halos na! Subukan ulit.', 'Almost! Try again.') }}</strong><span>{{ tryLine(a) }}</span></div>
                     </div>
                     <button type="button" class="cta" (click)="tryAgain()">{{ t('SUBUKAN ULIT', 'TRY AGAIN') }}</button>
                   } @else {

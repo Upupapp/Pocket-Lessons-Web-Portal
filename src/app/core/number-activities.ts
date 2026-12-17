@@ -1,3 +1,4 @@
+import { FORMAT_KINDS, FormatKind, isFormat, newFormatSet, nextFormat } from './child-tasks';
 import { AnswerType, Block, SetBlock, SetItem, SetKind } from './models';
 import { englishWords, filipinoWords } from './number-words';
 import { isOwn } from './own-words';
@@ -46,6 +47,7 @@ export const KINDS: KindInfo[] = [
   { key: 'share', label: 'Fair Sharing', fil: 'Hatian nang Pantay', hint: 'Share things equally on plates. How many each?', levels: 'Division', icon: 'candy', answer: 'choice', instruction: 'Hatiin nang pantay. Ilan ang bawat isa?', minutes: [10, 15] },
   { key: 'story', label: 'Word Problems Read Aloud', fil: 'Kuwentong Problema', hint: 'A short story in your voice, answered on a number pad.', levels: 'Word Problem', icon: 'open-book', answer: 'number', instruction: 'Pakinggan ang kuwento. Isulat ang sagot.' },
   ...TARL_KINDS,
+  ...FORMAT_KINDS,
   { key: 'practice', label: 'Quick Practice', fil: 'Quick Practice', hint: 'Type pad, word tiles or choices, checked against your answer key.', levels: 'All levels', icon: 'memo', answer: 'number', instruction: '' },
 ];
 
@@ -83,8 +85,8 @@ export const AHA_GUIDES: { name: string; levels: AhaLevel[] }[] = [
   },
 ];
 
-/** The number activities that are not in AHA's guides. */
-export const OTHER_KINDS: KindInfo[] = KINDS.filter((k) => k.key !== 'practice' && !AHA_GUIDES.some((g) => g.levels.some((l) => l.kinds.includes(k))));
+/** The number activities that are not in AHA's guides (nor in its lesson format, core/child-tasks.ts). */
+export const OTHER_KINDS: KindInfo[] = KINDS.filter((k) => k.key !== 'practice' && !isFormat(k.key) && !AHA_GUIDES.some((g) => g.levels.some((l) => l.kinds.includes(k))));
 
 export function kindInfo(kind: SetKind | undefined): KindInfo {
   return KINDS.find((k) => k.key === (kind ?? 'practice')) ?? KINDS[KINDS.length - 1];
@@ -226,7 +228,7 @@ function clamp(n: number, lo: number, hi: number): number {
 }
 
 /** Starting items for a new activity of a kind: made-up numbers the teacher changes. */
-const STARTERS: Record<Exclude<SetKind, 'practice' | 'story' | TarlKind>, Partial<SetItem>[]> = {
+const STARTERS: Record<Exclude<SetKind, 'practice' | 'story' | TarlKind | FormatKind>, Partial<SetItem>[]> = {
   count: [{ count: 3, icon: 'mango' }, { count: 5, icon: 'bird' }, { count: 7, icon: 'candy' }],
   hear: [{ answer: '12' }, { answer: '34' }, { answer: '58' }],
   bundles: [{ answer: '23' }, { answer: '34' }, { answer: '41' }],
@@ -238,6 +240,7 @@ const STARTERS: Record<Exclude<SetKind, 'practice' | 'story' | TarlKind>, Partia
 /** A new activity of a kind, ready to change: its name, top line, way of answering and three starter items. */
 export function newKindSet(kind: SetKind, english = false): SetBlock {
   const info = kindInfo(kind);
+  if (isFormat(kind)) return newFormatSet(kind, english);
   if (isTarl(kind)) {
     const own = english && info.en ? info.en : { title: info.fil, instruction: info.instruction };
     // The talking and writing activities are read by the teacher, not marked by the phone (core/own-words.ts).
@@ -258,6 +261,7 @@ export function nextItem(set: SetBlock, english = false): SetItem {
   const kind = set.kind ?? 'practice';
   const last = set.items[set.items.length - 1];
   const n = (last?.n ?? 0) + 1;
+  if (isFormat(kind)) return nextFormat(kind, set.items, n);
   if (isTarl(kind)) return nextTarl(kind, last, n, english);
   if (kind === 'practice' || kind === 'story') return { n, prompt: '', answer: '' };
   const { audioId, audioBytes, audioSeconds, ...copy } = last ?? ({} as SetItem);

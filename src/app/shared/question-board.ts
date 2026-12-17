@@ -8,16 +8,19 @@ import {
 import {
   BoardAnswer,
   blankCount,
+  choiceName,
+  inLine,
   mixed,
   pieceRight,
   sentencePieces,
 } from '../core/boards';
+import { choiceMediaOf } from '../core/choices';
 import { Activity } from '../core/models';
 import { MediaImage } from './media-image';
 
 /**
  * The answer board of a question in the child preview, as the phone shows it (screens/child_question_board.dart):
- * put in order, fill in the blanks, tap the picture, drag and drop, dropdown and slider. It only shows and changes
+ * Multiple Select, put in order, fill in the blanks, tap the picture, drag and drop, dropdown and slider. It only shows and changes
  * the child's answer; SURIIN, the tries and the answer sheet stay with the preview.
  */
 @Component({
@@ -26,7 +29,35 @@ import { MediaImage } from './media-image';
   template: `
     @let q = a();
     @switch (q.kind) {
+      @case ('multi') {
+        <!-- Every right choice gets a tick; how many there are is not told. -->
+        <div class="many" [class.two]="twoColumns()">
+          @for (c of q.choices; track $index; let i = $index) {
+            @let cm = choiceMediaOf(q, i);
+            @let on = answer().put[i] !== undefined;
+            <button type="button" class="tile" role="checkbox" [class]="stateOf(on ? i : null)" [class.rich]="cm.pictureId || cm.audioId" [class.dim]="shown() && !on" [attr.aria-checked]="on" [attr.aria-label]="choiceName(q, i)" (click)="tick(i)">
+              <i class="box-t"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12.5l4 4 8-8.5" /></svg></i>
+              @if (cm.pictureId) { <span class="t-pic"><pl-media-image [mediaId]="cm.pictureId" alt="" /></span> }
+              @if (cm.audioId) { <span class="t-snd"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg></span> }
+              @if (c || !(cm.pictureId || cm.audioId)) { <span>{{ c || '…' }}</span> }
+            </button>
+          }
+        </div>
+      }
       @case ('order') {
+        @if (inLine(q)) {
+          <!-- Words that make a sentence: they line up as the child taps them; a tap on one in the line takes it out. -->
+          <div class="line" [attr.aria-label]="t('Ang pangungusap', 'The sentence')">
+            @for (p of places(); track p) {
+              @if (answer().put[p] !== undefined) {
+                <button type="button" class="word" [class]="stateOf(p)" (click)="clear(p)">{{ q.choices[answer().put[p]] }}</button>
+              } @else { <i></i> }
+            }
+          </div>
+          <div class="bank">
+            @for (i of order(); track i) { <button type="button" class="word" [disabled]="placeOf(i) !== null" (click)="tapItem(i)">{{ q.choices[i] || '…' }}</button> }
+          </div>
+        } @else {
         <!-- Tap the items one by one: each takes the next number; a tap on a numbered one takes its number away. -->
         <div class="list">
           @for (i of order(); track i) {
@@ -36,6 +67,7 @@ import { MediaImage } from './media-image';
             </button>
           }
         </div>
+        }
       }
       @case ('blank') {
         <p class="sentence">
@@ -121,6 +153,27 @@ import { MediaImage } from './media-image';
     .tile b { flex: none; width: calc(var(--u) * 30); height: calc(var(--u) * 30); border-radius: 50%; display: grid; place-items: center; background: var(--c-teal); color: var(--c-on, #fff); font-size: calc(var(--u) * 15); }
     .tile b.none { background: #fff; border: 2px dashed var(--line); }
     .tile.put { border-color: #8cc7e8; background: #eef7fc; }
+    /* Multiple Select */
+    .many { display: grid; gap: calc(var(--u) * 9); }
+    .many.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .many .tile > span { font-family: var(--c-title, var(--font)); min-width: 0; overflow-wrap: anywhere; }
+    .many .tile.dim { opacity: .5; }
+    .box-t { flex: none; width: calc(var(--u) * 26); height: calc(var(--u) * 26); display: grid; place-items: center; border-radius: calc(var(--u) * 8); border: 2px solid var(--line); background: #fff; }
+    .box-t svg { width: calc(var(--u) * 18); height: calc(var(--u) * 18); fill: none; stroke: transparent; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+    .put .box-t { background: #0b3b5c; border-color: #0b3b5c; }
+    .good .box-t { background: var(--c-teal); border-color: var(--c-teal); }
+    .bad .box-t { background: #c4553f; border-color: #c4553f; }
+    :is(.put, .good, .bad) .box-t svg { stroke: #fff; }
+    .tile.rich { position: relative; flex-direction: column; justify-content: center; text-align: center; min-height: calc(var(--u) * 112); }
+    .rich .box-t { position: absolute; top: calc(var(--u) * 6); left: calc(var(--u) * 6); z-index: 1; }
+    .t-pic { display: block; width: 100%; height: calc(var(--u) * 84); border-radius: calc(var(--u) * 10); overflow: hidden; --fit: contain; }
+    .t-pic pl-media-image { height: 100%; }
+    .t-snd { display: grid; place-items: center; width: calc(var(--u) * 46); height: calc(var(--u) * 46); border-radius: 50%; background: #8cc7e8; color: #0b3b5c; }
+    .t-snd svg { width: 56%; height: 56%; }
+    /* A sentence built word by word */
+    .line { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--u) * 7); margin-bottom: calc(var(--u) * 16); padding: calc(var(--u) * 12); border-radius: calc(var(--u) * 16); background: #fff; border: 2px solid var(--line); }
+    .line i { width: calc(var(--u) * 52); height: calc(var(--u) * 40); border-bottom: 3px dashed #8cc7e8; }
+    .line .put { border-color: #8cc7e8; background: #eef7fc; }
     .good { border-color: var(--c-teal) !important; background: var(--mint) !important; }
     .bad { border-color: #e9a99d !important; background: #fdf0ec !important; }
     .sentence { margin: 0 0 calc(var(--u) * 14); padding: calc(var(--u) * 12); border-radius: calc(var(--u) * 16); background: #fff; font: 700 calc(var(--u) * 18)/2.1 var(--c-title, var(--font)); color: var(--ink); white-space: pre-wrap; }
@@ -162,6 +215,11 @@ export class QuestionBoard {
   readonly locked = input(false);
   readonly english = input(false);
   readonly changed = output<BoardAnswer>();
+  /** A choice with a sound was tapped (Multiple Select): the preview plays it, as for the other choices. */
+  readonly said = output<number>();
+  readonly choiceMediaOf = choiceMediaOf;
+  readonly choiceName = choiceName;
+  readonly inLine = inLine;
 
   /** The right answer is on the board: the child has it, or the last miss showed it. */
   readonly shown = computed(() => this.feedback() === 'good' || this.feedback() === 'reveal');
@@ -196,6 +254,20 @@ export class QuestionBoard {
     delete put[k];
     this.put(put);
   }
+
+  // ---------- Multiple Select ----------
+  /** Pictures, sounds and short words stand two by two. */
+  readonly twoColumns = computed(() => !!this.a().choiceMedia || this.a().choices.every((c) => c.length <= 14));
+
+  tick(i: number): void {
+    if (this.locked()) return;
+    if (choiceMediaOf(this.a(), i).audioId) this.said.emit(i);
+    if (this.answer().put[i] === undefined) this.put({ ...this.answer().put, [i]: 1 });
+    else this.clear(i);
+  }
+
+  // ---------- Put in order ----------
+  readonly places = computed(() => this.a().choices.map((_, k) => k));
 
   private firstEmpty(count: number): number | undefined {
     return Array.from({ length: count }, (_, k) => k).find((k) => this.answer().put[k] === undefined);

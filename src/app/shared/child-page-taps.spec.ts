@@ -45,6 +45,18 @@ describe('the lists on a lesson page answer the child’s taps (as on the phone)
     expect(lines()[1].getAttribute('aria-checked')).toBe('false');
   });
 
+  it('an English lesson says its small words in English', () => {
+    const f = mount(page({ type: 'route', items: ['Magic Word', 'Bata Break'] }, { type: 'steps', items: [{ text: 'One' }, { text: 'Two' }] }));
+    const words = () => el(f).textContent!.replace(/\s+/g, ' ');
+    expect(words()).toContain('Pindutin');
+    expect(words()).toContain('◀ BalikHakbang 1 ng 2Susunod ▶');
+    f.componentRef.setInput('english', true);
+    f.detectChanges();
+    expect(words()).toContain('Tap');
+    expect(words()).toContain('◀ BackStep 1 of 2Next ▶');
+    expect(words()).not.toContain('Pindutin');
+  });
+
   it('Word Cards: a tap turns the card to its meaning and back; an opened card gets a tick; both sides are read out', () => {
     const f = mount(page({ type: 'terms', title: 'Mga Salita', items: [{ term: 'Coin', meaning: 'A small round piece of money.', example: '₱5' }, { term: 'Amount', meaning: 'How much in all.' }] }));
     const cards = () => all(f, '.wc');

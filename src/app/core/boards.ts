@@ -1,9 +1,11 @@
-import type { Activity } from './models';
+import { choiceFilled, tidyChoiceMedia } from './choices';
+import { MAX_CHOICES, MAX_PAIRS, MIN_CHOICES, MIN_PAIRS, trueFalseWords } from './models';
+import type { Activity, ActivityKind, MatchPair } from './models';
 
 /**
  * The questions a child answers on a board (AHA's answer to Q44: ordering or sequencing, fill in the blanks, hotspot
- * image clicks, drag-and-drop, dropdown menus and sliders). What each type asks for, what is still missing, and
- * whether an answer is right. The child taps or drags, never types.
+ * image clicks, drag-and-drop, dropdown menus and sliders; and the Multiple Select of AHA's lesson format). What each
+ * type asks for, what is still missing, and whether an answer is right. The child taps or drags, never types.
  *
  * Every type also fills in `choices` and `answer`, so a phone with an older app still gets a tap question out of it.
  * Keep in step with the server (teaching/boards.ts) and the phone (data/boards.dart).
@@ -51,6 +53,13 @@ export const BOARD_KINDS = [
     en: 'Slide to the right number',
     prompt: 'e.g. Ilan lahat ang mangga?',
   },
+  {
+    key: 'multi',
+    label: 'Multiple Select',
+    fil: 'Piliin ang lahat ng tama',
+    en: 'Choose all the right answers',
+    prompt: 'e.g. Alin ang mga prutas? Piliin ang lahat.',
+  },
 ] as const;
 
 export type BoardKind = (typeof BOARD_KINDS)[number]['key'];
@@ -80,7 +89,10 @@ export interface SliderScale {
 export interface BoardParts {
   /** Fill in the blanks and Dropdown: the sentence, with "___" for each blank. */
   sentence?: string;
-  /** Tap the picture: the picture, its width over its height, and the right places (any one of them is right). */
+  /**
+   * Tap the picture: the picture, its width over its height, and the right places (any one of them is right). With
+   * choices, true or false and Multiple Select: the picture the child looks at before answering.
+   */
   pictureId?: string;
   pictureBytes?: number;
   pictureRatio?: number;
@@ -91,6 +103,8 @@ export interface BoardParts {
   /** Dropdown: what each blank offers, in order. */
   lists?: BlankList[];
   slider?: SliderScale;
+  /** Multiple Select: every right choice. */
+  answers?: number[];
 }
 
 /** Put in order: the choices, in the right order. Fill in the blanks: each blank's word, then the extra words. */
@@ -108,6 +122,21 @@ export function boardKind(kind: string | undefined): (typeof BOARD_KINDS)[number
 
 export const isBoard = (a: Pick<Activity, 'kind'>): boolean => !!boardKind(a.kind);
 
+/** Every type of question, in the order the teacher chooses from. */
+export const QUESTION_TYPES: { key: ActivityKind; label: string }[] = [
+  { key: 'choice', label: 'Multiple Choice' },
+  { key: 'multi', label: 'Multiple Select' },
+  { key: 'truefalse', label: 'True or False' },
+  { key: 'match', label: 'Matching' },
+  ...BOARD_KINDS.filter((b) => b.key !== 'multi').map(({ key, label }) => ({ key, label })),
+];
+
+export const questionTypeLabel = (kind: ActivityKind | undefined): string => QUESTION_TYPES.find((t) => t.key === (kind ?? 'choice'))!.label;
+
+/** The types whose picture is looked at before answering; "Tap the picture" has the picture as its board. */
+const LOOKS = ['choice', 'truefalse', 'multi'];
+export const looksAtPicture = (a: Pick<Activity, 'kind'>): boolean => LOOKS.includes(a.kind ?? 'choice');
+
 /** The sentence cut at its blanks: one piece more than there are blanks. */
 export function sentencePieces(sentence: string | undefined): string[] {
   return (sentence ?? '').split(/_{2,}/);
@@ -120,6 +149,9 @@ export function mixed(n: number): number[] {
   const orders: Record<number, number[]> = { 2: [1, 0], 3: [2, 0, 1], 4: [2, 0, 3, 1], 5: [2, 4, 1, 0, 3], 6: [4, 2, 5, 0, 1, 3] };
   return orders[n] ?? Array.from({ length: n }, (_, i) => i);
 }
+
+/** Put in order: single words make a sentence, so they line up beside each other; longer items stand under each other. */
+export const inLine = (a: Pick<Activity, 'choices'>): boolean => a.choices.length > 0 && a.choices.every((c) => c.trim().length <= 14 && !/\s/.test(c.trim()));
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const repeated = (list: string[]) => new Set(list.map((x) => x.trim().toLowerCase())).size < list.length;
@@ -180,6 +212,13 @@ export function boardProblem(a: Activity): string {
       if (s.value === s.min) return 'The right number cannot be the first one: the slider starts there';
       return s.value < s.min || s.value > s.max || (s.value - s.min) % s.step ? 'The slider never stops at the right number' : '';
     }
+    case 'multi': {
+      if (items.length < 2 || items.length > MAX_ITEMS) return `Needs 2 to ${MAX_ITEMS} choices`;
+      if (items.some((_, i) => !choiceFilled(a, i))) return 'A choice is empty';
+      // A choice can be a picture or a sound without words: only words are compared.
+      if (repeated(items.filter((x) => x.trim()))) return 'Two choices are the same';
+      return (a.answers ?? []).some((i) => items[i] !== undefined) ? '' : 'Tick every right answer';
+    }
     default:
       return '';
   }
@@ -214,6 +253,8 @@ export function pieceCount(a: Activity): number {
 export function answered(a: Activity, x: BoardAnswer): boolean {
   if (a.kind === 'hotspot') return !!x.at;
   if (a.kind === 'slider') return x.value !== undefined;
+  // Multiple Select: how many are right is not told, so one chosen is enough to check.
+  if (a.kind === 'multi') return Object.keys(x.put).length > 0;
   return Object.keys(x.put).length === pieceCount(a);
 }
 
@@ -227,6 +268,8 @@ export function pieceRight(a: Activity, k: number, v: number | undefined): boole
       return a.into?.[k] === v;
     case 'dropdown':
       return a.lists?.[k]?.answer === v;
+    case 'multi':
+      return !!a.answers?.includes(k);
     default:
       return v === k;
   }
@@ -242,6 +285,7 @@ export function boardRight(a: Activity, x: BoardAnswer): boolean {
   if (!answered(a, x)) return false;
   if (a.kind === 'hotspot') return onSpot(a, x.at!);
   if (a.kind === 'slider') return x.value === a.slider?.value;
+  if (a.kind === 'multi') return Object.keys(x.put).length === a.answers?.length && Object.keys(x.put).every((k) => pieceRight(a, +k, 1));
   return Array.from({ length: pieceCount(a) }, (_, k) => k).every((k) => pieceRight(a, k, x.put[k]));
 }
 
@@ -254,6 +298,7 @@ export function keepRight(a: Activity, x: BoardAnswer): BoardAnswer {
 export function rightAnswer(a: Activity): BoardAnswer {
   if (a.kind === 'hotspot') return { put: {}, at: a.spots?.[0] && { x: a.spots[0].x, y: a.spots[0].y } };
   if (a.kind === 'slider') return { put: {}, value: a.slider?.value };
+  if (a.kind === 'multi') return { put: Object.fromEntries((a.answers ?? []).map((k) => [k, 1])) };
   const of = (k: number) => {
     if (a.kind === 'drag') return a.into?.[k] ?? 0;
     if (a.kind === 'dropdown') return a.lists?.[k]?.answer ?? 0;
@@ -280,9 +325,16 @@ export function rightText(a: Activity, english = false): string {
       );
     case 'slider':
       return String(a.slider?.value ?? '');
+    case 'multi':
+      return (a.answers ?? []).map((i) => choiceName(a, i)).join(', ');
     default:
       return '';
   }
+}
+
+/** A choice in words: its own, or its letter when it is only a picture or a sound. */
+export function choiceName(a: Pick<Activity, 'choices'>, i: number): string {
+  return a.choices[i]?.trim() || String.fromCharCode(65 + i);
 }
 
 export function filledSentence(sentence: string | undefined, words: string[]): string {
@@ -305,13 +357,20 @@ export const NO_PARTS: BoardParts = {
   into: undefined,
   lists: undefined,
   slider: undefined,
+  answers: undefined,
 };
+
+/** The question's picture stays when its new type has one too. */
+export function keptPicture(from: Activity, to: string): Pick<Activity, 'pictureId' | 'pictureBytes' | 'pictureRatio'> {
+  const has = (kind: string) => kind === 'hotspot' || LOOKS.includes(kind);
+  return from.pictureId && has(from.kind ?? 'choice') && has(to) ? { pictureId: from.pictureId, pictureBytes: from.pictureBytes, pictureRatio: from.pictureRatio } : {};
+}
 
 /** A question changed to this type: the words it had are kept where the new type can use them. */
 export function startBoard(kind: BoardKind, a: Activity): Partial<Activity> {
   const words = ['truefalse', 'hotspot', 'slider'].includes(a.kind ?? '') ? [] : a.choices.filter((c) => c.trim()).slice(0, MAX_ITEMS);
   const list = (n: number) => Array.from({ length: Math.max(n, words.length) }, (_, i) => words[i] ?? '');
-  const base: Partial<Activity> = { ...NO_PARTS, kind, answer: 0, pairs: undefined, choiceMedia: undefined };
+  const base: Partial<Activity> = { ...NO_PARTS, ...keptPicture(a, kind), kind, answer: 0, pairs: undefined, choiceMedia: undefined };
   switch (kind) {
     case 'order':
       return { ...base, choices: list(MIN_ITEMS) };
@@ -330,7 +389,38 @@ export function startBoard(kind: BoardKind, a: Activity): Partial<Activity> {
       const slider = { min: 0, max: 20, step: 1, value: 10 };
       return { ...base, slider, ...olderApps('slider', { slider }) };
     }
+    // The choices stay as they are, with their pictures and sounds, and so does the one that was right.
+    case 'multi': {
+      const taps = (a.kind ?? 'choice') === 'choice';
+      const choices = taps ? [...a.choices, ...Array.from({ length: Math.max(0, MIN_ITEMS - a.choices.length) }, () => '')] : list(MIN_ITEMS);
+      const right = taps && choices[a.answer] !== undefined ? a.answer : 0;
+      return { ...base, choices, choiceMedia: taps ? tidyChoiceMedia(a.choiceMedia ?? [], choices.length) : undefined, answers: [right], answer: right };
+    }
   }
+}
+
+/**
+ * A question answered another way. Choices keep their words; true or false gets the two words in the lesson's language;
+ * matching starts from the choices as its right-hand side; a board keeps the words it can use.
+ */
+export function asType(a: Activity, kind: ActivityKind, language?: string): Activity {
+  if ((a.kind ?? 'choice') === kind) return a;
+  const board = boardKind(kind);
+  if (board) return { ...a, ...startBoard(board.key, a) };
+  const base: Activity = { ...a, ...NO_PARTS, ...keptPicture(a, kind), kind, answer: 0, pairs: undefined, choiceMedia: undefined };
+  if (kind === 'truefalse') return { ...base, choices: trueFalseWords(language) };
+  // These have no words of the teacher's own to take along.
+  const bare = ['truefalse', 'hotspot', 'slider'].includes(a.kind ?? '');
+  const words = bare ? [] : a.kind === 'match' ? (a.pairs ?? []).map((p) => p.right) : a.choices;
+  if (kind === 'match') {
+    const n = bare ? 3 : Math.max(MIN_PAIRS, Math.min(MAX_PAIRS, words.length));
+    const pairs: MatchPair[] = Array.from({ length: n }, (_, j) => ({ left: '', right: words[j] ?? '' }));
+    return { ...base, pairs, choices: pairs.map((p) => p.right) };
+  }
+  const choices = words.slice(0, MAX_CHOICES);
+  // Multiple Select: its first right choice stays the right one, and the choices keep their pictures and sounds.
+  const multi = a.kind === 'multi' ? { answer: choices[a.answer] === undefined ? 0 : a.answer, choiceMedia: tidyChoiceMedia(a.choiceMedia ?? [], choices.length) } : {};
+  return { ...base, kind: undefined, choices: choices.length >= MIN_CHOICES ? choices : ['', '', ''], ...multi };
 }
 
 /** The tap question a phone with an older app shows for a type that has no choices of its own. */

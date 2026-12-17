@@ -7,7 +7,9 @@ import { fmtDate, formalName } from '../../core/admin-models';
 import { NumLang, NumMarks, ROUND_NAME, Round } from '../../core/aha-cards';
 import { AlpMarks, AlpRound, pctText } from '../../core/alpabasa';
 import { api, apiMode } from '../../core/api';
+import { teacherChecks } from '../../core/child-tasks';
 import { percent, rightLine, workScore } from '../../core/class-results';
+import { workPlace } from '../../core/paper';
 import { DataService } from '../../core/data.service';
 import { LITERACY, Move, MoveOptions, levelIn, levelText, levelWord, moveFrom, moveTo, moveWay, programOfCheck } from '../../core/literacy';
 import { Assessment, GRADES, LEVELS, Learner, gradeText, levelIndex, plural } from '../../core/models';
@@ -210,9 +212,10 @@ interface CheckLine {
                     <!-- Activities done on paper: the teacher records how many were right after checking the paper. -->
                     @for (w of r.paper; track w.page) {
                       <span class="paper small">
-                        <span>📝 {{ w.title || 'Activity' }} · {{ w.own ? 'in the child’s own words' : 'done on paper' }} in {{ mins(w.seconds) }}</span>
+                        <span>📝 {{ w.title || 'Activity' }} · {{ workPlace(w) }}</span>
                         @if (w.own; as own) { <pl-own-words class="own" [own]="own" /> }
-                        <pl-paper-check [resultId]="r.id" [page]="w.page" [items]="w.items" [checked]="w.checked" [activity]="w.title" />
+                        <!-- How the child feels, what they can do and what they said aloud are theirs: nothing to check. -->
+                        @if (teacherChecks(w.kind)) { <pl-paper-check [resultId]="r.id" [page]="w.page" [items]="w.items" [checked]="w.checked" [activity]="w.title" /> }
                       </span>
                     }
                   </td>
@@ -420,6 +423,8 @@ export class LearnerDetail {
   /** Photos of written work and reading recordings the parent sent. */
   readonly sent = computed(() => this.data.sentWork().filter((w) => w.learnerId === this.id()));
   readonly percent = percent;
+  readonly workPlace = workPlace;
+  readonly teacherChecks = teacherChecks;
   readonly rightLine = rightLine;
   /** A check's program: the card's language says it. */
   readonly programOf = (a: Assessment) => programOfCheck(a, this.learner());
@@ -548,10 +553,6 @@ export class LearnerDetail {
       },
       done: { title: 'Details saved', detail: formalName(child) },
     });
-  }
-
-  mins(seconds: number): string {
-    return seconds < 60 ? `${seconds} s` : `${Math.round(seconds / 60)} min`;
   }
 
   pct(s: { right: number; asked: number }): string {

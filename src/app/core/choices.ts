@@ -1,4 +1,4 @@
-import { Activity, ChoiceMedia } from './models';
+import type { Activity, ChoiceMedia } from './models';
 
 /**
  * The choices of a tap question with a picture or a sound (AHA, 16 Dec 2026: "Add an option to input pictures and sound
@@ -38,9 +38,4 @@ export function withChoiceMedia(a: Pick<Activity, 'choices' | 'choiceMedia'>, i:
 /** The list after choice [i] was removed. */
 export function withoutChoice(a: Pick<Activity, 'choices' | 'choiceMedia'>, i: number): ChoiceMedia[] | undefined {
   return a.choiceMedia && tidyChoiceMedia(a.choiceMedia.filter((_, j) => j !== i), a.choices.length - 1);
-}
-
-/** Every picture and sound on the choices of these questions. */
-export function choiceMediaIds(activities: Pick<Activity, 'choiceMedia'>[]): string[] {
-  return activities.flatMap((a) => (a.choiceMedia ?? []).flatMap((m) => [m.pictureId, m.audioId])).filter((x): x is string => !!x);
 }

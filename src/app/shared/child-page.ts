@@ -12,6 +12,7 @@ import { CheerMove, GuideMoment, MOMENT_MS, MomentKind, MomentPlan, momentPlace,
 import { TakeawayScene } from './takeaway-scene';
 import { TarlBoard } from './tarl-board';
 import { TarlScene } from './tarl-scene';
+import { VoicePlayer } from './voice-player';
 import { SceneKind, answersOnPicture, buildEnds, fitsEnds, isTarl, minutesLabel, shownAnswer, tellsOwnNumber } from '../core/tarl-activities';
 import { isBoard, stepRight, stepsOf } from '../core/tarl-boards';
 import { kindInfo } from '../core/number-activities';
@@ -39,11 +40,11 @@ export const NO_RUN: BlockRun = { done: [], turned: [], at: -1, touched: false }
 const toggled = (list: number[], i: number): number[] => (list.includes(i) ? list.filter((x) => x !== i) : [...list, i]);
 const added = (list: number[], ...xs: number[]): number[] => [...new Set([...list, ...xs])];
 
-/** "Pindutin" on a part of the page the child can tap, until their first tap there (as on the phone). */
+/** "Pindutin" (or "Tap" in an English lesson) on a part of the page the child can tap, until their first tap there (as on the phone). */
 @Component({
   selector: 'pl-tap-hint',
   host: { 'aria-hidden': 'true' },
-  template: `<svg viewBox="0 0 24 24"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V11m0-.5a1.5 1.5 0 0 1 3 0v3.5a6 6 0 0 1-6 6h-.6a6 6 0 0 1-4.6-2.2L4.6 15a1.5 1.5 0 0 1 2.3-1.9L9 15.5" /></svg>Pindutin`,
+  template: `<svg viewBox="0 0 24 24"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V11m0-.5a1.5 1.5 0 0 1 3 0v3.5a6 6 0 0 1-6 6h-.6a6 6 0 0 1-4.6-2.2L4.6 15a1.5 1.5 0 0 1 2.3-1.9L9 15.5" /></svg>{{ english() ? 'Tap' : 'Pindutin' }}`,
   styles: `
     :host {
       flex: none; display: inline-flex; align-items: center; gap: calc(var(--u) * 3); padding: calc(var(--u) * 3) calc(var(--u) * 10) calc(var(--u) * 3) calc(var(--u) * 6);
@@ -55,7 +56,9 @@ const added = (list: number[], ...xs: number[]): number[] => [...new Set([...lis
     @keyframes hint-in { from { transform: scale(.6); } }
   `,
 })
-export class TapHint {}
+export class TapHint {
+  readonly english = input(false);
+}
 
 /**
  * The To-Do List, as on the phone: the child ticks each line, like the paper checklist, and unticks it with another
@@ -69,7 +72,7 @@ export class TapHint {}
     @for (r of items(); track $index; let i = $index) {
       @let on = run().done.includes(i);
       @let lit = ready().includes(i) && !on;
-      <button type="button" class="ln" [class.lit]="lit" role="checkbox" [attr.aria-checked]="on" [attr.aria-label]="now().includes(i) ? r + ', ngayon' : r" (click)="tap(i)">
+      <button type="button" class="ln" [class.lit]="lit" role="checkbox" [attr.aria-checked]="on" [attr.aria-label]="now().includes(i) ? r + (english() ? ', now' : ', ngayon') : r" (click)="tap(i)">
         <svg class="box" [class.pop]="on && i === popped()" viewBox="0 0 24 24" aria-hidden="true">
           @if (on) {
             <rect class="fill" x="3" y="3" width="18" height="18" rx="4" /><path class="ck" d="M7.5 12.3l3 3 6-6.4" />
@@ -80,8 +83,8 @@ export class TapHint {}
         <!-- "Ngayon" and "Pindutin" go under the words when the line is too long for them (a long word is never broken). -->
         <span class="lc">
           <span class="tx" [class.sm]="onCard()">{{ r }}</span>
-          @if (now().includes(i)) { <span class="now">Ngayon</span> }
-          @if (onCard() ? lit : i === 0 && !run().touched) { <pl-tap-hint /> }
+          @if (now().includes(i)) { <span class="now">{{ english() ? 'Now' : 'Ngayon' }}</span> }
+          @if (onCard() ? lit : i === 0 && !run().touched) { <pl-tap-hint [english]="english()" /> }
         </span>
       </button>
     }
@@ -111,6 +114,7 @@ export class ChildTodo {
   readonly ready = input<number[]>([]);
   readonly now = input<number[]>([]);
   readonly onCard = input(false);
+  readonly english = input(false);
   readonly toggle = output<number>();
   /** The line just ticked: its box pops. */
   readonly popped = signal(-1);
@@ -131,9 +135,9 @@ export class ChildTodo {
   template: `
     <p class="pt-head">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6.5l1.6 1.6L8.3 5M3.5 12.5l1.6 1.6 3.2-3.1M3.5 18.5l1.6 1.6 3.2-3.1M11.5 6.5H20.5M11.5 12.5H20.5M11.5 18.5H20.5" /></svg>
-      {{ ask ? 'Lagyan ng tsek ang natapos mo!' : title() || 'Mga Gagawin' }}
+      {{ ask ? (english() ? 'Tick what you finished!' : 'Lagyan ng tsek ang natapos mo!') : title() || (english() ? 'To-do list' : 'Mga Gagawin') }}
     </p>
-    <pl-child-todo [items]="lines()" [run]="run()" [ready]="ready()" [now]="now()" [onCard]="true" (toggle)="toggle.emit($event)" />
+    <pl-child-todo [items]="lines()" [run]="run()" [ready]="ready()" [now]="now()" [onCard]="true" [english]="english()" (toggle)="toggle.emit($event)" />
   `,
   styles: `
     :host {
@@ -151,6 +155,7 @@ export class PartTodo implements OnInit {
   readonly run = input<BlockRun>(NO_RUN);
   readonly ready = input<number[]>([]);
   readonly now = input<number[]>([]);
+  readonly english = input(false);
   readonly toggle = output<number>();
   /** Asked when the card opens (it stays while the child ticks). */
   ask = false;
@@ -188,9 +193,9 @@ export class PartTodo implements OnInit {
       </div>
     }
     <div class="nav">
-      <button type="button" (click)="go.emit(at() - 1)" [disabled]="at() === 0">◀ Balik</button>
-      <span>Hakbang {{ at() + 1 }} ng {{ b.items.length }}</span>
-      <button type="button" (click)="go.emit(at() + 1)" [disabled]="at() >= b.items.length - 1">Susunod ▶</button>
+      <button type="button" (click)="go.emit(at() - 1)" [disabled]="at() === 0">◀ {{ english() ? 'Back' : 'Balik' }}</button>
+      <span>{{ english() ? 'Step ' + (at() + 1) + ' of ' + b.items.length : 'Hakbang ' + (at() + 1) + ' ng ' + b.items.length }}</span>
+      <button type="button" (click)="go.emit(at() + 1)" [disabled]="at() >= b.items.length - 1">{{ english() ? 'Next' : 'Susunod' }} ▶</button>
     </div>
   `,
   styles: `
@@ -218,6 +223,7 @@ export class PartTodo implements OnInit {
 export class ChildSteps {
   readonly block = input.required<Of<'steps'>>();
   readonly run = input<BlockRun>(NO_RUN);
+  readonly english = input(false);
   readonly go = output<number>();
   readonly at = computed(() => Math.min(Math.max(0, this.run().at), Math.max(0, this.block().items.length - 1)));
   /** Steps seen (and the open one). */
@@ -259,13 +265,16 @@ export class ChildSteps {
         }
         @case ('route') {
           @if (b.title; as ttl) { <p class="ttl" plFit="line">{{ ttl }}</p> }
-          <pl-child-todo [items]="b.items" [run]="r" (toggle)="tick(k, $event)" />
+          <pl-child-todo [items]="b.items" [run]="r" [english]="english()" (toggle)="tick(k, $event)" />
         }
         @case ('terms') {
           @if (b.title; as ttl) { <p class="ttl" plFit="line">{{ ttl }}</p> }
           @for (t of b.items; track $index; let i = $index) {
+            <div class="wc-row">
+            <!-- The teacher saying the word: it plays when the card is opened, and again on the speaker. -->
+            @if (t.audioId) { <button type="button" class="hear" [class.on]="voice.playing() === t.audioId" (click)="voice.toggle(t.audioId)" [attr.aria-label]="(english() ? 'Listen: ' : 'Pakinggan: ') + t.term"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" /></svg></button> }
             <!-- A word card turns over on a tap: the word on its front, the meaning (and example) on its back. -->
-            <button type="button" class="wc" [class.turned]="r.turned.includes(i)" [attr.aria-label]="cardLabel(t)" aria-description="Pindutin para ibaliktad ang kard" (click)="turn(k, i)">
+            <button type="button" class="wc" [class.turned]="r.turned.includes(i)" [attr.aria-label]="cardLabel(t)" [attr.aria-description]="english() ? 'Tap to turn the card over' : 'Pindutin para ibaliktad ang kard'" (click)="turn(k, i, t)">
               <span class="wc-in">
                 <!-- The first card says "Pindutin" under its word until the child's first tap. -->
                 <span class="face front">
@@ -279,7 +288,7 @@ export class ChildSteps {
                       }
                     }
                   </span>
-                  @if (i === 0 && !r.touched) { <pl-tap-hint class="fr-hint" /> }
+                  @if (i === 0 && !r.touched) { <pl-tap-hint class="fr-hint" [english]="english()" /> }
                 </span>
                 <span class="face rear" aria-hidden="true">
                   <span class="bh"><b>{{ t.term }}</b><svg class="turn" viewBox="0 0 24 24"><path [attr.d]="turnIcon" /></svg></span>
@@ -288,6 +297,7 @@ export class ChildSteps {
                 </span>
               </span>
             </button>
+            </div>
           }
         }
         @case ('bullets') {
@@ -303,18 +313,18 @@ export class ChildSteps {
                   <i class="dot"></i>
                 }
               </span>
-              <span class="pt"><span class="tx">{{ t }}</span>@if (i === nx && !r.touched) { <pl-tap-hint /> }</span>
+              <span class="pt"><span class="tx">{{ t }}</span>@if (i === nx && !r.touched) { <pl-tap-hint [english]="english()" /> }</span>
             </button>
           }
         }
         @case ('steps') {
-          @if (b.items.length) { <pl-child-steps [block]="b" [run]="r" (go)="goStep(k, $event, b.items.length)" /> }
+          @if (b.items.length) { <pl-child-steps [block]="b" [run]="r" [english]="english()" (go)="goStep(k, $event, b.items.length)" /> }
         }
         @case ('numbers') {
           @if (b.title || !r.touched) {
             <div class="lh">
               @if (b.title; as ttl) { <p class="ttl" plFit="line">{{ ttl }}</p> }
-              @if (!r.touched) { <pl-tap-hint /> }
+              @if (!r.touched) { <pl-tap-hint [english]="english()" /> }
             </div>
           }
           <div class="grid">
@@ -334,9 +344,9 @@ export class ChildSteps {
                 <p class="pad" [class.fresh]="i > 0" [style.--fs]="22"><b>{{ n.n }}</b> → {{ n.word }}</p>
               } @else {
                 <!-- Covered: the number, the arrow and a "?" until the child taps it. -->
-                <button type="button" class="ex-row" [attr.aria-label]="n.n + ': pindutin para makita ang sagot'" (click)="show(k, i)">
+                <button type="button" class="ex-row" [attr.aria-label]="n.n + (english() ? ': tap to see the answer' : ': pindutin para makita ang sagot')" (click)="show(k, i)">
                   <span class="pad" [style.--fs]="22"><b>{{ n.n }}</b> → <span class="q">?</span></span>
-                  @if (i === fh && !r.touched) { <pl-tap-hint /> }
+                  @if (i === fh && !r.touched) { <pl-tap-hint [english]="english()" /> }
                 </button>
               }
             }
@@ -367,6 +377,12 @@ export class ChildSteps {
     .turn { flex: none; width: calc(var(--u) * 22); height: calc(var(--u) * 22); fill: color-mix(in srgb, var(--c-deep) 55%, transparent); }
 
     /* ---- Word cards: they turn over (with reduced motion they fade). A card is as tall as its bigger side. ---- */
+    .wc-row { display: flex; align-items: center; gap: calc(var(--u) * 9); }
+    .wc-row .wc { flex: 1; min-width: 0; }
+    .hear { flex: none; width: calc(var(--u) * 46); height: calc(var(--u) * 46); display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--c-teal); color: var(--c-on, #fff); cursor: pointer; }
+    .hear svg { width: calc(var(--u) * 26); height: calc(var(--u) * 26); fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+    .hear .fill { fill: currentColor; stroke: none; }
+    .hear.on { background: var(--c-sun); color: var(--c-deep); }
     .wc { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; perspective: calc(var(--u) * 900); }
     .wc-in { display: grid; transform-style: preserve-3d; transition: transform .32s cubic-bezier(.65, 0, .35, 1); }
     .wc.turned .wc-in { transform: rotateY(180deg); }
@@ -436,6 +452,8 @@ export class ChildPage implements OnInit {
   readonly size = input(30);
   /** What the child already did on this page's blocks (back to it with BALIK), by block. */
   readonly saved = input<Record<number, BlockRun>>({});
+  /** The small words on the page ("Pindutin", "Balik") in English, for an English lesson. */
+  readonly english = input(false);
   /** Each tap, for the lesson to keep (it comes back as `saved`). */
   readonly progress = output<{ block: number; run: BlockRun }>();
 
@@ -443,6 +461,7 @@ export class ChildPage implements OnInit {
   readonly turnIcon =
     'M12 6v3l4-4-4-4v3c-4.42 0-8 3.58-8 8 0 1.57.46 3.03 1.24 4.26L6.7 14.8A5.87 5.87 0 0 1 6 12c0-3.31 2.69-6 6-6zm6.76 1.74L17.3 9.2c.44.84.7 1.79.7 2.8 0 3.31-2.69 6-6 6v-3l-4 4 4 4v-3c4.42 0 8-3.58 8-8 0-1.57-.46-3.03-1.24-4.26z';
 
+  readonly voice = new VoicePlayer();
   private readonly runs = signal<Record<number, BlockRun>>({});
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
   private readonly still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -467,8 +486,9 @@ export class ChildPage implements OnInit {
     this.change(k, (r) => ({ ...r, done: toggled(r.done, i) }));
   }
 
-  /** Word cards: a tap turns a card over, another turns it back; a card once opened keeps its tick. */
-  turn(k: number, i: number): void {
+  /** Word cards: a tap turns a card over (and says its word), another turns it back; a card once opened keeps its tick. */
+  turn(k: number, i: number, t?: TermItem): void {
+    if (t?.audioId && !this.run(k).turned.includes(i)) void this.voice.play(t.audioId);
     this.change(k, (r) => ({ ...r, done: added(r.done, i), turned: toggled(r.turned, i) }));
   }
 

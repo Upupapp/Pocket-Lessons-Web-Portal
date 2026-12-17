@@ -1,6 +1,8 @@
 import {
   BOARD_KINDS,
+  QUESTION_TYPES,
   answered,
+  asType,
   blankCount,
   boardProblem,
   boardRight,
@@ -25,6 +27,7 @@ const spot = q({ kind: 'hotspot', pictureId: 'img_1', pictureRatio: 2, spots: [{
 const drag = q({ kind: 'drag', boxes: ['Prutas', 'Gulay'], choices: ['mangga', 'talong', 'saging'], into: [0, 1, 0] });
 const drop = q({ kind: 'dropdown', sentence: 'Ang araw ay ___.', lists: [{ options: ['malamig', 'mainit'], answer: 1 }], choices: ['malamig', 'mainit'], answer: 1 });
 const slide = q({ kind: 'slider', slider: { min: 0, max: 20, step: 2, value: 8 }, choices: ['6', '8', '10'], answer: 1 });
+const multi = q({ kind: 'multi', choices: ['mangga', 'bato', 'saging', 'upuan'], answers: [0, 2] });
 const all = [
   order,
   blank,
@@ -32,6 +35,7 @@ const all = [
   drag,
   drop,
   slide,
+  multi,
 ];
 
 describe('answer boards', () => {
@@ -151,6 +155,39 @@ describe('dropdown', () => {
     expect(next.choices).toEqual(['malamig', 'mainit']);
     expect(next.answer).toBe(1);
     expect(rightText(drop)).toBe('Ang araw ay mainit.');
+  });
+});
+
+describe('multiple select', () => {
+  it('needs different choices and every right one ticked', () => {
+    expect(boardProblem({ ...multi, choices: ['mangga'] })).toContain('2 to 6');
+    expect(boardProblem({ ...multi, choices: ['mangga', 'Mangga', 'bato'] })).toContain('the same');
+    expect(boardProblem({ ...multi, choices: ['mangga', '', 'bato'] })).toContain('empty');
+    expect(boardProblem({ ...multi, choices: ['mangga', '', 'bato'], choiceMedia: [{}, { pictureId: 'img_1' }, {}] })).toBe('');
+    expect(boardProblem({ ...multi, answers: [] })).toContain('Tick');
+  });
+
+  it('is right only with all of them and nothing else, and keeps the right ones after a miss', () => {
+    expect(boardRight(multi, { put: { 0: 1 } })).toBe(false);
+    expect(boardRight(multi, { put: { 0: 1, 1: 1, 2: 1 } })).toBe(false);
+    expect(boardRight(multi, { put: { 2: 1, 0: 1 } })).toBe(true);
+    expect(keepRight(multi, { put: { 0: 1, 1: 1 } })).toEqual({ put: { 0: 1 } });
+    expect(rightText(multi)).toBe('mangga, saging');
+  });
+
+  it('turns back into a tap question with its first right choice, and into the other types with what they can use', () => {
+    expect(asType(multi, 'choice')).toMatchObject({ kind: undefined, choices: multi.choices, answer: 0, answers: undefined });
+    expect(asType({ ...multi, pictureId: 'img_1' }, 'truefalse', 'English')).toMatchObject({ choices: ['True', 'False'], pictureId: 'img_1', answers: undefined });
+    expect(asType(multi, 'match').pairs!.map((p) => p.right)).toEqual(multi.choices);
+    expect(asType(q({ kind: 'match', pairs: [{ left: 'a', right: 'b', pictureId: 'img_1' }, { left: 'c', right: 'd' }], choices: ['b', 'd'] }), 'choice')).toMatchObject({ choices: ['b', 'd'], pairs: undefined });
+    expect(asType(slide, 'match').pairs).toHaveLength(3);
+    for (const t of QUESTION_TYPES) expect(asType(multi, t.key).kind ?? 'choice').toBe(t.key);
+  });
+
+  it('keeps the choices of a tap question with their pictures, its right one and the picture above them', () => {
+    const tap = q({ choices: ['Oo', 'Hindi'], answer: 1, choiceMedia: [{ pictureId: 'img_2' }, {}], pictureId: 'img_1', pictureRatio: 1.5 });
+    expect(startBoard('multi', tap)).toMatchObject({ choices: ['Oo', 'Hindi', ''], answers: [1], answer: 1, choiceMedia: [{ pictureId: 'img_2' }, {}, {}], pictureId: 'img_1' });
+    expect(startBoard('order', tap).pictureId).toBeUndefined();
   });
 });
 

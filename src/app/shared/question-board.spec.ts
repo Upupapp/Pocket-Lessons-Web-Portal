@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { BoardAnswer, NO_ANSWER } from '../core/boards';
+import { BoardAnswer, NO_ANSWER, answered, boardRight } from '../core/boards';
 import { Activity } from '../core/models';
 import { QuestionFields } from '../pages/lesson-editor/question-fields';
 import { QuestionBoard } from './question-board';
@@ -42,16 +42,48 @@ function write(a: Activity) {
 
 describe('the child’s answer board', () => {
   it('puts items in order by tapping, and takes a number away again', () => {
-    const p = play(q({ kind: 'order', choices: ['Una', 'Ikalawa', 'Ikatlo'] }));
-    p.tap('Una');
-    p.tap('Ikatlo');
+    const p = play(q({ kind: 'order', choices: ['Unang araw', 'Ikalawang araw', 'Ikatlong araw'] }));
+    p.tap('Unang');
+    p.tap('Ikatlong');
     expect(p.answer().put).toEqual({ 0: 0, 1: 2 });
-    p.tap('Una');
-    p.tap('Ikalawa');
+    p.tap('Unang');
+    p.tap('Ikalawang');
     expect(p.answer().put).toEqual({ 0: 1, 1: 2 });
     p.f.componentRef.setInput('locked', true);
-    p.tap('Una');
+    p.tap('Unang');
     expect(p.answer().put).toEqual({ 0: 1, 1: 2 });
+  });
+
+  it('single words line up as a sentence; a tap on one in the line takes it out', () => {
+    const p = play(q({ kind: 'order', choices: ['Siya', 'ay', 'matangkad.'] }));
+    const line = () => [...p.root.querySelectorAll('.line > *')].map((x) => x.textContent!.trim());
+    expect(line()).toEqual(['', '', '']);
+    p.tap('Siya');
+    p.tap('matangkad.');
+    expect(line()).toEqual(['Siya', 'matangkad.', '']);
+    (p.root.querySelectorAll('.line button')[1] as HTMLElement).click();
+    p.f.detectChanges();
+    p.tap('ay');
+    expect(line()).toEqual(['Siya', 'ay', '']);
+  });
+
+  it('Multiple Select: any number of ticks; after a miss the right ones stay and the wrong ones show', () => {
+    const a = q({ kind: 'multi', choices: ['mangga', 'pusa', 'saging', ''], choiceMedia: [{}, {}, {}, { audioId: 'aud_1' }], answer: 0, answers: [0, 2] });
+    const p = play(a);
+    const said: number[] = [];
+    p.f.componentInstance.said.subscribe((i) => said.push(i));
+    expect(answered(a, p.answer())).toBe(false);
+    p.tap('pusa');
+    p.tap('mangga');
+    const boxes = [...p.root.querySelectorAll<HTMLElement>('.tile')];
+    expect(boxes.map((b) => b.getAttribute('aria-checked'))).toEqual(['true', 'true', 'false', 'false']);
+    boxes[3].click();
+    boxes[3].click();
+    expect(said, 'a choice with a sound says it').toEqual([3, 3]);
+    expect([answered(a, p.answer()), boardRight(a, p.answer())]).toEqual([true, false]);
+    p.f.componentRef.setInput('feedback', 'retry');
+    p.f.detectChanges();
+    expect([boxes[0].classList.contains('good'), boxes[1].classList.contains('bad')]).toEqual([true, true]);
   });
 
   it('fills the next empty blank with the tapped word', () => {

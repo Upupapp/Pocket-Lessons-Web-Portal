@@ -19,11 +19,6 @@ import {
   Lesson,
   LessonPage,
   Level,
-  MAX_CHOICES,
-  MAX_PAIRS,
-  MIN_CHOICES,
-  MIN_PAIRS,
-  MatchPair,
   NUMERACY_HINT,
   NUMERACY_LEVELS,
   NumeracyLevel,
@@ -40,9 +35,7 @@ import {
   noClass,
   onPhones,
   plural,
-  trueFalseWords,
   uid,
-  ChoiceMedia,
 } from '../../core/models';
 import {
   RoutineTime,
@@ -62,7 +55,7 @@ import {
 } from '../../core/part-timers';
 import { AdminService } from '../../core/admin.service';
 import { ENGLISH_SECTIONS, SECTIONS, routineSection, usesEnglishNames } from '../../core/math-import';
-import { MAX_BLOCKS, emptyBlock, newPage, pageMediaIds } from '../../core/math-builder';
+import { MAX_BLOCKS, MAX_SET_ITEMS, emptyBlock, newPage, pageMediaIds } from '../../core/math-builder';
 import { TemplateKey, isRoutineTemplate, movePartPages, partNote, renamePart, templateLesson } from '../../core/lesson-templates';
 import { Ribbon, RibbonAction, RibbonState, RibbonTab } from './ribbon';
 import { guideSeconds, kindInfo, newKindSet } from '../../core/number-activities';
@@ -72,15 +65,16 @@ import { Processing, sourceElement } from '../../core/processing';
 import { media } from '../../core/storage';
 import { MediaImage } from '../../shared/media-image';
 import { shrinkPicture, turnPicture } from '../../shared/picture';
-import { BOARD_KINDS, NO_PARTS, boardKind, isBoard, startBoard } from '../../core/boards';
-import { choiceFilled, choiceMediaIds, choiceMediaOf, withChoiceMedia, withoutChoice } from '../../core/choices';
+import { asType } from '../../core/boards';
+import { emptyQuestion, questionsOf, withQuestions } from '../../core/child-tasks';
+import { questionFiles } from '../../core/lesson-files';
 import { PICTURE_SHAPES, PICTURE_SIZES, withLook } from '../../core/picture-look';
 import { VoiceKey, keepVoice, savedVoice, voiceLabel } from '../../core/voices';
 import { Recording, VoiceRecorder } from '../../shared/voice-recorder';
 import { LessonPreview, PreviewScope } from './lesson-preview';
 import { BlockEditor, blockHasContent } from './block-editor';
 import { blocksText } from '../../core/math-import';
-import { LessonPart, PAGE_KIND_LABEL, affirmOf, asReadingPage, hasParts, isTextPage, lessonParts, needsVoice, pageDetail, pageKind, partName, setOf, takesDisplayStyle } from '../../core/lesson-parts';
+import { CHECK_IN_PART, LessonPart, PAGE_KIND_LABEL, affirmOf, asReadingPage, hasParts, isTextPage, lessonParts, needsVoice, pageDetail, pageKind, partName, setOf, takesDisplayStyle } from '../../core/lesson-parts';
 import { SUBJECTS, SubjectKey, isSubject, subjectIcon, subjectOf } from '../../core/subjects';
 import { CHECK_LABELS, CheckKey, IF_SKIPPED, Issue, failingChecks, hasStory, lessonIssues, suggestQuestions, suggestSubject, suggestTitle } from '../../core/lesson-checks';
 import { FormDialog } from '../../shared/form-dialog';
@@ -94,7 +88,7 @@ import { DayField } from '../../shared/day-field';
 import { LanguageField } from '../../shared/language-field';
 import { WordTiming } from './word-timing';
 import { SongEditor } from './song-editor';
-import { QuestionFields } from './question-fields';
+import { QuestionCards, mayRemove } from './question-cards';
 import { songText } from '../../core/song';
 import { todayPh } from '../../core/time';
 import { pageTextSize, stepTextScale, storedTextScale, takesTextSize, textChoices, textScaleOf } from '../../core/text-size';
@@ -136,15 +130,9 @@ function andList(items: string[]): string {
   return items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 }
 
-/** The first words of a question, for a confirmation. */
-function snip(text: string): string {
-  const t = text.trim().replace(/\s+/g, ' ');
-  return t.length > 40 ? t.slice(0, 40).trimEnd() + '…' : t;
-}
-
 @Component({
   selector: 'pl-lesson-editor',
-  imports: [FormsModule, RouterLink, VoiceRecorder, MediaImage, LessonPreview, MissingPanel, RecordAll, FormDialog, ClassPicker, ClassRequestDialog, SendDialog, BlockEditor, DayField, LanguageField, WordTiming, SongEditor, QuestionFields, Ribbon, NewLesson, TopMore, WaveBg, WaveBand],
+  imports: [FormsModule, RouterLink, VoiceRecorder, MediaImage, LessonPreview, MissingPanel, RecordAll, FormDialog, ClassPicker, ClassRequestDialog, SendDialog, BlockEditor, DayField, LanguageField, WordTiming, SongEditor, QuestionCards, Ribbon, NewLesson, TopMore, WaveBg, WaveBand],
   templateUrl: './lesson-editor.html',
   styleUrls: [
     './lesson-editor.scss',
@@ -203,9 +191,6 @@ export class LessonEditor {
   readonly numeracyLevels = NUMERACY_LEVELS;
   readonly numeracyHint = NUMERACY_HINT;
   readonly partName = partName;
-  readonly boardKinds = BOARD_KINDS;
-  readonly boardKind = boardKind;
-  readonly isBoard = isBoard;
   readonly icon = subjectIcon;
 
   // ---------- A new lesson: the subject first, then a template ----------
@@ -447,15 +432,11 @@ export class LessonEditor {
         // An Affirmation always gets a page of its own, right after the page in the middle.
         return this.insertPage(newPage('affirm', undefined));
       case 'activity':
-        return this.insertPage(this.activityPage(a.set));
+        return a.question ? this.addPartQuestion(a.question) : this.insertPage(this.activityPage(a.set));
       case 'question':
         this.addActivity();
         this.select('questions');
-        setTimeout(() => {
-          const all = document.querySelectorAll<HTMLElement>('.center .activity');
-          all[all.length - 1]?.querySelector<HTMLElement>('input')?.focus();
-        }, 60);
-        return;
+        return this.focusQuestion(this.lesson()!.activities.at(-1)!.id);
       case 'record': {
         const rec = this.pageRec();
         if (!rec) return;
@@ -575,9 +556,34 @@ export class LessonEditor {
     this.insertPage({ id: uid('pg'), text: blocksText(fresh), blocks: fresh });
   }
 
-  private activityPage(kind: SetKind): LessonPage {
-    const blocks: Block[] = [newKindSet(kind, /^english$/i.test(this.lesson()?.language.trim() ?? ''))];
+  private activityPage(kind: SetKind, questions?: Activity[]): LessonPage {
+    const set = newKindSet(kind, /^english$/i.test(this.lesson()?.language.trim() ?? ''));
+    const blocks: Block[] = [questions ? withQuestions(set, questions) : set];
     return { id: uid('pg'), text: blocksText(blocks), blocks };
+  }
+
+  /**
+   * A question of this type inside the part being edited: one more on the page in the middle when that page holds
+   * questions, else on a new page after it.
+   */
+  private addPartQuestion(type: ActivityKind): void {
+    const page = this.current();
+    const set = page && setOf(page);
+    const q = asType(emptyQuestion(), type, this.lesson()?.language);
+    if (page && set?.kind === 'quiz' && set.items.length < MAX_SET_ITEMS) {
+      this.patchBlocks(this.curIndex(), page.blocks!.map((b) => (b === set ? withQuestions(set, [...questionsOf(set), q]) : b)));
+      this.land(q.id);
+    } else this.insertPage(this.activityPage('quiz', [q]));
+    this.focusQuestion(q.id);
+  }
+
+  /** The cursor goes into a question just added. */
+  private focusQuestion(id: string): void {
+    setTimeout(() => {
+      const box = document.querySelector<HTMLElement>(`#act-${id} .ask`);
+      box?.focus({ preventScroll: true });
+      box?.closest('.activity')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 120);
   }
 
   // ---------- Parts: the teacher names them ----------
@@ -590,11 +596,19 @@ export class LessonEditor {
     const l = this.lesson();
     const sections = (l?.pages ?? []).map((p) => p.section);
     const english = usesEnglishNames(sections) || (!sections.some((s) => routineSection(s)) && (l?.subject === 'english' || l?.subject === 'math'));
+    // AHA's lesson format opens with a check-in, before the parts of the lesson routine. It has one name in every lesson.
+    const checkIn = partName(CHECK_IN_PART);
     const en = {
       label: 'English names (English and Math)',
-      parts: SECTIONS.map((s) => ({ key: ENGLISH_SECTIONS[s], title: ENGLISH_SECTIONS[s], note: partName(s).description })),
+      parts: [
+        { key: checkIn.title, title: checkIn.title, note: checkIn.description },
+        ...SECTIONS.map((s) => ({ key: ENGLISH_SECTIONS[s], title: ENGLISH_SECTIONS[s], note: partName(s).description })),
+      ],
     };
-    const fil = { label: 'Filipino names', parts: SECTIONS.map((s) => ({ key: s as string, title: partName(s).title, note: partName(s).fil })) };
+    const fil = {
+      label: 'Filipino names',
+      parts: [{ key: checkIn.title, title: checkIn.title, note: checkIn.fil }, ...SECTIONS.map((s) => ({ key: s as string, title: partName(s).title, note: partName(s).fil }))],
+    };
     return english ? [en, fil] : [fil, en];
   });
   readonly partDialog = signal<null | { mode: 'new' | 'rename'; from: string | null; range: [number, number] | null }>(null);
@@ -852,6 +866,8 @@ export class LessonEditor {
       })
       .map((p) => ({ key: p.section ?? '', title: p.section ? p.title : 'No part name' }));
   });
+  /** The named ones: what a To-Do line can wait for. */
+  readonly namedParts = computed(() => this.partChoices().filter((p) => p.key));
 
   // ---------- Activity order (mock-up B8) ----------
   /** Activity pages: the teacher orders them with the arrows, or lets them shuffle on every play. */
@@ -953,11 +969,6 @@ export class LessonEditor {
   }
   readonly limit = PACK_LIMIT_BYTES;
   readonly fmt = formatBytes;
-  readonly minChoices = MIN_CHOICES;
-  readonly maxChoices = MAX_CHOICES;
-  readonly minPairs = MIN_PAIRS;
-  readonly maxPairs = MAX_PAIRS;
-  readonly letters = 'ABCD';
   readonly subjects = SUBJECTS;
 
   readonly lesson = signal<Lesson | null>(null);
@@ -1500,19 +1511,30 @@ export class LessonEditor {
             return { pictureId: id, pictureBytes: small.size };
           };
           const { pages, activities } = this.lesson()!;
+          const gone: (string | undefined)[] = [];
+          /** The same question with its own picture smaller (those on choices and pairs are small already). Its places are in percent, so they still fit. */
+          const lighter = async (q: Activity): Promise<Activity> => {
+            const to = await smaller(q);
+            if (to) gone.push(q.pictureId);
+            return to ? { ...q, ...to } : q;
+          };
           for (const [i, p] of pages.entries()) {
             const to = await smaller(p);
-            if (!to) continue;
-            this.patchPage(i, to);
-            void this.trash.drop(p.pictureId);
+            if (to) {
+              this.patchPage(i, to);
+              gone.push(p.pictureId);
+            }
+            const set = setOf(p);
+            if (set?.kind !== 'quiz') continue;
+            const questions: Activity[] = [];
+            for (const q of questionsOf(set)) questions.push(await lighter(q));
+            if (questions.some((q, n) => q !== set.items[n].q)) this.patchBlocks(i, p.blocks!.map((b) => (b === set ? withQuestions(set, questions) : b)));
           }
-          // The pictures of "Tap the picture" questions: their places are in percent, so they still fit.
           for (const [i, a] of activities.entries()) {
-            const to = await smaller(a);
-            if (!to) continue;
-            this.patchActivity(i, to);
-            void this.trash.drop(a.pictureId);
+            const to = await lighter(a);
+            if (to !== a) this.patchActivity(i, to);
           }
+          for (const id of gone) void this.trash.drop(id);
         },
         done: () => ({ title: `${formatBytes(before)} → ${formatBytes(this.bytes())}`, detail: 'Pictures shrunk. Recordings are already compressed when you record.' }),
       });
@@ -1673,8 +1695,8 @@ export class LessonEditor {
     this.say('Recording deleted.', true);
   }
 
-  /** A block editor removed something (it asked first when it had content). */
-  onBlockRemoved(message: string): void {
+  /** Something was removed from a page or a question (it asked first when it had content). */
+  onItemRemoved(message: string): void {
     this.say(message, true);
   }
 
@@ -1762,141 +1784,11 @@ export class LessonEditor {
     if (!r.ok) this.pictureError.set(r.error);
   }
 
-  // ---------- Pictures and sounds on the choices of a question ----------
-  readonly choiceMediaOf = choiceMediaOf;
-  /** The choice whose sound is about to be recorded ("question id:choice"). */
-  readonly soundOpen = signal('');
-  /** A choice's picture could not be used: which question, and why. */
-  readonly choiceError = signal<{ id: string; text: string } | null>(null);
-
-  private setChoiceMedia(id: string, choice: number, change: ChoiceMedia): void {
-    const index = this.lesson()!.activities.findIndex((a) => a.id === id);
-    if (index < 0) return;
-    const a = this.lesson()!.activities[index];
-    const before = choiceMediaOf(a, choice);
-    this.patchActivity(index, { choiceMedia: withChoiceMedia(a, choice, change), auto: false });
-    // What it replaces is kept until the editor closes, so Undo can bring it back.
-    if ('pictureId' in change) void this.trash.drop(before.pictureId);
-    if ('audioId' in change && change.audioId === undefined) void this.trash.drop(before.audioId);
-  }
-
-  async onChoicePicture(id: string, choice: number, event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
-    if (!file) return;
-    this.choiceError.set(null);
-    const r = await this.processing.run({
-      title: 'Adding the picture',
-      detail: `Choice ${this.letters[choice]} · ${file.name}`,
-      from: input.closest('label'),
-      quick: true,
-      errors: 'inline',
-      run: async () => {
-        // Small on the phone (half a screen at most), so small in the lesson too.
-        const blob = await shrinkPicture(file, 320);
-        const pic = uid('img');
-        await media.put(pic, blob);
-        this.setChoiceMedia(id, choice, { pictureId: pic, pictureBytes: blob.size });
-      },
-      errorText: (err) => (err instanceof ApiError ? `The picture was not saved. ${err.message}` : 'That file could not be used as a picture. Try a JPG or PNG.'),
-    });
-    if (!r.ok) this.choiceError.set({ id, text: r.error });
-  }
-
-  /** The picture of a "Tap the picture" question. Its places are marked again: they belong to the old picture. */
-  async onQuestionPicture(id: string, event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
-    if (!file) return;
-    this.choiceError.set(null);
-    const r = await this.processing.run({
-      title: 'Adding the picture',
-      detail: file.name,
-      from: input.closest('label'),
-      quick: true,
-      errors: 'inline',
-      run: async () => {
-        const blob = await shrinkPicture(file);
-        const size = await createImageBitmap(blob);
-        const ratio = Math.min(10, Math.max(0.1, size.width / size.height));
-        size.close();
-        const pic = uid('img');
-        await media.put(pic, blob);
-        this.setQuestionPicture(id, { pictureId: pic, pictureBytes: blob.size, pictureRatio: Math.round(ratio * 1000) / 1000, spots: [] });
-      },
-      errorText: (err) => (err instanceof ApiError ? `The picture was not saved. ${err.message}` : 'That file could not be used as a picture. Try a JPG or PNG.'),
-    });
-    if (!r.ok) this.choiceError.set({ id, text: r.error });
-  }
-
-  removeQuestionPicture(id: string): void {
-    this.setQuestionPicture(id, { pictureId: undefined, pictureBytes: undefined, pictureRatio: undefined, spots: [] });
-    this.say('Picture removed.', true);
-  }
-
-  private setQuestionPicture(id: string, change: Partial<Activity>): void {
-    const index = this.lesson()!.activities.findIndex((x) => x.id === id);
-    if (index < 0) return;
-    const before = this.lesson()!.activities[index].pictureId;
-    this.patchActivity(index, change);
-    void this.trash.drop(before);
-  }
-
-  removeChoicePicture(id: string, choice: number): void {
-    this.setChoiceMedia(id, choice, { pictureId: undefined, pictureBytes: undefined });
-    this.say(`Picture of choice ${this.letters[choice]} removed.`, true);
-  }
-
-  onChoiceRecorded(id: string, choice: number, rec: Recording): void {
-    this.setChoiceMedia(id, choice, rec);
-    this.soundOpen.set('');
-  }
-
-  onChoiceRecordingRemoved(id: string, choice: number): void {
-    this.setChoiceMedia(id, choice, { audioId: undefined, audioBytes: undefined, audioSeconds: undefined });
-    this.say('Recording deleted.', true);
-  }
-
+  // ---------- Questions at the end (question-cards.ts) ----------
   addActivity(): void {
-    const activity: Activity = { id: uid('act'), prompt: '', choices: ['', '', ''], answer: 0 };
+    const activity = emptyQuestion();
     this.patch({ activities: [...this.lesson()!.activities, activity] });
     this.land(activity.id);
-  }
-
-  addChoice(index: number): void {
-    const a = this.lesson()!.activities[index];
-    if (a.choices.length >= MAX_CHOICES) return;
-    this.patchActivity(index, { choices: [...a.choices, ''], ...(a.choiceMedia ? { choiceMedia: [...a.choiceMedia, {}] } : {}) });
-  }
-
-  removeChoice(index: number, choice: number): void {
-    const a = this.lesson()!.activities[index];
-    if (a.choices.length <= MIN_CHOICES) return;
-    const answer = choice === a.answer ? 0 : choice < a.answer ? a.answer - 1 : a.answer;
-    const gone = choiceMediaOf(a, choice);
-    this.patchActivity(index, { choices: a.choices.filter((_, i) => i !== choice), answer, choiceMedia: withoutChoice(a, choice) });
-    this.soundOpen.set('');
-    for (const id of [gone.pictureId, gone.audioId]) void this.trash.drop(id);
-    this.say(`Choice ${this.letters[choice]} removed.`, true);
-  }
-
-  onQuestionRecorded(index: number, rec: Recording): void {
-    this.patchActivity(index, rec);
-  }
-
-  onQuestionRecordingRemoved(index: number): void {
-    this.patchActivity(index, { audioId: undefined, audioBytes: undefined, audioSeconds: undefined });
-    this.say('Recording deleted.', true);
-  }
-
-  moveActivity(index: number, delta: -1 | 1): void {
-    const list = [...this.lesson()!.activities];
-    const target = index + delta;
-    if (target < 0 || target >= list.length) return;
-    [list[index], list[target]] = [list[target], list[index]];
-    this.patch({ activities: list });
   }
 
   addReviewWord(): void {
@@ -1916,83 +1808,13 @@ export class LessonEditor {
     this.patch({ activities: this.lesson()!.activities.map((a, i) => (i === index ? { ...a, ...changes } : a)) });
   }
 
-  /**
-   * Changes how the child answers. Choices keep their words; true or false gets the two words in the lesson's
-   * language; matching starts from the choices as right-hand items; an answer board keeps the words it can use
-   * (core/boards.ts). Undo brings back what was there.
-   */
-  setActivityKind(index: number, kind: ActivityKind): void {
-    const a = this.lesson()!.activities[index];
-    if ((a.kind ?? 'choice') === kind) return;
-    // Only choices can be pictures or sounds, and only "Tap the picture" has one of its own (Undo brings them back).
-    const files = [...choiceMediaIds([a]), a.pictureId];
-    const board = boardKind(kind);
-    // These have no words of the teacher's own to take along.
-    const bare = ['truefalse', 'hotspot', 'slider'].includes(a.kind ?? '');
-    if (board) {
-      this.patchActivity(index, startBoard(board.key, a));
-    } else if (kind === 'truefalse') {
-      this.patchActivity(index, { ...NO_PARTS, kind, choices: trueFalseWords(this.lesson()!.language), answer: 0, pairs: undefined, choiceMedia: undefined });
-    } else if (kind === 'match') {
-      const pairs: MatchPair[] = a.pairs?.length
-        ? a.pairs
-        : Array.from({ length: Math.max(MIN_PAIRS, Math.min(MAX_PAIRS, bare ? 3 : a.choices.length)) }, (_, j) => ({
-            left: '',
-            right: bare ? '' : (a.choices[j] ?? ''),
-          }));
-      this.patchActivity(index, { ...NO_PARTS, kind, pairs, choices: pairs.map((p) => p.right), answer: 0, choiceMedia: undefined });
-    } else {
-      const choices = bare ? [] : (a.kind === 'match' ? (a.pairs ?? []).map((p) => p.right) : a.choices).slice(0, MAX_CHOICES);
-      this.patchActivity(index, { ...NO_PARTS, kind: undefined, pairs: undefined, choices: choices.length >= MIN_CHOICES ? choices : ['', '', ''], answer: 0 });
-    }
-    for (const id of files) void this.trash.drop(id);
-    this.say(`Question ${index + 1} is now ${board ? `“${board.label}”` : kind === 'truefalse' ? 'true or false' : kind === 'match' ? 'matching' : 'choices'}.`, true);
-  }
-
-  setPair(index: number, pair: number, side: 'left' | 'right', value: string): void {
-    const a = this.lesson()!.activities[index];
-    const pairs = (a.pairs ?? []).map((p, j) => (j === pair ? { ...p, [side]: value } : p));
-    this.patchActivity(index, { pairs, choices: pairs.map((p) => p.right) });
-  }
-
-  addPair(index: number): void {
-    const a = this.lesson()!.activities[index];
-    if ((a.pairs ?? []).length >= MAX_PAIRS) return;
-    const pairs = [...(a.pairs ?? []), { left: '', right: '' }];
-    this.patchActivity(index, { pairs, choices: pairs.map((p) => p.right) });
-  }
-
-  removePair(index: number, pair: number): void {
-    const a = this.lesson()!.activities[index];
-    if ((a.pairs ?? []).length <= MIN_PAIRS) return;
-    const pairs = (a.pairs ?? []).filter((_, j) => j !== pair);
-    this.patchActivity(index, { pairs, choices: pairs.map((p) => p.right) });
-    this.say(`Pair ${pair + 1} removed.`, true);
-  }
-
-  setChoice(index: number, choice: number, value: string): void {
-    const a = this.lesson()!.activities[index];
-    this.patchActivity(index, { choices: a.choices.map((c, i) => (i === choice ? value : c)) });
-  }
-
-  /** A question with something in it asks first; an empty one goes at once. Either way, Undo can bring it back. */
+  /** "Remove question" in the What's missing list. */
   async removeActivity(index: number): Promise<void> {
     const a = this.lesson()?.activities[index];
-    if (!a) return;
-    if (a.prompt.trim() || a.audioId || a.choices.some((_, i) => choiceFilled(a, i))) {
-      const ok = await this.confirm.ask({
-        title: `Remove question ${index + 1}?`,
-        detail: `The question${a.prompt.trim() ? ' “' + snip(a.prompt) + '”' : ''} is removed with its choices${a.audioId ? ' and recording' : ''}. Right after, Undo (Ctrl+Z) can bring it back.`,
-        action: 'Remove question',
-      });
-      if (!ok) return;
-    }
-    const cur = this.lesson()!;
-    const at = cur.activities.findIndex((x) => x.id === a.id);
-    if (at < 0) return;
-    this.patch({ activities: cur.activities.filter((x) => x.id !== a.id) });
-    for (const id of [a.audioId, a.pictureId, ...choiceMediaIds([a])]) void this.trash.drop(id);
-    this.say(`Question ${at + 1} removed.`, true);
+    if (!a || !(await mayRemove(this.confirm, a, index + 1))) return;
+    this.patch({ activities: this.lesson()!.activities.filter((x) => x.id !== a.id) });
+    for (const f of questionFiles(a)) void this.trash.drop(f.id);
+    this.say(`Question ${index + 1} removed.`, true);
   }
 
   /** Published, but its class was removed. */

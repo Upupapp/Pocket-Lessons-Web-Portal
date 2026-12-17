@@ -6,7 +6,7 @@
 // Something chosen from the ribbon lands on the page: it rises into place, then a soft ring fades around it.
 // The new page's name in the list of parts and pages slides in beside it.
 .page-head.land { animation: land-in .38s cubic-bezier(.2, .8, .2, 1) both; }
-.page.land, .activity.land { animation: land-in .46s cubic-bezier(.2, .8, .2, 1) .04s both, land-ring 1.3s ease-out .3s; }
+.page.land { animation: land-in .46s cubic-bezier(.2, .8, .2, 1) .04s both, land-ring 1.3s ease-out .3s; }
 .olp-page.land { animation: land-slide .4s cubic-bezier(.2, .8, .2, 1) both, land-ring 1.3s ease-out .25s; }
 
 @keyframes land-in {
@@ -25,5 +25,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   :host { transition: none; }
-  .page-head.land, .page.land, .activity.land, .olp-page.land { animation: none; }
+  .page-head.land, .page.land, .olp-page.land { animation: none; }
 }

@@ -4,7 +4,7 @@ import { lessonIssues } from './lesson-checks';
 import { Learner, Lesson, LessonResult, SetBlock, SetItem } from './models';
 import { newKindSet } from './number-activities';
 import { Board, OwnKind, asParagraph, askedOf, guideMove, isMainIdea, ownProblem, stagesOf, threeInARow, usedWords, wordTrouble, writesOnPhone } from './own-words';
-import { isPaper, paperKind, paperLine } from './paper';
+import { isPaper, paperKind, workPlace } from './paper';
 
 const OWN: OwnKind[] = ['tictac', 'lettermap', 'talk', 'picture', 'wordmap', 'whatsnext', 'paragraph'];
 const item = (extra: Partial<SetItem>): SetItem => ({ n: 1, prompt: 'Q', answer: '', ...extra });
@@ -80,6 +80,6 @@ describe('AHA’s talking and writing activities', () => {
     const r = (id: string, at: string, own?: { t: string }[]) => ({ id, learnerId: 'a', lessonId: 'l', completedAt: at, correct: 0, questions: 0, seconds: 1, paper: [{ page: 'p', title: 'Mind Map', items: 3, seconds: 60, ...(own ? { own } : {}) }] }) as unknown as LessonResult;
     const rows = ownWork([r('1', '2026-12-16T08:00:00Z', [{ t: 'bola' }]), r('2', '2026-12-16T09:00:00Z', [{ t: 'aso' }]), r('3', '2026-12-16T10:00:00Z')], [{ id: 'a', name: 'Bea', surname: 'Santos', grade: 1 } as unknown as Learner], []);
     expect(rows.map((x) => [x.resultId, x.own[0].t])).toEqual([['2', 'aso'], ['1', 'bola']]);
-    expect(paperLine({ page: 'p', title: 'Mind Map', items: 3, seconds: 60, own: [{ t: 'bola' }] })).toBe('Mind Map · Written on the phone in 1 min · not checked yet');
+    expect(workPlace({ page: 'p', title: 'Mind Map', items: 3, seconds: 60, own: [{ t: 'bola' }] })).toBe('in the child’s own words in 1 min');
   });
 });

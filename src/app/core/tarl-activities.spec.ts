@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { FORMAT_KINDS } from './child-tasks';
 import { isRightAnswer } from './math-import';
 import { SetItem } from './models';
 import { isOwn } from './own-words';
@@ -48,7 +49,7 @@ describe('AHA’s TaRL activities', () => {
     for (const k of TARL_KINDS) expect(inGuides, k.key).toContain(k);
     const all = [...inGuides, ...OTHER_KINDS].map((k) => k.key);
     expect(new Set(all).size).toBe(all.length);
-    expect([...all, 'practice'].sort()).toEqual(KINDS.map((k) => k.key).sort());
+    expect([...all, ...FORMAT_KINDS.map((k) => k.key), 'practice'].sort()).toEqual(KINDS.map((k) => k.key).sort());
     expect(AHA_GUIDES.map((g) => g.levels.map((l) => l.level))).toEqual([
       ['Number Knowledge', 'Addition + Subtraction', 'Multiplication + Division'],
       ['Whole Class', 'Beginner + Letter', 'Word + Paragraph'],

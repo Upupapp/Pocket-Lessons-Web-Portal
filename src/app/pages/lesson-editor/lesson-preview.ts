@@ -4,6 +4,7 @@ import { partNote } from '../../core/lesson-templates';
 import { ANSWER_TYPES } from '../../core/math-import';
 import { Activity, AnswerType, DisplayStyle, Lesson, LessonPage, OwnEntry, PASS_MARK, SetBlock, lessonLanguage, plural } from '../../core/models';
 import { PAGE_KIND_LABEL, affirmOf, answerTypeLabel, isSongPage, lessonParts, pageKind, partName, setOf as findSet, takesDisplayStyle } from '../../core/lesson-parts';
+import { TaskKind, isTask, questionsOf, teacherChecks } from '../../core/child-tasks';
 import { songLines, songOrder, songScreens } from '../../core/song';
 import { DISPLAY_STYLES, MeasureWord, TEXT_SIZES, pageScreens, playPages, seeded, styleLabel, wordAt } from '../../core/play-order';
 import { kindInfo } from '../../core/number-activities';
@@ -16,11 +17,12 @@ import { ChildAffirm } from '../../shared/child-affirm';
 import { isPaper } from '../../core/paper';
 import { writesOnPhone } from '../../core/own-words';
 import { ChildOwn } from '../../shared/child-own';
+import { ChildTasks } from '../../shared/child-tasks';
 import { Guide, GuidePose } from '../../shared/guide';
 import { CheerMove, GuideMoment, MOMENT_MS, MomentPlan, momentPlace, nextMove } from '../../shared/guide-moment';
 import { MediaImage } from '../../shared/media-image';
 import { choiceMediaOf } from '../../core/choices';
-import { BoardAnswer, NO_ANSWER, answered, boardKind, boardRight, isBoard, keepRight, rightAnswer, rightText } from '../../core/boards';
+import { BoardAnswer, NO_ANSWER, answered, boardKind, boardRight, isBoard, keepRight, looksAtPicture, questionTypeLabel, rightAnswer, rightText } from '../../core/boards';
 import { QuestionBoard } from '../../shared/question-board';
 import { pictureFactor, pictureRatio } from '../../core/picture-look';
 import { LESSON_FONT, lessonTextSize, subjectIcon, subjectOf, themeVars } from '../../core/subjects';
@@ -44,7 +46,8 @@ interface PartCard {
   prev: string | null;
   at: number;
 }
-type Step = { kind: 'page'; page: LessonPage; n: number } | { kind: 'activity'; activity: Activity; n: number } | PartCard;
+/** A page, a tap question (the `n`th of `of`: at the end of the lesson, or inside a part, on `page`), or a part's card. */
+type Step = { kind: 'page'; page: LessonPage; n: number } | { kind: 'activity'; activity: Activity; n: number; of: number; page?: LessonPage; pageNo?: number } | PartCard;
 
 /**
  * What the preview shows: the whole lesson from its start screen, or one part, one page or one activity on its
@@ -62,6 +65,15 @@ interface Result {
   correct: boolean;
 }
 
+/** Beside the phone: what happens with the child's answer in the activities of AHA's lesson format. */
+const TASK_NOTES: Record<TaskKind, string> = {
+  checkin: 'The child chooses, and reads your sentence with the choice in it, if you wrote one. The choice is in the child’s results; there is nothing for you to check.',
+  rating: 'The child’s own opinion of what they can do, in their results. After “Not yet” the phone suggests doing that part again.',
+  typed: 'The child writes with the letters on the screen, or says the answer aloud. Your sample answer, if there is one, shows after. What the child wrote comes to your Results page, where you record your check.',
+  speak: 'The child can start at any level. They hear you, record themself, play it back and say how it went. The recording stays on the family phone. In this preview nothing is recorded.',
+  role: 'The child hears the whole conversation, chooses who to be and says those lines; the phone plays the others in your voice. A line without a recording is shown to read.',
+};
+
 /**
  * Child-view preview (WEB-11): the lesson as it plays on the family phone, offline.
  * Start → read-along pages → tap questions with a second try → finish with practice words and the learning-day sun.
@@ -69,7 +81,7 @@ interface Result {
  */
 @Component({
   selector: 'pl-lesson-preview',
-  imports: [MediaImage, QuestionBoard, Guide, GuideMoment, ChildPage, ChildSet, ChildPaper, ChildOwn, ChildAffirm, PartTodo, PrepIcon, NgTemplateOutlet, FitText],
+  imports: [MediaImage, QuestionBoard, Guide, GuideMoment, ChildPage, ChildSet, ChildPaper, ChildOwn, ChildTasks, ChildAffirm, PartTodo, PrepIcon, NgTemplateOutlet, FitText],
   templateUrl: './lesson-preview.html',
   styleUrls: ['./lesson-preview.scss', './lesson-preview-screen.scss', './lesson-preview-finish.scss', './lesson-preview-song.scss', './lesson-preview-timer.scss'],
 })
@@ -156,7 +168,8 @@ export class LessonPreview {
   readonly steps = computed<Step[]>(() => {
     const l = this.lesson();
     // The questions at the end of the lesson, on their own.
-    if (this.scope().kind === 'questions') return l.activities.map((activity, n) => ({ kind: 'activity' as const, activity, n }));
+    const questions = l.activities.map((activity, n) => ({ kind: 'activity' as const, activity, n, of: l.activities.length }));
+    if (this.scope().kind === 'questions') return questions;
     const [from] = this.range();
     const pages = this.played();
     // A part of the routine opens with its own card (whole lesson and part previews), as on the phone.
@@ -182,15 +195,32 @@ export class LessonPreview {
         });
         prevCard = sec;
       }
-      out.push({ kind: 'page', page, n: from + k });
+      // Questions inside a part: one screen each, as at the end of the lesson.
+      const inPart = questionsOf(findSet(page));
+      if (inPart.length) out.push(...inPart.map((activity, n) => ({ kind: 'activity' as const, activity, n, of: inPart.length, page, pageNo: from + k + 1 })));
+      else out.push({ kind: 'page', page, n: from + k });
     });
-    if (!this.whole()) return out;
-    return [...out, ...l.activities.map((activity, n) => ({ kind: 'activity' as const, activity, n }))];
+    return this.whole() ? [...out, ...questions] : out;
   });
   readonly step = computed(() => this.steps()[this.index()]);
   readonly onPart = computed(() => {
     const s = this.step();
     return s?.kind === 'part' ? s : null;
+  });
+  /** The page the child is on: the one on screen, or the one the question on screen is on (none at the end of the lesson). */
+  readonly herePage = computed(() => {
+    const s = this.step();
+    return s && s.kind !== 'part' ? (s.page ?? null) : null;
+  });
+  /** The question on screen: which one, and of how many (at the end of the lesson, or inside its part). */
+  readonly asked = computed(() => {
+    const s = this.step();
+    return s?.kind === 'activity' ? { n: s.n + 1, of: s.of } : { n: 0, of: 0 };
+  });
+  /** The activity the question on screen belongs to, when it is inside a part: its title and what to do. */
+  readonly partSet = computed(() => {
+    const p = this.herePage();
+    return p && this.onActivity() ? findSet(p) : null;
   });
   /** The page on screen as the phone numbers it ("Pahina 2 sa 7"); 0 off a page. */
   readonly pageNo = computed(() => {
@@ -252,7 +282,7 @@ export class LessonPreview {
 
   /** The timer counting on the page on screen: only on the pages its part's timer counts on. */
   readonly liveTimer = computed(() => {
-    const p = this.onPage();
+    const p = this.herePage();
     const section = p?.section?.trim();
     const l = this.lesson();
     const t = partTimer(l.partTimers, section);
@@ -265,7 +295,7 @@ export class LessonPreview {
   /** The timer of the part on screen (its card or one of its pages), for the part card and the teacher notes. */
   readonly partTimerHere = computed(() => {
     const s = this.step();
-    const section = s?.kind === 'page' ? s.page.section?.trim() : s?.kind === 'part' ? s.section : undefined;
+    const section = s?.kind === 'part' ? s.section : this.herePage()?.section?.trim();
     const t = partTimer(this.lesson().partTimers, section);
     return t && section ? { section, timer: t, kind: kindOf(t) } : null;
   });
@@ -297,7 +327,7 @@ export class LessonPreview {
   });
   private readonly readyFacts = computed(() => {
     const t = this.liveTimer();
-    const p = this.onPage();
+    const p = this.herePage();
     const l = this.lesson();
     return t && p ? readyInfo(l.pages, t.section, t.timer, l.pages.findIndex((x) => x.id === p.id)) : null;
   });
@@ -363,7 +393,7 @@ export class LessonPreview {
     let i = this.index();
     while (i < steps.length) {
       const s = steps[i];
-      if (s.kind !== 'page' || s.page.section?.trim() !== section) break;
+      if (s.kind === 'part' || s.page?.section?.trim() !== section) break;
       i++;
     }
     this.stopAudio();
@@ -379,13 +409,11 @@ export class LessonPreview {
 
   /** A break the child would leave before its time is up (TULOY on the part's last screen): its name, else null. */
   private breakNotOver(): string | null {
-    const s = this.step();
-    if (s?.kind !== 'page' || this.inline()) return null;
-    const section = s.page.section?.trim();
+    const section = this.inline() ? undefined : this.herePage()?.section?.trim();
     const t = partTimer(this.lesson().partTimers, section);
     if (!section || !t || kindOf(t) !== 'break' || this.timerUp()[section]) return null;
     const after = this.steps()[this.index() + 1];
-    return after?.kind === 'page' && after.page.section?.trim() === section ? null : section;
+    return after && after.kind !== 'part' && after.page?.section?.trim() === section ? null : section;
   }
 
   private clearTimers(): void {
@@ -402,7 +430,7 @@ export class LessonPreview {
     if (!s) return '';
     const l = this.lesson();
     if (s.kind === 'part') return `Part ${s.n} of ${s.total}: ${s.title}`;
-    if (s.kind === 'activity') return `Question ${s.n + 1} of ${l.activities.length}`;
+    if (s.kind === 'activity') return `${s.page && this.whole() ? `Page ${s.pageNo} of ${l.pages.length} · question` : 'Question'} ${s.n + 1} of ${s.of}`;
     const [from, to] = this.range();
     if (this.whole() || to === from) return `Page ${s.n + 1} of ${l.pages.length}`;
     return `Page ${s.n - from + 1} of ${to - from + 1} in this part`;
@@ -471,20 +499,26 @@ export class LessonPreview {
     return Math.round((done / total) * 100);
   });
   readonly words = computed(() => (this.onPage()?.text ?? '').split(/\s+/).filter(Boolean));
-  /** Numbered-activity questions on the pages in view (AHA Math lessons). */
-  /** Questions answered on the phone (activities done on paper are not marked right or wrong). */
+  /**
+   * Questions answered on the phone on the pages in view: those of numbered activities and those inside a part (activities
+   * done on paper are not marked right or wrong).
+   */
   readonly setQuestions = computed(() =>
     this.steps().reduce((n, s) => {
+      if (s.kind === 'activity') return s.page ? n + 1 : n;
       const set = s.kind === 'page' ? findSet(s.page) : null;
       return n + (set && !isPaper(set) ? set.items.length : 0);
     }, 0),
   );
-  /** Activities in this preview done on paper, and the ones the child finished (TAPOS NA!), by page. */
-  readonly paperSets = computed(() => this.steps().filter((s) => s.kind === 'page' && isPaper(findSet(s.page))).length);
+  /** Activities in this preview the teacher checks (on paper or in the child's words), and the ones done (TAPOS NA!), by page. */
+  private readonly paperPages = computed(() => this.steps().flatMap((s) => (s.kind === 'page' && isPaper(findSet(s.page)) && teacherChecks(findSet(s.page)?.kind) ? [s.page.id] : [])));
+  readonly paperSets = computed(() => this.paperPages().length);
   readonly paperDone = signal<Record<string, number>>({});
-  readonly paperDoneCount = computed(() => Object.keys(this.paperDone()).length);
+  readonly paperDoneCount = computed(() => this.paperPages().filter((id) => id in this.paperDone()).length);
   readonly isPaper = isPaper;
   readonly writesOnPhone = writesOnPhone;
+  readonly isTask = isTask;
+  readonly looksAtPicture = looksAtPicture;
   /** What the child wrote in the talking and writing activities, by page. */
   readonly ownDone = signal<Record<string, OwnEntry[]>>({});
 
@@ -532,8 +566,8 @@ export class LessonPreview {
   readonly missedWords = computed(() => {
     const words = new Set((this.lesson().reviewWords ?? []).map((w) => w.toLowerCase()));
     const res = this.results();
-    return this.lesson()
-      .activities.filter((a) => res[a.id] && !res[a.id].firstTry)
+    return this.steps()
+      .flatMap((s) => (s.kind === 'activity' && res[s.activity.id] && !res[s.activity.id].firstTry ? [s.activity] : []))
       .map((a) => a.choices[a.answer]?.toLowerCase())
       .filter((w): w is string => !!w && words.has(w));
   });
@@ -755,6 +789,7 @@ export class LessonPreview {
           };
     const page = this.onPage();
     const set = this.shownSet();
+    if (set && writesOnPhone(set) && isTask(set.kind)) return { tag: kindInfo(set.kind).label, title: kindInfo(set.kind).hint, body: TASK_NOTES[set.kind] };
     if (set && writesOnPhone(set))
       return {
         tag: `${kindInfo(set.kind).label} · in the child’s own words`,
@@ -821,8 +856,9 @@ export class LessonPreview {
         body: `Your recorded voice plays and each word lights up${page?.timings ? ' at the word timing you set' : ' evenly across the recording (set the word timing in the editor to make it exact)'}. ${this.screens().length > 1 ? `At this level the page takes ${this.screens().length} screens; they turn by themselves as you read. ` : ''}The child can replay as often as they like.`,
       };
     const fb = this.feedback();
+    const inPart = this.partSet();
     return {
-      tag: this.isCheckpoint() ? 'Checkpoint question' : 'Practice',
+      tag: inPart ? `Question inside this part · ${questionTypeLabel(this.onActivity()?.kind)}` : this.isCheckpoint() ? 'Checkpoint question' : 'Practice',
       title:
         fb === 'good'
           ? 'Right answer: praise straight away'
@@ -831,10 +867,10 @@ export class LessonPreview {
             : fb === 'reveal'
               ? 'Second miss: show the answer kindly'
               : 'The child hears the question and taps an answer',
-      body: this.isCheckpoint()
+      body: this.oneTry()
         ? 'One try per question here, so the score shows what the child understood. A wrong answer shows the right one kindly and the checkpoint carries on.'
         : fb === 'retry'
-          ? 'No red marks and no lost lives. The coach gives a hint and the child tries again.'
+          ? `No red marks and no lost lives. ${this.onActivity()?.hint ? 'The child sees your hint and tries again.' : 'The coach encourages the child to try again. A hint of your own can be added to the question.'}`
           : fb === 'reveal'
             ? 'The right answer is shown and the item is saved for review. The lesson carries on.'
             : 'Right on the first try counts toward opening the next lesson (about 80%, proposed). Every answer is saved offline for your dashboard.',
@@ -851,16 +887,25 @@ export class LessonPreview {
     afterNextRender(() => this.dlg()?.nativeElement.showModal());
     // Beside the editor: when the teacher changes the page on the phone, it starts that page again (a moment after the
     // last change), so the phone never shows answers to questions that have since changed.
+    // With several questions it opens on the one that was changed.
     let shown = '';
+    let shownQuestions: string[] = [];
     let timer: ReturnType<typeof setTimeout> | undefined;
     effect(() => {
-      const now = this.inline() ? JSON.stringify(this.steps()) : '';
+      const steps = this.inline() ? this.steps() : [];
+      const now = this.inline() ? JSON.stringify(steps) : '';
+      const questions = steps.map((s) => (s.kind === 'activity' ? JSON.stringify(s.activity) : ''));
       untracked(() => {
         if (shown && now !== shown) {
+          const changed = questions.findIndex((q, i) => q !== shownQuestions[i]);
           clearTimeout(timer);
-          timer = setTimeout(() => this.restart(false), 350);
+          timer = setTimeout(() => {
+            this.restart(false);
+            if (changed > 0 && !this.whole()) this.index.set(changed);
+          }, 350);
         }
         shown = now;
+        shownQuestions = questions;
       });
     });
     // A song: the line being sung stays in view on a long verse (as on the phone).
@@ -1039,7 +1084,11 @@ export class LessonPreview {
     if (this.moment() || this.feedback() === 'good' || this.feedback() === 'reveal') return;
     this.feedback.set(null);
     this.picked.set(i);
-    // A choice with a sound says it when tapped, as on the phone.
+    this.sayChoice(i);
+  }
+
+  /** A choice with a sound says it when tapped, as on the phone. */
+  sayChoice(i: number): void {
     const a = this.onActivity();
     const m = a ? choiceMediaOf(a, i) : {};
     if (m.audioId) void this.play(m.audioId, m.audioSeconds, 'choice', 0);
@@ -1047,6 +1096,25 @@ export class LessonPreview {
 
   // ---------- The answer boards (put in order, and the others in core/boards.ts) ----------
   readonly board = signal<BoardAnswer>(NO_ANSWER);
+
+  /** How a question is answered: "Itugma", "Piliin ang lahat ng tama". */
+  howTo(a: Activity): string {
+    const board = boardKind(a.kind);
+    if (board) return this.t(board.fil, board.en);
+    if (a.kind === 'match') return this.t('Itugma', 'Match the pairs');
+    return a.kind === 'truefalse' ? this.t('Tama o mali?', 'True or false?') : this.t('Pakinggan at piliin', 'Listen and choose');
+  }
+
+  /** After a wrong first try: the teacher's hint, or what to look at again. */
+  tryLine(a: Activity): string {
+    if (a.hint?.trim()) return `${this.t('Pahiwatig', 'Hint')}: ${a.hint.trim()}`;
+    if (a.kind === 'multi') return this.t('Baka may kulang pa, o may hindi dapat kasama.', 'One may be missing, or one does not belong.');
+    if (isBoard(a)) return this.t('Pakinggan muli ang tanong at ayusin ang sagot.', 'Listen again and fix your answer.');
+    return this.t('Pakinggan muli ang tanong, saka pumili.', 'Listen to the question again, then choose.');
+  }
+
+  /** The questions at the end of a checkpoint give one try, so the score shows what the child understood. */
+  private readonly oneTry = computed(() => this.isCheckpoint() && !this.herePage());
   readonly boardKind = boardKind;
   readonly isBoard = isBoard;
   readonly rightText = rightText;
@@ -1116,11 +1184,11 @@ export class LessonPreview {
     this.tries.set(tries);
     const right = isBoard(a) ? boardRight(a, this.board()) : a.kind === 'match' ? (a.pairs ?? []).every((_, k) => this.links()[k] === k) : p === a.answer;
     // On the second miss of a matching question the right pairs are shown.
-    if (a.kind === 'match' && !right && tries >= (this.isCheckpoint() ? 1 : 2)) {
+    if (a.kind === 'match' && !right && tries >= (this.oneTry() ? 1 : 2)) {
       this.links.set(Object.fromEntries((a.pairs ?? []).map((_, k) => [k, k])));
     }
     // Practice allows a second try; the checkpoint gives one try so the score shows real understanding.
-    const last = tries >= (this.isCheckpoint() ? 1 : 2);
+    const last = tries >= (this.oneTry() ? 1 : 2);
     if (isBoard(a) && !right && last) this.board.set(rightAnswer(a));
     if (right || last) this.results.update((r) => ({ ...r, [a.id]: { firstTry: right && tries === 1, correct: right } }));
     this.feedback.set(right ? 'good' : last ? 'reveal' : 'retry');

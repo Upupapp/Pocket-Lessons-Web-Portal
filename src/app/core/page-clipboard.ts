@@ -1,5 +1,6 @@
+import { questionHolders } from './lesson-files';
 import { pageMediaIds } from './math-builder';
-import { Lesson, LessonPage, uid } from './models';
+import { Activity, Lesson, LessonPage, uid } from './models';
 import { media } from './storage';
 
 const KEY = 'pl-page-clipboard';
@@ -76,6 +77,15 @@ function ownPicture(x: Pictured, renamed: Record<string, string>): void {
   }
 }
 
+/** A question copied: a new id, and its own files on it, its choices and its pairs. */
+function ownQuestion(a: Activity, renamed: Record<string, string>): void {
+  a.id = uid('act');
+  for (const x of questionHolders(a)) {
+    ownAudio(x, renamed);
+    ownPicture(x, renamed);
+  }
+}
+
 /**
  * A pasted page: a new page id, and its picture and recordings under the new names in `renamed` (old → new), since
  * every page keeps its own files (deleting one copy never breaks the other). A file that could not be copied is left
@@ -89,19 +99,20 @@ export function pastedPage(page: LessonPage, renamed: Record<string, string>): L
     delete copy.voice;
   }
   ownPicture(copy, renamed);
-  for (const b of copy.blocks ?? []) if (b.type === 'set') b.items.forEach((it) => ownAudio(it, renamed));
+  for (const b of copy.blocks ?? []) {
+    if (b.type === 'terms') b.items.forEach((it) => ownAudio(it, renamed));
+    if (b.type !== 'set') continue;
+    for (const it of b.items) {
+      ownAudio(it, renamed);
+      if (it.q) ownQuestion(it.q, renamed);
+    }
+  }
   return copy;
 }
 
 /** A whole lesson copied the same way: new ids for the lesson, its pages and its questions, and its own files. */
 export function copiedLesson(lesson: Lesson, renamed: Record<string, string>): Lesson {
   const copy = structuredClone(lesson);
-  for (const a of copy.activities) {
-    a.id = uid('act');
-    for (const x of [a, ...(a.choiceMedia ?? [])]) {
-      ownAudio(x, renamed);
-      ownPicture(x, renamed);
-    }
-  }
+  for (const a of copy.activities) ownQuestion(a, renamed);
   return { ...copy, id: uid('lsn'), pages: lesson.pages.map((p) => pastedPage(p, renamed)) };
 }

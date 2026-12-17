@@ -1,5 +1,7 @@
 import { ANSWER_TYPES, blocksText } from './math-import';
-import { AffirmBlock, AnswerType, LessonPage, SetBlock } from './models';
+import { AffirmBlock, AnswerType, LessonPage, SetBlock, SetKind } from './models';
+import { questionTypeLabel } from './boards';
+import { questionsOf } from './child-tasks';
 import { kindInfo } from './number-activities';
 
 /**
@@ -18,6 +20,7 @@ const ICONS = {
   output: 'M4 20h4L18.5 9.5a2.12 2.12 0 0 0-3-3L5 17zM14 8l3 3',
   practice: 'M6 9.5a2.5 2.5 0 0 1 2.5-2.5h7A2.5 2.5 0 0 1 18 9.5V19a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2zM9 7V5.5a3 3 0 0 1 6 0V7M9.5 13.5h5',
   reflect: 'M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.2a4.2 4.2 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z',
+  feeling: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM8.4 14a4.4 4.4 0 0 0 7.2 0M9 9.4v.6M15 9.4v.6',
   other: 'M12 3.5l8.5 4.3L12 12 3.5 7.8zM3.5 12.2 12 16.5l8.5-4.3M3.5 16.2 12 20.5l8.5-4.3',
 };
 
@@ -29,8 +32,12 @@ interface PartName {
   icon: string;
 }
 
+/** The first part of AHA's lesson format (its document of 17 December 2026), before the parts of the lesson routine. */
+export const CHECK_IN_PART = 'Emotional Well Being Check-in';
+
 /** AHA's lesson routine, in order: each part's own name and a formal description of what it is for. */
 const PART_NAMES: Record<string, PartName> = {
+  [CHECK_IN_PART]: { title: CHECK_IN_PART, description: 'How the Child Feels', fil: 'Kumustahan', icon: ICONS.feeling },
   'Gawain Checklist': { title: 'Gawain Checklist', description: 'Lesson Goals and To-Do List', fil: 'Mga Layunin at Gagawin', icon: ICONS.checklist },
   'Magic Word': { title: 'Magic Word', description: 'New Words and Meanings', fil: 'Mga Bagong Salita at Kahulugan', icon: ICONS.words },
   'Bata Break': { title: 'Bata Break', description: 'Story and Warm-up Activity', fil: 'Kuwento at Panimulang Gawain', icon: ICONS.story },
@@ -177,6 +184,9 @@ export function answerTypeLabel(type: AnswerType): string {
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+/** What an activity counts: "3 statements", "8 lines", "5 questions". */
+const ITEMS: Partial<Record<SetKind, [string, string]>> = { rating: ['statement', 'statements'], role: ['line', 'lines'], speak: ['thing to say', 'things to say'] };
+
 /** The detail beside a page's label: "10 questions · Word tiles", "4 steps", "38 words". */
 export function pageDetail(page: LessonPage): string {
   const kind = pageKind(page);
@@ -186,8 +196,9 @@ export function pageDetail(page: LessonPage): string {
     case 'activity': {
       // A number activity is named by its kind; Quick Practice by how the child answers.
       const s = setOf(page)!;
-      const how = s.kind && s.kind !== 'practice' ? kindInfo(s.kind).label : answerTypeLabel(s.answer);
-      return `${count(s.items.length, 'question', 'questions')} · ${how}`;
+      const types = [...new Set(questionsOf(s).map((q) => questionTypeLabel(q.kind)))];
+      const how = types.length ? (types.length === 1 ? types[0] : 'Mixed types') : s.kind && s.kind !== 'practice' ? kindInfo(s.kind).label : answerTypeLabel(s.answer);
+      return `${count(s.items.length, ...(ITEMS[s.kind ?? 'practice'] ?? (['question', 'questions'] as [string, string])))} · ${how}`;
     }
     case 'steps':
       return count(items('steps'), 'step', 'steps');

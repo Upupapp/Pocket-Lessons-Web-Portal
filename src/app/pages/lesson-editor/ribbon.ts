@@ -1,5 +1,6 @@
 import { Component, ElementRef, afterNextRender, afterRenderEffect, computed, inject, input, model, output, signal, untracked, viewChild } from '@angular/core';
-import { BlockType, DisplayStyle, SetKind } from '../../core/models';
+import { FORMAT_KINDS } from '../../core/child-tasks';
+import { ActivityKind, BlockType, DisplayStyle, SetKind } from '../../core/models';
 import { AHA_GUIDES, KindInfo, OTHER_KINDS } from '../../core/number-activities';
 import { DISPLAY_STYLES } from '../../core/play-order';
 import { Guide, subjectTools } from '../../core/subject-ribbon';
@@ -22,7 +23,8 @@ export type RibbonAction =
   | { kind: 'song' }
   | { kind: 'block'; type: BlockType }
   | { kind: 'affirm' }
-  | { kind: 'activity'; set: SetKind }
+  /** An activity on its own page; `question`: a question of that type inside the part. */
+  | { kind: 'activity'; set: SetKind; question?: ActivityKind }
   | { kind: 'question' }
   | { kind: 'record' }
   | { kind: 'record-all' }
@@ -122,6 +124,34 @@ const I = {
   publish: 'M12 16V4M7 9l5-5 5 5M5 14v5.5h14V14',
 };
 
+interface FormatButton {
+  label: string;
+  tip: string;
+  icon: string;
+  set: SetKind;
+  question?: ActivityKind;
+}
+
+const question = (type: ActivityKind, label: string, icon: string, tip: string): FormatButton => ({ label, tip, icon, set: 'quiz', question: type });
+const formatKinds = (...keys: string[]): FormatButton[] => FORMAT_KINDS.filter((k) => keys.includes(k.key)).map((k) => ({ label: k.short ?? k.label, tip: k.hint, icon: k.icon, set: k.key }));
+
+/** The activities of AHA's lesson format, in any part of any lesson (core/child-tasks.ts). */
+const FORMAT: { name: string; buttons: FormatButton[] }[] = [
+  {
+    name: 'Questions in this part',
+    buttons: [
+      question('choice', 'Multiple Choice', 'memo', 'One right choice, in words, pictures or sounds.'),
+      question('multi', 'Multiple Select', 'sparkles', 'More than one right choice: the child ticks them all.'),
+      question('truefalse', 'True or False', 'bulb', 'A sentence that is true or false.'),
+      question('match', 'Matching', 'puzzle', 'Each word with its picture or its meaning.'),
+      question('blank', 'Fill in the Blanks', 'crayon', 'A sentence with blanks, and the words for them.'),
+      question('order', 'Put in Order', 'books', 'Build the sentence, or the order of the story: the child puts the words or events in order.'),
+    ],
+  },
+  { name: 'Check-ins', buttons: formatKinds('checkin', 'rating') },
+  { name: 'Say and write', buttons: formatKinds('typed', 'speak', 'role') },
+];
+
 @Component({
   selector: 'pl-ribbon',
   imports: [ScrollEdges, WaveBand],
@@ -187,11 +217,11 @@ const I = {
     <!-- The portal's green wave essence under the tools: a pale mint wash and waves along the bottom, strongest on the right. -->
     <pl-wave-band variant="ribbon" />
     @if (tab() === 'activities') {
-      <!-- AHA's activities as its two TaRL Activity Guides sort them: the teacher picks the guide, then sees its learning
-           levels. About 40 activities in one row would be too many to look through. -->
+      <!-- The activities of AHA's lesson format, then AHA's activities as its two TaRL Activity Guides sort them: the
+           teacher picks the guide, then sees its learning levels. All in one row would be too many to look through. -->
       <div class="pick" role="group" aria-label="Which activities">
         @for (g of sections(); track g.key) {
-          <button type="button" [class.on]="section() === g.key" [attr.aria-pressed]="section() === g.key" [attr.aria-label]="g.name" (click)="show(g.key)" [title]="g.key !== 'other' ? 'From AHA’s ' + g.name + ' Activity Guide' : 'More practice from Pocket Lessons'"><b>{{ g.name }}</b><b class="short">{{ g.short }}</b></button>
+          <button type="button" [class.on]="section() === g.key" [attr.aria-pressed]="section() === g.key" [attr.aria-label]="g.name" (click)="show(g.key)" [title]="g.tip"><b>{{ g.name }}</b><b class="short">{{ g.short }}</b></button>
         }
         @if (tools().hidden; as h) {
           <!-- The subject's own ribbon leaves these out; one tap brings them back. -->
@@ -263,6 +293,21 @@ const I = {
                     }
                   </div>
                   <span class="cap">{{ l.level }}</span>
+                </div>
+              }
+            </div>
+          } @else if (section() === 'format') {
+            <div class="sec" role="group" aria-label="The activities of AHA’s lesson format">
+              @for (g of format; track g.name) {
+                <div class="grp rb-level" role="group" [attr.aria-label]="g.name">
+                  <div class="btns">
+                    @for (b of g.buttons; track b.label) {
+                      <button type="button" class="rb big pic" (click)="act.emit({ kind: 'activity', set: b.set, question: b.question })" [title]="b.label + ': ' + b.tip">
+                        <img [src]="icon(b.icon)" alt="" width="26" height="26" /><span>{{ b.label }}</span>
+                      </button>
+                    }
+                  </div>
+                  <span class="cap">{{ g.name }}</span>
                 </div>
               }
             </div>
@@ -664,11 +709,13 @@ export class Ribbon {
   readonly styles = DISPLAY_STYLES;
   readonly styleIcon: Record<DisplayStyle, string> = { pad: I.pad, storybook: I.storybook, focus: I.focus };
   /** AHA's activities by guide and learning level, and the ones that are not in AHA's guides. */
-  private static readonly GUIDE_NAMES: Record<Guide, { name: string; short: string }> = {
-    numeracy: { name: 'TaRL Numeracy', short: 'Numeracy' },
-    literacy: { name: 'TaRL Literacy', short: 'Literacy' },
-    other: { name: 'Other Practice', short: 'Other' },
+  private static readonly GUIDE_NAMES: Record<Guide, { name: string; short: string; tip: string }> = {
+    format: { name: 'Lesson Format', short: 'Format', tip: 'The activities of AHA’s lesson format, for any subject' },
+    numeracy: { name: 'TaRL Numeracy', short: 'Numeracy', tip: 'From AHA’s TaRL Numeracy Activity Guide' },
+    literacy: { name: 'TaRL Literacy', short: 'Literacy', tip: 'From AHA’s TaRL Literacy Activity Guide' },
+    other: { name: 'Other Practice', short: 'Other', tip: 'More practice from Pocket Lessons' },
   };
+  readonly format = FORMAT;
   /** The tools this lesson's subject leaves out, brought back by the teacher. */
   readonly showAll = signal(false);
   readonly tools = computed(() => subjectTools(this.state().subject, this.showAll()));

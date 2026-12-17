@@ -1,4 +1,5 @@
 import { SECTIONS, SectionName, routineSection, sectionLabel, usesEnglishNames } from './math-import';
+import { pageFiles } from './lesson-files';
 import { partName } from './lesson-parts';
 import { Block, BlockType, LessonPage, uid } from './models';
 import { emptySong } from './song';
@@ -77,8 +78,9 @@ export const PAGE_TEMPLATES: { key: PageTemplate; label: string; hint: string }[
   { key: 'set', label: BLOCK_INFO.set.label, hint: BLOCK_INFO.set.hint },
 ];
 
-/** The most blocks a page can hold (the server's limit). */
+/** The most blocks a page can hold, and questions an activity (the server's limits). */
 export const MAX_BLOCKS = 12;
+export const MAX_SET_ITEMS = 40;
 
 /** The lists that carry a heading of their own (shown above their cards, on one line). */
 export const HEADED_BLOCKS: readonly BlockType[] = ['terms', 'bullets', 'steps', 'numbers', 'examples', 'route'];
@@ -196,11 +198,8 @@ export function insertPart(pages: LessonPage[], section: SectionName): LessonPag
   return next;
 }
 
-/** A page's recordings and picture, with the recordings on its activity's questions. */
-export function pageMediaIds(page: LessonPage): string[] {
-  const items = (page.blocks ?? []).flatMap((b) => (b.type === 'set' ? b.items.map((it) => it.audioId) : []));
-  return [page.audioId, page.pictureId, ...items].filter((x): x is string => !!x);
-}
+/** Every recording and picture on a page, its questions and its word cards. */
+export const pageMediaIds = (page: LessonPage): string[] => pageFiles(page).map((f) => f.id);
 
 /** The parts of the routine a lesson does not have yet, in order. */
 export function missingParts(pages: LessonPage[]): SectionName[] {

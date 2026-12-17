@@ -1,3 +1,4 @@
+import { teacherChecks } from './child-tasks';
 import { LessonResult, PaperKind, PaperWork, SetBlock, SetItem } from './models';
 import { writesOnPhone } from './own-words';
 
@@ -56,12 +57,11 @@ export function choiceOptions(items: SetItem[], i: number): string[] {
   return list.map((x, k) => ({ x, k: (k * 7 + i * 3) % 5 })).sort((a, b) => a.k - b.k).map((o) => o.x);
 }
 
-/** What a child's finished lesson says about one paper activity: "Done on paper · checked 4 of 5". */
-export function paperLine(p: PaperWork): string {
-  const where = p.own ? 'Written on the phone' : 'Done on paper';
-  const mins = Math.max(1, Math.round(p.seconds / 60));
-  const checked = p.checked === undefined ? 'not checked yet' : `checked: ${p.checked} of ${p.items} right`;
-  return `${p.title || 'Activity'} · ${where} in ${mins} min · ${checked}`;
+/** Where a child did an activity the phone does not mark, and how long it took: "done on paper in 4 min". */
+export function workPlace(p: PaperWork): string {
+  const time = p.seconds < 60 ? `${p.seconds} s` : `${Math.round(p.seconds / 60)} min`;
+  if (!teacherChecks(p.kind)) return 'on the phone';
+  return `${p.own ? 'in the child’s own words' : 'done on paper'} in ${time}`;
 }
 
 /** A result with the teacher's check of one paper activity (null clears it), as the server keeps it. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { lessonIssues } from './lesson-checks';
 import { Lesson, LessonResult, SetBlock } from './models';
-import { choiceOptions, isPaper, isStarterInstruction, paperInstruction, paperKind, paperLine, withPaperCheck } from './paper';
+import { choiceOptions, isPaper, isStarterInstruction, paperInstruction, paperKind, withPaperCheck, workPlace } from './paper';
 
 const set = (over: Partial<SetBlock> = {}): SetBlock => ({
   type: 'set',
@@ -83,10 +83,9 @@ describe('activities done on paper', () => {
       seconds: 300,
       paper: [{ page: 'pg1', title: 'Write the Number', items: 5, seconds: 240 }],
     };
-    expect(paperLine(r.paper![0])).toBe('Write the Number · Done on paper in 4 min · not checked yet');
+    expect(workPlace(r.paper![0])).toBe('done on paper in 4 min');
     const checked = withPaperCheck(r, 'pg1', 9);
     expect(checked.paper![0].checked).toBe(5);
-    expect(paperLine(checked.paper![0])).toMatch(/checked: 5 of 5 right/);
     expect(withPaperCheck(checked, 'pg1', null).paper![0].checked).toBeUndefined();
   });
 });

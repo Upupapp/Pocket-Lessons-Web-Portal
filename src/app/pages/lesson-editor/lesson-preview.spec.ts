@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Block, Lesson } from '../../core/models';
+import { newFormatSet, withQuestions } from '../../core/child-tasks';
+import { Activity, Block, Lesson, LessonPage } from '../../core/models';
 import { LessonPreview } from './lesson-preview';
 
 // A made-up lesson with one tap question (not from any real lesson), previewed on its own beside the editor.
@@ -273,6 +274,82 @@ describe('the lesson’s tap questions in the teacher preview', () => {
     f.detectChanges();
     expect(el(f).querySelector('.screen .sheet')?.textContent).toContain('Magaling!');
     expect(el(f).querySelector('.screen .sheet')?.textContent).toContain('TULOY');
+  });
+
+  // ---------- Questions inside a part (AHA's lesson format) ----------
+  const quiz = (questions: Activity[]): LessonPage => ({ id: 'pq', text: '', section: '#OOTD', blocks: [withQuestions({ ...newFormatSet('quiz'), title: 'Alamin Natin', instruction: 'Piliin ang tamang sagot.' }, questions)] });
+  const q1: Activity = { id: 'qa', prompt: 'Alin ang prutas?', choices: ['mangga', 'pusa'], answer: 0, hint: 'Kinakain ito.' };
+  const q2: Activity = { id: 'qb', kind: 'match', prompt: 'Pagtambalin.', choices: ['dog', 'cat'], answer: 0, pairs: [{ left: 'aso', right: 'dog', pictureId: 'img_1' }, { left: 'pusa', right: 'cat' }] };
+  const mountPart = (over: Partial<Lesson> = {}, inline = true) => {
+    const f = TestBed.createComponent(LessonPreview);
+    f.componentRef.setInput('lesson', { ...lesson, pages: [quiz([q1, q2])], activities: [], ...over });
+    f.componentRef.setInput('scope', { kind: 'page', index: 0 });
+    f.componentRef.setInput('inline', inline);
+    f.detectChanges();
+    return f;
+  };
+  const check = (f: ComponentFixture<LessonPreview>) => {
+    f.detectChanges();
+    suriin(f).click();
+    vi.advanceTimersByTime(3000);
+    f.detectChanges();
+  };
+
+  it('a question inside a part: its activity and number on top, the hint after a wrong try, the picture of a pair without its name', () => {
+    const f = mountPart();
+    expect(screenText(f)).toContain('Alamin Natin · 1/2');
+    expect(screenText(f)).toContain('Piliin ang tamang sagot.');
+    choice(f, 1).click();
+    check(f);
+    expect(el(f).querySelector('.screen .sheet')?.textContent).toContain('Pahiwatig: Kinakain ito.');
+    [...el(f).querySelectorAll<HTMLButtonElement>('.sheet .cta')][0].click();
+    f.detectChanges();
+    choice(f, 0).click();
+    check(f);
+    tuloy(f).click();
+    f.detectChanges();
+    expect(screenText(f)).toContain('Alamin Natin · 2/2');
+    expect(screenText(f)).toContain('Itugma');
+    const right = [...el(f).querySelectorAll('.match .col')[1].querySelectorAll('.choice')];
+    expect(right.map((b) => [b.textContent!.trim(), b.getAttribute('aria-label')])).toEqual([['cat', null], ['', 'dog']]);
+    const is = f.componentInstance;
+    expect([is.questionCount(), is.firstTryRight(), is.rightInTheEnd()]).toEqual([2, 0, 1]);
+  });
+
+  it('beside the editor the phone opens on the question the teacher is changing', () => {
+    const f = mountPart();
+    f.componentRef.setInput('lesson', { ...lesson, pages: [quiz([q1, { ...q2, prompt: 'Pagtambalin ang magkapareho.' }])], activities: [] });
+    f.detectChanges();
+    vi.advanceTimersByTime(400);
+    f.detectChanges();
+    expect(screenText(f)).toContain('Pagtambalin ang magkapareho.');
+  });
+
+  it('a checkpoint gives one try to the questions at its end, and two to those inside a part', () => {
+    const f = mountPart({ kind: 'checkpoint' });
+    choice(f, 1).click();
+    check(f);
+    expect(f.componentInstance.feedback()).toBe('retry');
+    const g = TestBed.createComponent(LessonPreview);
+    g.componentRef.setInput('lesson', { ...lesson, kind: 'checkpoint' });
+    g.componentRef.setInput('scope', { kind: 'questions' });
+    g.detectChanges();
+    choice(g, 1).click();
+    check(g);
+    expect(g.componentInstance.feedback()).toBe('reveal');
+  });
+
+  it('only what the child writes is for the teacher to check; a check-in is not', () => {
+    const page = (id: string, kind: 'checkin' | 'typed'): LessonPage => ({ id, text: '', blocks: [newFormatSet(kind)] });
+    const f = TestBed.createComponent(LessonPreview);
+    f.componentRef.setInput('lesson', { ...lesson, pages: [page('a', 'checkin'), page('b', 'typed')], activities: [] });
+    f.detectChanges();
+    expect(f.componentInstance.paperSets()).toBe(1);
+    f.componentInstance.onOwnDone(f.componentInstance.played()[0], { seconds: 2, own: [] });
+    expect(f.componentInstance.paperDoneCount()).toBe(0);
+    f.componentInstance.begin();
+    f.detectChanges();
+    expect(el(f).querySelector('.screen pl-child-tasks')).not.toBeNull();
   });
 });
 

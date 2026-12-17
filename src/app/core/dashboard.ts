@@ -6,6 +6,7 @@
  *   latest result of each round this school year; the TaRL Literacy checks and timed readings are the teacher's own.
  * - Paper activities: children's finished lessons with an activity done on paper that the teacher has not checked yet.
  */
+import { teacherChecks } from './child-tasks';
 import { CHART } from '../shared/charts/chart-kit';
 import type { DonutPart } from '../shared/charts/donut';
 import type { LinePoint } from '../shared/charts/line-chart';
@@ -302,7 +303,7 @@ export function paperToCheck(results: LessonResult[], learners: Learner[], lesso
     .filter((r) => name.has(r.learnerId))
     .flatMap((r) =>
       (r.paper ?? [])
-        .filter((p) => p.checked === undefined)
+        .filter((p) => p.checked === undefined && teacherChecks(p.kind))
         .map((p) => ({
           resultId: r.id,
           learnerId: r.learnerId,

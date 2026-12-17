@@ -5,12 +5,13 @@
  */
 import { boardProblem, isBoard } from './boards';
 import { choiceFilled } from './choices';
-import { Activity, Lesson, MAX_CHOICES, MAX_PAIRS, MIN_CHOICES, MIN_PAIRS, PACK_LIMIT_BYTES, uid } from './models';
+import { Activity, Lesson, MAX_CHOICES, MAX_PAIRS, MIN_CHOICES, MIN_PAIRS, PACK_LIMIT_BYTES, SetBlock, SetItem, uid } from './models';
+import { isTask, taskProblem } from './child-tasks';
 import { needsVoice, partName } from './lesson-parts';
 import { DAY_MAX_MINUTES } from './day-length';
 import { clock, shortTimers } from './part-timers';
 import type { SubjectKey } from './subjects';
-import { isOwn } from './own-words';
+import { writesOnPhone } from './own-words';
 import { tarlProblem } from './tarl-activities';
 
 export type CheckKey = 'pages' | 'title' | 'subject' | 'source' | 'text' | 'voice' | 'timer' | 'activities' | 'checkpoint' | 'review' | 'class' | 'day' | 'size';
@@ -94,12 +95,16 @@ export interface PackCheck {
   detail?: string;
 }
 
+/** The first field of a question to write in (not a tick box, nor a picture's file picker). */
+const FIELD = ':is(input:not([type=radio], [type=checkbox], [type=file]), textarea)';
+
 const snippet = (text: string) => {
   const t = text.trim().replace(/\s+/g, ' ');
   return t ? `“${t.length > 28 ? t.slice(0, 28).trimEnd() + '…' : t}”` : '';
 };
 
-function questionProblem(a: Activity): string {
+/** What makes a question impossible for the child, in the teacher's words; '' when nothing does. */
+export function questionProblem(a: Activity): string {
   if (!a.prompt.trim()) return 'Write the question';
   if (isBoard(a)) return boardProblem(a);
   if (a.kind === 'match') {
@@ -115,6 +120,12 @@ function questionProblem(a: Activity): string {
   if (a.choices.some((_, i) => !choiceFilled(a, i))) return 'A choice is empty';
   if (a.answer < 0 || a.answer >= a.choices.length) return 'Tick the right answer';
   return '';
+}
+
+/** The same for one question of an activity inside a part, by the activity's kind. */
+export function itemProblem(set: SetBlock, it: SetItem): string {
+  if (set.kind === 'quiz') return it.q ? questionProblem(it.q) : 'Write the question';
+  return isTask(set.kind) ? taskProblem(set.kind, it, set.items) : tarlProblem(set.kind, it);
 }
 
 /**
@@ -146,7 +157,7 @@ export function lessonIssues(lesson: Lesson, bytes: number, canSendToClass: bool
   lesson.activities.forEach((a, i) => {
     const problem = questionProblem(a);
     if (problem) {
-      out.push({ id: `act-${a.id}`, check: 'activities', required: true, where: `${qWord} ${i + 1}${a.prompt.trim() ? ' · ' + snippet(a.prompt) : ''}`, what: problem, target: `act-${a.id}`, focus: 'input:not([type=radio])', fix: 'remove-question', index: i });
+      out.push({ id: `act-${a.id}`, check: 'activities', required: true, where: `${qWord} ${i + 1}${a.prompt.trim() ? ' · ' + snippet(a.prompt) : ''}`, what: problem, target: `act-${a.id}`, focus: FIELD, fix: 'remove-question', index: i });
     }
   });
   // Numbered activities (Math lessons): every item needs its question and its answer from the key. On paper the key
@@ -155,7 +166,8 @@ export function lessonIssues(lesson: Lesson, bytes: number, canSendToClass: bool
     for (const b of p.blocks ?? []) {
       if (b.type !== 'set') continue;
       const paper = b.where === 'paper';
-      const empty = b.items.filter((it) => !it.prompt.trim() || (!paper && !it.answer.trim())).map((it) => it.n);
+      const quiz = b.kind === 'quiz';
+      const empty = quiz ? [] : b.items.filter((it) => !it.prompt.trim() || (!paper && !it.answer.trim())).map((it) => it.n);
       // Fair Sharing: the things must share out evenly, or no answer is right.
       const uneven = b.kind === 'share' ? b.items.filter((it) => it.groups && it.total && it.total % it.groups !== 0) : [];
       if (uneven.length) {
@@ -169,9 +181,22 @@ export function lessonIssues(lesson: Lesson, bytes: number, canSendToClass: bool
           focus: 'input',
         });
       }
-      // AHA's TaRL activities: a question the child could not answer (the wrong word is not in the sentence, …).
-      const odd = paper && !isOwn(b.kind) ? [] : b.items.map((it) => ({ n: it.n, what: tarlProblem(b.kind, it) })).filter((x) => x.what);
-      if (odd.length) {
+      // A question the child could not answer (the wrong word is not in the sentence, a Check-in with one choice, …).
+      const odd = paper && !writesOnPhone(b) ? [] : b.items.map((it) => ({ n: it.n, what: itemProblem(b, it), q: it.q })).filter((x) => x.what);
+      // Questions inside a part are as big as those at the end: each one is listed, so each can be gone to.
+      if (quiz) {
+        for (const x of odd) {
+          out.push({
+            id: `act-${x.q?.id ?? `${p.id}-${x.n}`}`,
+            check: 'activities',
+            required: true,
+            where: `Page ${i + 1} · ${b.title} · Question ${x.n}`,
+            what: x.what,
+            target: `pg-${p.id}`,
+            focus: x.q ? `#act-${x.q.id} ${FIELD}` : 'input',
+          });
+        }
+      } else if (odd.length) {
         out.push({
           id: `tarl-${p.id}`,
           check: 'activities',
@@ -249,7 +274,7 @@ export function lessonIssues(lesson: Lesson, bytes: number, canSendToClass: bool
   }
   lesson.activities.forEach((a, i) => {
     if (a.auto && !questionProblem(a)) {
-      out.push({ id: `review-${a.id}`, check: 'review', required: false, where: `${qWord} ${i + 1} · ${snippet(a.prompt)}`, what: 'Suggested: check it', target: `act-${a.id}`, focus: 'input:not([type=radio])', fix: 'accept-question', index: i });
+      out.push({ id: `review-${a.id}`, check: 'review', required: false, where: `${qWord} ${i + 1} · ${snippet(a.prompt)}`, what: 'Suggested: check it', target: `act-${a.id}`, focus: FIELD, fix: 'accept-question', index: i });
     }
   });
   return out;

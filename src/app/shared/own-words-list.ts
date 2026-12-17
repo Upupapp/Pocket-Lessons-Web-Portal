@@ -8,12 +8,20 @@ import { PaperCheck } from './paper-check';
 /** Shown first; "Show more" adds as many again. */
 const STEP = 6;
 
-/** What a child wrote in one activity: the words side by side, then each sentence on its own line. */
+/**
+ * What a child wrote in one activity: the words side by side, then each sentence on its own line. An answer to a question
+ * (core/child-tasks.ts) stands under that question: what they chose, rated or wrote.
+ */
 @Component({
   selector: 'pl-own-words',
   template: `
     @if (words().length) { <p class="w">@for (e of words(); track $index) { <span [class.main]="e.k === 'main'">{{ e.t }}</span> }</p> }
     @for (e of sentences(); track $index) { <p class="s">{{ e.t }}@if (e.by) { <small>by someone at home</small> }</p> }
+    @if (answers().length) {
+      <dl>
+        @for (e of answers(); track $index) { <div><dt>{{ e.q }}</dt><dd [class.short]="e.k !== 'sentence'">{{ e.t }}</dd></div> }
+      </dl>
+    }
   `,
   styles: `
     :host { display: grid; gap: 4px; min-width: 0; }
@@ -23,12 +31,17 @@ const STEP = 6;
     .w .main { background: var(--accent); border-color: var(--accent); color: #fff; }
     .s { padding-left: 10px; border-left: 3px solid var(--accent-tint-2); font-size: 14px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
     .s small { margin-left: 6px; color: var(--muted); font-size: 12px; }
+    dl { margin: 0; display: grid; gap: 8px; }
+    dt { font-size: 13px; line-height: 1.4; color: var(--ink-2); overflow-wrap: anywhere; }
+    dd { margin: 2px 0 0; font-size: 14px; font-weight: 600; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; white-space: pre-line; }
+    dd.short { width: fit-content; max-width: 100%; padding: 1px 10px; border-radius: 12px; background: var(--accent-tint); color: var(--title); }
   `,
 })
 export class OwnWords {
   readonly own = input.required<OwnEntry[]>();
-  readonly words = computed(() => this.own().filter((e) => e.k !== 'sentence'));
-  readonly sentences = computed(() => this.own().filter((e) => e.k === 'sentence'));
+  readonly words = computed(() => this.own().filter((e) => !e.q && e.k !== 'sentence'));
+  readonly sentences = computed(() => this.own().filter((e) => !e.q && e.k === 'sentence'));
+  readonly answers = computed(() => this.own().filter((e) => e.q));
 }
 
 /** What children wrote in the talking and writing activities, newest first, each with the teacher's check beside it. */

@@ -2,12 +2,14 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, DestroyRef, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { OwnEntry, SetBlock } from '../core/models';
 import { Board, OwnKind, Stage, asParagraph, guideMove, isMainIdea, stagesOf, threeInARow, usedWords, wordTrouble } from '../core/own-words';
-import { media } from '../core/storage';
 import { subjectIcon } from '../core/subjects';
 import { kindInfo } from '../core/number-activities';
 import { minutesLabel } from '../core/tarl-activities';
+import { CHILD_STYLES } from './child-styles';
 import { Guide } from './guide';
+import { LetterKeys } from './letter-keys';
 import { MediaImage } from './media-image';
+import { VoicePlayer } from './voice-player';
 
 /** Where the words of a mind map stand around the middle, in percent of the picture. */
 const SPOTS: [number, number][] = [[20, 14], [80, 14], [20, 86], [80, 86], [15, 50], [85, 50], [50, 8], [50, 92]];
@@ -19,7 +21,7 @@ const SPOTS: [number, number][] = [[20, 14], [80, 14], [20, 86], [80, 86], [15, 
  */
 @Component({
   selector: 'pl-child-own',
-  imports: [Guide, MediaImage, NgTemplateOutlet],
+  imports: [Guide, LetterKeys, MediaImage, NgTemplateOutlet],
   template: `
     @let s = block();
     @let it = item();
@@ -109,9 +111,7 @@ const SPOTS: [number, number][] = [[20, 14], [80, 14], [20, 86], [80, 86], [15, 
         <div class="write">
           @if (trouble() || note(); as t) { <p class="why" role="status">{{ t }}</p> }
           <p class="ans" [class.long]="typed().length > 18">{{ typed() }}<i class="caret"></i></p>
-          <div class="lk">
-            @for (k of keys; track k) { <button type="button" [class.on]="k === '⇧' && capital()" (click)="press(k)" [attr.aria-label]="k === 'space' ? tr('Space', 'Espasyo') : k === '⌫' ? tr('Erase', 'Bura') : k === '⇧' ? tr('Capital letter', 'Malaking titik') : k">{{ k === 'space' ? '␣' : k.length > 1 || !capital() ? k.toLowerCase() : k }}</button> }
-          </div>
+          <pl-letter-keys [text]="typed()" [sentence]="sentence()" [max]="st.do === 'words' || st.do === 'main' ? 40 : 120" [english]="english()" (changed)="write($event)" />
         </div>
       }
       <div class="foot">
@@ -119,7 +119,7 @@ const SPOTS: [number, number][] = [[20, 14], [80, 14], [20, 86], [80, 86], [15, 
         <button type="button" class="cta" (click)="looking() ? whole.set(false) : go()" [disabled]="!looking() && !ready()">{{ looking() ? tr('WRITE', 'ISULAT') : writes() ? tr('ADD', 'IDAGDAG') : lastStage() ? tr('DONE!', 'TAPOS NA!') : tr('CONTINUE', 'TULOY') }}</button>
       </div>
     }
-    <ng-template #hear let-words>@if (item().audioId) { <button type="button" class="lis" [class.on]="playing()" (click)="play()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" /></svg>{{ words }}</button> }</ng-template>
+    <ng-template #hear let-words>@if (item().audioId) { <button type="button" class="lis" [class.on]="voice.playing()" (click)="voice.toggle(item().audioId)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" /></svg>{{ words }}</button> }</ng-template>
     <ng-template #pic>
       @if (pictureId(); as id) { <button type="button" class="pict" [class.whole]="whole()" (click)="whole.set(!whole())" [attr.aria-label]="whole() ? tr('Make the picture smaller', 'Paliitin ang larawan') : tr('Make the picture bigger', 'Palakihin ang larawan')"><pl-media-image [mediaId]="id" alt="" /><svg class="size" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="whole() ? 'M20 4l-6 6M14 5v5h5M4 20l6-6M10 19v-5H5' : 'M14 10l6-6M15 4h5v5M10 14l-6 6M9 20H4v-5'" /></svg></button> }
       @else { <p class="card nopic">{{ tr('The picture goes here.', 'Dito ang larawan.') }}</p> }
@@ -132,35 +132,13 @@ const SPOTS: [number, number][] = [[20, 14], [80, 14], [20, 86], [80, 86], [15, 
       </div>
     </ng-template>
   `,
-  styles: `
-    :host { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
-    p { margin: 0; }
-    button { cursor: pointer; }
-    button:disabled { cursor: default; }
-    .body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: calc(var(--u) * 9); padding: calc(var(--u) * 6) calc(var(--u) * 16) calc(var(--u) * 6); }
-    .body::-webkit-scrollbar { display: none; }
-    .head { display: flex; align-items: flex-end; justify-content: space-between; gap: calc(var(--u) * 8); }
-    .head > div { min-width: 0; }
-    .head pl-guide { flex: none; margin-bottom: calc(var(--u) * -4); }
-    .kicker { font: 700 max(10px, calc(var(--u) * 12)) var(--font); letter-spacing: .07em; text-transform: uppercase; color: var(--c-deep); }
-    .mins { display: inline-block; margin-left: calc(var(--u) * 5); padding: 0 calc(var(--u) * 7); border-radius: 999px; background: #fff; border: 1.5px solid var(--c-soft, var(--line)); letter-spacing: 0; text-transform: none; white-space: nowrap; }
-    .instr { font: 700 calc(var(--u) * 15) / 1.3 var(--font); color: var(--c-deep); margin-top: calc(var(--u) * 2); }
-    .card { padding: calc(var(--u) * 9) calc(var(--u) * 13); border-radius: calc(var(--u) * 18); background: #fff; border: 2px solid var(--c-soft, var(--line)); color: var(--ink); }
-    .ask { font: 700 calc(var(--u) * 20) / 1.28 var(--c-title); background: var(--c-sun); border-color: var(--c-teal); color: var(--c-deep); }
+  styles: [CHILD_STYLES, `
     .hint { font: 700 calc(var(--u) * 19) / 1.3 var(--c-title); border-style: dashed; border-color: var(--c-teal); }
-    .story { display: grid; gap: calc(var(--u) * 7); justify-items: start; }
-    .story p { font: 400 calc(var(--u) * 18) / 1.4 var(--c-title); }
-    .story.big p { font-size: calc(var(--u) * 20); line-height: 1.5; }
     .story.small { max-height: calc(var(--u) * 110); overflow-y: auto; padding-block: calc(var(--u) * 6); }
     .story.small p { font-size: calc(var(--u) * 15); }
-    .lis { align-self: flex-start; display: inline-flex; align-items: center; gap: calc(var(--u) * 7); min-height: calc(var(--u) * 38); padding: 0 calc(var(--u) * 14) 0 calc(var(--u) * 5); border-radius: 999px; border: 2px solid var(--c-teal); background: #fff; color: var(--c-deep); font: 700 max(10px, calc(var(--u) * 14)) var(--font); }
-    .lis svg { width: calc(var(--u) * 27); height: calc(var(--u) * 27); padding: calc(var(--u) * 6); box-sizing: border-box; border-radius: 50%; background: var(--c-teal); fill: var(--c-on, #fff); }
-    .lis.on { background: var(--c-sun); }
     .cues { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(var(--u) * 7); }
     .cues li { display: grid; justify-items: center; padding: calc(var(--u) * 5) 0; border-radius: calc(var(--u) * 14); background: #fff; border: 2px solid var(--c-soft, var(--line)); font: 700 max(10px, calc(var(--u) * 12.5)) var(--font); color: var(--c-deep); }
     .cues b { font-size: calc(var(--u) * 23); line-height: 1.25; }
-    .home { display: flex; align-items: center; gap: calc(var(--u) * 9); font: 700 max(10px, calc(var(--u) * 14)) / 1.3 var(--font); color: var(--c-deep); }
-    .home img { width: calc(var(--u) * 36); height: calc(var(--u) * 36); flex: none; }
     .told { font: 700 calc(var(--u) * 16) / 1.3 var(--c-title); color: var(--c-deep); text-align: center; }
     .link { border: 0; background: none; color: var(--c-teal); font: inherit; text-decoration: underline; text-underline-offset: 3px; }
 
@@ -207,30 +185,8 @@ const SPOTS: [number, number][] = [[20, 14], [80, 14], [20, 86], [80, 86], [15, 
     .sen { display: flex; gap: calc(var(--u) * 9); align-items: baseline; padding: calc(var(--u) * 5) calc(var(--u) * 11); font: 700 calc(var(--u) * 16) / 1.3 var(--c-title); }
     .sen b { color: var(--c-teal); }
     .hit { background: var(--c-sun); border-radius: 5px; padding: 0 2px; }
-    .say-b { display: flex; align-items: flex-end; gap: calc(var(--u) * 7); }
-    .say-b img { width: calc(var(--u) * 30); height: calc(var(--u) * 36); object-fit: contain; flex: none; }
-    .say-b > span { padding: calc(var(--u) * 4) calc(var(--u) * 11) calc(var(--u) * 6); border-radius: calc(var(--u) * 14) calc(var(--u) * 14) calc(var(--u) * 14) 4px; background: #fff; border: 2px solid var(--c-soft, var(--line)); font: 700 calc(var(--u) * 15.5) / 1.3 var(--c-title); color: var(--ink); }
-    .say-b small { display: block; font: 700 max(9px, calc(var(--u) * 10.5)) var(--font); color: var(--c-deep); }
-    .say-b.me { flex-direction: row-reverse; }
-    .say-b.me > span { background: var(--c-sun); border-color: var(--c-teal); border-radius: calc(var(--u) * 14) calc(var(--u) * 14) 4px calc(var(--u) * 14); }
-    .final { font: 700 calc(var(--u) * 19) / 1.45 var(--c-title); white-space: pre-line; }
 
-    .write { display: grid; gap: calc(var(--u) * 6); padding: calc(var(--u) * 4) calc(var(--u) * 16) 0; }
-    .why { font: 700 max(10px, calc(var(--u) * 13.5)) / 1.3 var(--font); color: #8f3326; }
-    .ans { min-height: calc(var(--u) * 44); display: flex; align-items: center; padding: calc(var(--u) * 4) calc(var(--u) * 12); border: 3px solid var(--c-teal); border-radius: calc(var(--u) * 14); background: #fff; font: 700 calc(var(--u) * 21) / 1.2 var(--c-title); color: var(--ink); overflow-wrap: anywhere; white-space: pre-wrap; box-sizing: border-box; }
-    .ans.long { font-size: calc(var(--u) * 16.5); }
-    .caret { display: inline-block; width: 2px; height: 1em; margin-left: 2px; background: var(--c-deep); }
-    .lk { display: grid; grid-template-columns: repeat(14, 1fr); gap: calc(var(--u) * 4); }
-    .lk button { grid-column: span 2; height: calc(var(--u) * 35); padding: 0; border-radius: calc(var(--u) * 9); border: 2px solid var(--c-soft, var(--line)); border-bottom-width: 4px; background: #fff; font: 700 calc(var(--u) * 17) / 1 var(--c-title); color: var(--ink); }
-    .lk button.on { background: var(--c-sun); border-color: var(--c-teal); }
-    .foot { display: flex; gap: calc(var(--u) * 10); padding: calc(var(--u) * 8) calc(var(--u) * 16) calc(var(--u) * 20); }
-    .cta { flex: 1; min-height: calc(var(--u) * 54); border: 0; border-radius: calc(var(--u) * 18); background: var(--c-teal); color: var(--c-on, #fff); font: 700 calc(var(--u) * 18) var(--font); }
-    .cta:disabled { background: #e7decb; color: #55706e; }
-    .back { flex: none; width: calc(var(--u) * 54); min-height: calc(var(--u) * 54); display: grid; place-items: center; border: 2px solid var(--c-teal); border-radius: calc(var(--u) * 16); background: #fff; color: var(--c-deep); }
-    .sheet { display: grid; gap: calc(var(--u) * 4); padding: calc(var(--u) * 14) calc(var(--u) * 16) calc(var(--u) * 20); border-radius: calc(var(--u) * 24) calc(var(--u) * 24) 0 0; background: #d9efd3; color: #0d4d45; font: 700 calc(var(--u) * 16) / 1.3 var(--c-title); }
-    .sheet strong { font: 700 calc(var(--u) * 18) var(--font); }
-    .sheet .cta { margin-top: calc(var(--u) * 6); }
-  `,
+  `],
 })
 export class ChildOwn implements OnInit {
   readonly block = input.required<SetBlock>();
@@ -248,12 +204,10 @@ export class ChildOwn implements OnInit {
 
   readonly icon = subjectIcon;
   readonly spots = SPOTS;
-  readonly keys = [...'ABCDEFGHIJKLMNÑOPQRSTUVWXYZ-', '⇧', '.', ',', '?', '!', 'space', '⌫'];
   readonly at = signal(0);
   readonly stageAt = signal(0);
   readonly entries = signal<OwnEntry[]>([]);
   readonly typed = signal('');
-  readonly capital = signal(false);
   readonly trouble = signal('');
   readonly note = signal('');
   readonly picked = signal<string | null>(null);
@@ -261,7 +215,7 @@ export class ChildOwn implements OnInit {
   /** The picture is enlarged to look at: the letters step aside until the child writes again. */
   readonly looking = computed(() => this.whole() && this.writes());
   readonly done = signal(false);
-  readonly playing = signal(false);
+  readonly voice = new VoicePlayer();
   private before: OwnEntry[] = [];
   private readonly opened = Date.now();
 
@@ -340,24 +294,13 @@ export class ChildOwn implements OnInit {
     }
   });
 
-  press(k: string): void {
+  write(text: string): void {
     this.trouble.set('');
     this.note.set('');
-    const t = this.typed();
-    if (k === '⌫') this.typed.set(t.slice(0, -1));
-    else if (k === '⇧') this.capital.update((c) => !c);
-    else if (t.length < (this.stage().do === 'words' || this.stage().do === 'main' ? 40 : 120)) {
-      const add = k === 'space' ? ' ' : this.capital() ? k : k.toLowerCase();
-      if (add === ' ' && (!t || t.endsWith(' '))) return;
-      this.typed.set(t + add);
-      // A capital for the first letter of a sentence, then small letters again.
-      if (k !== 'space') this.capital.set(false);
-      if (/[.!?]$/.test(t + add) && this.sentence()) this.capital.set(true);
-    }
-    if (!this.typed() && this.sentence()) this.capital.set(true);
+    this.typed.set(text);
   }
 
-  private sentence(): boolean {
+  sentence(): boolean {
     return this.stage().do === 'sentences' || this.stage().do === 'turns';
   }
 
@@ -372,7 +315,6 @@ export class ChildOwn implements OnInit {
     const family = s.do === 'turns' && this.mine('sentence').length % 2 === 1;
     this.entries.update((e) => [...e, { t, k, ...(family ? { by: 'family' as const } : {}) }]);
     this.typed.set('');
-    this.capital.set(this.sentence());
     if (s.do === 'main') {
       if (this.item().answer.trim() && !isMainIdea(this.item(), t)) this.note.set(this.tr(`Good thinking! The text is about “${this.item().answer.trim()}”.`, `Magandang isip! Ang teksto ay tungkol sa “${this.item().answer.trim()}”.`));
       return this.forward(true);
@@ -383,13 +325,12 @@ export class ChildOwn implements OnInit {
   }
 
   private forward(keepNote = false): void {
-    this.stop();
+    this.voice.stop();
     if (!keepNote) this.note.set('');
     this.trouble.set('');
     this.whole.set(false);
     if (this.stageAt() < this.stages().length - 1) {
       this.stageAt.update((n) => n + 1);
-      this.capital.set(this.sentence());
       return;
     }
     this.before = [...this.before, ...this.entries()];
@@ -428,48 +369,12 @@ export class ChildOwn implements OnInit {
     this.turn.set(0);
   }
 
-  // ---------- the teacher's voice ----------
-  private audio?: HTMLAudioElement;
-  private url = '';
-
-  async play(): Promise<void> {
-    const id = this.item().audioId;
-    this.stop();
-    if (!id) return;
-    const wait = this.waits;
-    this.playing.set(true);
-    const blob = await media.sound(id);
-    if (wait !== this.waits) return; // stopped, or another one was started, while this one was loading
-    if (!blob) return this.playing.set(false);
-    this.url = URL.createObjectURL(blob);
-    this.audio = new Audio(this.url);
-    this.audio.onended = () => this.playing.set(false);
-    this.playing.set(true);
-    await this.audio.play().catch(() => this.playing.set(false));
-  }
-
-  /** Goes up with every stop, so a recording still loading does not start afterwards. */
-  private waits = 0;
-
-  private stop(): void {
-    this.waits++;
-    this.audio?.pause();
-    this.audio = undefined;
-    if (this.url) URL.revokeObjectURL(this.url);
-    this.url = '';
-    this.playing.set(false);
-  }
-
   constructor() {
-    inject(DestroyRef).onDestroy(() => {
-      this.stop();
-      clearTimeout(this.timer);
-    });
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
   }
 
   ngOnInit(): void {
     const own = this.saved();
-    this.capital.set(this.sentence());
     if (!own) return;
     // Back to an activity that is done: its last step, with what the child wrote.
     this.at.set(this.block().items.length - 1);

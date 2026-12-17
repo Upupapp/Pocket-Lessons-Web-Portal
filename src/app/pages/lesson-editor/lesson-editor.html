@@ -192,104 +192,9 @@
           </div>
         }
         <div id="sec-acts" class="acts">
-          @for (a of l.activities; track a.id; let i = $index, first = $first, last = $last) {
-            <div class="activity" [id]="'act-' + a.id" [class.land]="landed() === a.id">
-              <div class="act-head">
-                <strong>{{ isCheckpoint() ? 'Question' : 'Question' }} {{ i + 1 }}</strong>
-                <label class="kind-pick">
-                  <span class="sr-only">Type of question {{ i + 1 }}</span>
-                  <select class="select sm" [ngModel]="a.kind ?? 'choice'" (ngModelChange)="setActivityKind(i, $event)">
-                    <option value="choice">Choices</option>
-                    <option value="truefalse">True or false</option>
-                    <option value="match">Matching</option>
-                    @for (b of boardKinds; track b.key) { <option [value]="b.key">{{ b.label }}</option> }
-                  </select>
-                </label>
-                @if (a.auto) {
-                  <span class="pill pill-sun">Suggested · please check</span>
-                  <button type="button" class="btn btn-ghost btn-sm looks-right" (click)="patchActivity(i, { auto: false })">Looks right</button>
-                }
-                <div class="page-tools">
-                  <button type="button" class="icon" (click)="moveActivity(i, -1)" [disabled]="first" aria-label="Move up">
-                    <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
-                  </button>
-                  <button type="button" class="icon" (click)="moveActivity(i, 1)" [disabled]="last" aria-label="Move down">
-                    <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6" /></svg>
-                  </button>
-                  <button type="button" class="icon danger" (click)="removeActivity(i)" aria-label="Remove">✕</button>
-                </div>
-              </div>
-              @if ((a.kind ?? 'choice') === 'choice' && a.prompt.includes('maririnig mo') && a.choices[a.answer]) {
-                <p class="say">When you record this question, say: <strong>“Tapikin ang salitang {{ a.choices[a.answer] }}.”</strong> The word isn't written in the question, so the child has to listen for it.</p>
-              }
-              <label class="field">
-                <span>Question the child hears and reads</span>
-                <input class="input" [ngModel]="a.prompt" (ngModelChange)="patchActivity(i, { prompt: $event, auto: false })" [placeholder]="a.kind === 'truefalse' ? 'e.g. Si Mika ay pumunta sa paaralan.' : a.kind === 'match' ? 'e.g. Itugma ang salita sa kahulugan nito.' : (boardKind(a.kind)?.prompt ?? 'e.g. Alin ang pusa?')" maxlength="200" />
-              </label>
-              <pl-voice-recorder [audioId]="a.audioId" label="Record this question" (recorded)="onQuestionRecorded(i, $event)" (removed)="onQuestionRecordingRemoved(i)" />
-              @if (a.kind === 'truefalse') {
-              <fieldset class="choices tf">
-                <legend class="label">The sentence is · tick one</legend>
-                @for (c of a.choices; track $index; let j = $index) {
-                  <label class="choice" [class.right]="a.answer === j">
-                    <input type="radio" [name]="'ans-' + a.id" [checked]="a.answer === j" (change)="patchActivity(i, { answer: j })" />
-                    <span>{{ c }}</span>
-                  </label>
-                }
-              </fieldset>
-              } @else if (a.kind === 'match') {
-              <fieldset class="choices pairs">
-                <legend class="label">Pairs · each left item with its right one (the phone mixes up the right side)</legend>
-                @for (pr of a.pairs ?? []; track $index; let j = $index) {
-                  <div class="choice pair">
-                    <span class="letter">{{ j + 1 }}</span>
-                    <input class="input" [ngModel]="pr.left" (ngModelChange)="setPair(i, j, 'left', $event)" [placeholder]="['matulungin', 'palengke', 'basket', 'kamatis'][j]" maxlength="80" [attr.aria-label]="'Pair ' + (j + 1) + ', left'" />
-                    <span class="arrow" aria-hidden="true">↔</span>
-                    <input class="input" [ngModel]="pr.right" (ngModelChange)="setPair(i, j, 'right', $event)" [placeholder]="['mahilig tumulong', 'pamilihan', 'lalagyan', 'gulay'][j]" maxlength="80" [attr.aria-label]="'Pair ' + (j + 1) + ', right'" />
-                    <button type="button" class="icon" (click)="removePair(i, j)" [disabled]="(a.pairs ?? []).length <= minPairs" [attr.aria-label]="'Remove pair ' + (j + 1)">✕</button>
-                  </div>
-                }
-                @if ((a.pairs ?? []).length < maxPairs) {
-                  <button type="button" class="link add-choice" (click)="addPair(i)">+ Add pair {{ (a.pairs ?? []).length + 1 }}</button>
-                }
-              </fieldset>
-              } @else if (isBoard(a)) {
-              <pl-question-fields [a]="a" (changed)="patchActivity(i, $event)" (pictureChosen)="onQuestionPicture(a.id, $event)" (pictureRemoved)="removeQuestionPicture(a.id)" />
-              @if (choiceError(); as ce) { @if (ce.id === a.id) { <p class="error-text" role="alert">{{ ce.text }}</p> } }
-              } @else {
-              <fieldset class="choices">
-                <legend class="label">Choices · tick the right one. A choice can be words, a picture, a sound, or all of them.</legend>
-                @for (c of a.choices; track $index; let j = $index) {
-                  @let cm = choiceMediaOf(a, j);
-                  <div class="choice" [class.right]="a.answer === j">
-                    <span class="letter">{{ letters[j] }}</span>
-                    <input type="radio" [name]="'ans-' + a.id" [checked]="a.answer === j" (change)="patchActivity(i, { answer: j })" [attr.aria-label]="'Choice ' + letters[j] + ' is correct'" />
-                    @if (cm.pictureId) {
-                      <span class="c-pic"><pl-media-image [mediaId]="cm.pictureId" [alt]="'Picture of choice ' + letters[j]" /><button type="button" (click)="removeChoicePicture(a.id, j)" [attr.aria-label]="'Remove the picture of choice ' + letters[j]">✕</button></span>
-                    }
-                    <input class="input" [ngModel]="c" (ngModelChange)="setChoice(i, j, $event)" [placeholder]="cm.pictureId || cm.audioId ? 'Words (optional)' : 'Choice ' + letters[j] + ', e.g. ' + ['pusa', 'aso', 'ibon', 'isda'][j]" maxlength="80" [attr.aria-label]="'Words of choice ' + letters[j]" />
-                    @if (!cm.pictureId) {
-                      <label class="icon add-file" [title]="'Add a picture to choice ' + letters[j]"><input type="file" accept="image/*" class="sr-only" (change)="onChoicePicture(a.id, j, $event)" [attr.aria-label]="'Add a picture to choice ' + letters[j]" /><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5.5h17v13h-17zM4 16.5l4.5-4 4 3.5 3-2.5 4.5 3.5M9 10.2a1.4 1.4 0 1 1-2.8 0 1.4 1.4 0 0 1 2.8 0z" /></svg></label>
-                    }
-                    @if (!cm.audioId) {
-                      <button type="button" class="icon" (click)="soundOpen.set(soundOpen() === a.id + ':' + j ? '' : a.id + ':' + j)" [attr.aria-expanded]="soundOpen() === a.id + ':' + j" [title]="'Add a sound to choice ' + letters[j]" [attr.aria-label]="'Add a sound to choice ' + letters[j]"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" /></svg></button>
-                    }
-                    <button type="button" class="icon" (click)="removeChoice(i, j)" [disabled]="a.choices.length <= minChoices" [attr.aria-label]="'Remove choice ' + letters[j]">✕</button>
-                  </div>
-                  @if (cm.audioId || soundOpen() === a.id + ':' + j) {
-                    <div class="choice-sound">
-                      <pl-voice-recorder [audioId]="cm.audioId" [label]="'Record choice ' + letters[j]" hint="The child taps the choice to hear it." (recorded)="onChoiceRecorded(a.id, j, $event)" (removed)="onChoiceRecordingRemoved(a.id, j)" />
-                    </div>
-                  }
-                }
-                @if (a.choices.length < maxChoices) {
-                  <button type="button" class="link add-choice" (click)="addChoice(i)">+ Add choice {{ letters[a.choices.length] }}</button>
-                }
-                @if (choiceError(); as ce) { @if (ce.id === a.id) { <p class="error-text" role="alert">{{ ce.text }}</p> } }
-              </fieldset>
-              }
-            </div>
-          } @empty {
+          @if (l.activities.length) {
+            <pl-question-cards [questions]="l.activities" [language]="l.language" [landed]="landed()" (changed)="patch({ activities: $event })" (removed)="onItemRemoved($event)" />
+          } @else {
             <p class="small muted none">No questions yet. Add one with Tap Question on the Activities tab, or below.</p>
           }
           <div class="row-btns">
@@ -354,7 +259,7 @@
               }
               <!-- One block editor per page: what it shows for a page (the answer-type notice, an open menu) stays with that page. -->
               @for (pk of [p.id]; track pk) {
-                <pl-block-editor [blocks]="p.blocks!" [language]="l.language" [landing]="landBlock()?.page === p.id ? landBlock()!.index : null" [addMenu]="false" (changed)="patchBlocks(i, $event)" (removed)="onBlockRemoved($event)" (previewSet)="previewActivity(i)" (previewAffirm)="previewAffirmation(i)" />
+                <pl-block-editor [blocks]="p.blocks!" [language]="l.language" [partNames]="namedParts()" [landed]="landed()" [landing]="landBlock()?.page === p.id ? landBlock()!.index : null" [addMenu]="false" (changed)="patchBlocks(i, $event)" (removed)="onItemRemoved($event)" (previewSet)="previewActivity(i)" (previewAffirm)="previewAffirmation(i)" />
               }
               @if (readsPicture(p)) {
                 <!-- Picture Reading: the picture the child looks at. -->

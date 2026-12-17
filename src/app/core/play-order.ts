@@ -1,3 +1,4 @@
+import { isTask } from './child-tasks';
 import { DisplayStyle, LessonPage } from './models';
 
 /**
@@ -25,12 +26,14 @@ export function playPages(pages: LessonPage[], opts: { shuffleActivities?: boole
   return out;
 }
 
+/** A Check-in belongs to what comes before it, so it keeps its place like a reading page. */
 export function isActivityPage(p: LessonPage): boolean {
-  return !!p.blocks?.some((b) => b.type === 'set');
+  return !!p.blocks?.some((b) => b.type === 'set' && b.kind !== 'checkin');
 }
 
+/** The lines of a Role-Play, the levels of a Speaking Task and the like keep the teacher's order. */
 function withMixedQuestions(p: LessonPage, random: () => number): LessonPage {
-  return { ...p, blocks: p.blocks?.map((b) => (b.type === 'set' ? { ...b, items: shuffle(b.items, random) } : b)) };
+  return { ...p, blocks: p.blocks?.map((b) => (b.type === 'set' && !isTask(b.kind) ? { ...b, items: shuffle(b.items, random) } : b)) };
 }
 
 /** Fisher–Yates. */

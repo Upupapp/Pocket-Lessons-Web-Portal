@@ -126,37 +126,7 @@
 
 // Questions at the end (tap questions).
 .acts { display: grid; gap: 12px; }
-.activity { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 14px; display: grid; gap: 12px; background: var(--surface); }
-.act-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-.act-head .page-tools { margin-left: auto; }
-.say { padding: 10px 12px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line); color: var(--ink-2); font-size: 14px; }
-.choices { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
-.choices legend { margin-bottom: 6px; }
-.choice { display: flex; align-items: center; gap: 10px; }
-.choice input[type='radio'] { width: 20px; height: 20px; accent-color: var(--teal); flex: none; }
-.letter { width: 26px; height: 26px; flex: none; border-radius: 8px; display: grid; place-items: center; background: var(--cream-2); font-weight: 700; font-size: 13px; }
-.choice.right .letter { background: var(--teal); color: #fff; }
-.choice.right .input { border-color: var(--accent); background: var(--accent-tint); }
-.add-choice { justify-self: start; padding: 4px 0; }
-// A choice's picture and its sound.
-.choice .input:not([type='radio']) { flex: 1 1 130px; min-width: 0; }
-.choice .icon { flex: none; }
-.add-file { cursor: pointer; }
-.add-file:hover { border-color: var(--teal); color: var(--teal); }
-.add-file:focus-within { outline: 3px solid var(--accent); outline-offset: 1px; }
-.c-pic { position: relative; flex: none; width: 58px; height: 46px; border-radius: 10px; border: 1px solid var(--line); background: var(--white); --fit: contain; }
-.c-pic pl-media-image { height: 100%; border-radius: inherit; }
-.c-pic button { position: absolute; top: -7px; right: -7px; width: 22px; height: 22px; border-radius: 50%; border: 0; padding: 0; background: rgba(22, 60, 59, .85); color: #fff; font-size: 11px; cursor: pointer; }
-.c-pic button::after { content: ''; position: absolute; inset: -8px; }
-.choice-sound { margin: 0 0 4px 36px; padding: 6px 10px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); }
-.kind-pick .select { min-height: 34px; padding-block: 4px; font-size: 13.5px; width: auto; }
-.choices.tf { display: flex; flex-wrap: wrap; gap: 10px; }
-.choices.tf .choice { padding: 8px 14px; border: 1.5px solid var(--line); border-radius: 12px; cursor: pointer; font-weight: 700; }
-.choices.tf .choice.right { border-color: var(--teal); background: var(--mint); color: var(--teal); }
-.pair .input { flex: 1; min-width: 0; }
-.pair .arrow { color: var(--muted); font-weight: 700; }
 .none { margin: 4px 0 14px; }
-.looks-right { margin-left: 4px; }
 .cp-banner {
   display: flex; gap: 14px; align-items: center; margin-bottom: 14px; padding: 12px 16px;
   border-radius: var(--r-lg); background: var(--accent-tint); border: 1px solid var(--accent-tint-2); color: var(--title);
@@ -268,7 +238,7 @@
   100% { box-shadow: 0 0 0 0 rgba(246, 204, 89, 0); }
 }
 @media (prefers-reduced-motion: reduce) { .jump-glow { animation: none; outline: 3px solid #f6cc59; outline-offset: 3px; } }
-.page, .activity { scroll-margin: 24px 0 80px; }
+.page { scroll-margin: 24px 0 80px; }
 
 // ---------- Keyboard shortcuts list ----------
 .keys { width: 100%; border-collapse: collapse; margin: 0 0 6px; font-size: 14px; }
@@ -329,8 +299,6 @@ kbd {
   .tb-title { flex: 1 1 160px; font-size: 18px; }
   .page-body { grid-template-columns: 1fr; }
   .pic { height: 160px; }
-  .choice { flex-wrap: wrap; }
-  .choice-sound { margin-left: 0; }
   .basics { grid-template-columns: 1fr; }
 }
 // Phones: one row (Back, the lesson's name, Publish, More); the page tools wrap under the page's name.

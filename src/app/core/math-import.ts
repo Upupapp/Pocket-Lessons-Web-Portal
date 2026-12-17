@@ -60,8 +60,11 @@ export function routineSection(section: string | null | undefined): SectionName 
 
 /** Whether a lesson's routine parts carry AHA's English names (Check List, Story Discussion, …). */
 export function usesEnglishNames(sections: (string | null | undefined)[]): boolean {
+  // AHA's lesson format has an "Affirmation" after the "Hugot of the Day": there it is a part of its own, not its English name.
+  const both = sections.some((x) => (x ?? '').trim().toLowerCase() === 'hugot of the day');
   return sections.some((x) => {
     const r = routineSection(x);
+    if (both && r === 'Hugot of the Day') return false;
     return !!r && ENGLISH_SECTIONS[r] !== r && ENGLISH_SECTIONS[r].toLowerCase() === (x ?? '').trim().toLowerCase();
   });
 }

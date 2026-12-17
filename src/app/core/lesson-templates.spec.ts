@@ -44,6 +44,15 @@ describe('parts the teacher names', () => {
     expect(named.partNotes).toBeUndefined();
   });
 
+  it('the lines of a To-Do List follow a part to its new name, once no page uses the old one', () => {
+    const list: LessonPage = { id: 'l', text: '', section: 'Simula', blocks: [{ type: 'route', items: ['Una', 'Huli'], parts: ['Pagsasanay', ''] }] };
+    const parts = (p: LessonPage[]) => p[0].blocks!.map((b) => b.type === 'route' && b.parts);
+    const two = [list, { ...pages[2], id: 'x1' }, { ...pages[2], id: 'x2' }];
+    expect(two.map((p) => p.section)).toEqual(['Simula', 'Pagsasanay', 'Pagsasanay']);
+    expect(parts(renamePart(two, undefined, 'Pagsasanay', [1, 1], 'Ensayo', '').pages), 'one page still has the old name').toEqual([['Pagsasanay', '']]);
+    expect(parts(renamePart(two, undefined, 'Pagsasanay', [1, 2], 'Ensayo', '').pages)).toEqual([['Ensayo', '']]);
+  });
+
   it("shows the teacher's line, AHA's own line for its parts, or none", () => {
     expect(partNote('Magic Word', undefined)).toBe('Mga Bagong Salita at Kahulugan');
     expect(partNote('Magic Word', { 'Magic Word': 'Bagong salita!' })).toBe('Bagong salita!');

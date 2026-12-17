@@ -1,8 +1,12 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { ANSWER_TYPES, blocksText } from '../../core/math-import';
 import { answerTypeLabel } from '../../core/lesson-parts';
-import { BLOCK_INFO, BLOCK_TYPES, MAX_BLOCKS, emptyBlock, headingTarget, moveIntoHeading } from '../../core/math-builder';
-import { AffirmBlock, Block, BlockType, SetBlock, SetItem, SetKind } from '../../core/models';
+import { BLOCK_INFO, BLOCK_TYPES, MAX_BLOCKS, MAX_SET_ITEMS, emptyBlock, headingTarget, moveIntoHeading } from '../../core/math-builder';
+import { Activity, AffirmBlock, Block, BlockType, SetBlock, SetItem, SetKind } from '../../core/models';
+import { emptyQuestion, isFormat, isTask, questionsOf, teacherChecks, withQuestions } from '../../core/child-tasks';
+import { choiceFilled } from '../../core/choices';
+import { blockFiles } from '../../core/lesson-files';
+import { todoParts } from '../../core/todo';
 import { AFFIRM_POSE_INFO, AFFIRM_STARTERS, affirmPose } from '../../core/affirm';
 import { KINDS, OBJECTS, buildItem, finishSet, kindInfo, nextItem, unevenShare } from '../../core/number-activities';
 import { BUILD_GAP, buildEnds, eachOf, isSum, isTarl, minutesLabel, othersOf, placed, shownAnswer, splitSyllables, tarlProblem } from '../../core/tarl-activities';
@@ -14,12 +18,15 @@ import { subjectIcon } from '../../core/subjects';
 import { PAPER_KINDS, isStarterInstruction, paperInstruction } from '../../core/paper';
 import { PaperKind } from '../../core/models';
 import { Recording, VoiceRecorder } from '../../shared/voice-recorder';
+import { QuestionCards } from './question-cards';
+import { TaskFields } from './task-fields';
 
 type Loose = Record<string, unknown> & { items?: Record<string, unknown>[] };
 
 /** Whether the teacher has written anything in a block (removing an empty one needs no question). */
 export function blockHasContent(b: Block): boolean {
-  if (b.type === 'set') return !!(b.instruction.trim() || b.items.some((it) => it.prompt.trim() || it.answer.trim()));
+  const started = (it: SetItem) => (it.q ? !!it.q.prompt.trim() || it.q.choices.some((_, i) => choiceFilled(it.q!, i)) : !!(it.prompt.trim() || it.answer.trim()));
+  if (b.type === 'set') return !!(b.instruction.trim() || b.items.some(started));
   return !!blocksText([b]).trim();
 }
 
@@ -42,13 +49,13 @@ const ITEM_NAME: Record<BlockType, string> = {
  */
 @Component({
   selector: 'pl-block-editor',
-  imports: [VoiceRecorder],
+  imports: [VoiceRecorder, QuestionCards, TaskFields],
   template: `
     @for (b of blocks(); track $index; let k = $index, first = $first, last = $last) {
       <div class="block" [class.land]="k === landing()">
         @let info = blockInfo[b.type];
         <div class="bh">
-          <i>{{ info.icon }}</i>{{ info.label }}<span class="hint">{{ b.type !== 'set' || b.where !== 'paper' ? info.hint : b.paper === 'phone' ? 'In the child’s own words; you read and check them' : b.paper === 'floor' ? 'A game on the floor; the phone calls' : 'Numbered questions, written in a notebook or on paper' }}</span>
+          <i>{{ info.icon }}</i>{{ info.label }}<span class="hint">{{ b.type === 'set' ? setHint(b) : info.hint }}</span>
           @if (blocks().length > 1) {
             <span class="tools">
               <button type="button" class="tool" (click)="moveBlock(k, -1)" [disabled]="first" [attr.aria-label]="'Move ' + info.label + ' up'">
@@ -87,10 +94,20 @@ const ITEM_NAME: Record<BlockType, string> = {
               <span class="fl-l">Heading <small>(optional)</small></span>
               <input class="input ttl" [value]="b.title ?? ''" (input)="set(k, 'title', val($event) || undefined)" placeholder="e.g. Mga Gagawin Ngayon" />
             </label>
-            <span class="fl-l">To-do items, in the order of the lesson</span>
+            @let linked = partNames().length ? partsOf(b) : null;
+            @if (linked) {
+              <div class="row todo heads" aria-hidden="true"><span class="fl-l">To-do items, in the order of the lesson</span><span class="fl-l">Ready to tick after</span></div>
+            } @else { <span class="fl-l">To-do items, in the order of the lesson</span> }
             @for (r of b.items; track $index; let i = $index) {
-              <div class="row one">
+              <div class="row" [class.one]="!linked" [class.todo]="linked">
                 <input class="input" [value]="r" (input)="setItem(k, i, null, val($event))" [attr.aria-label]="'To-do item ' + (i + 1)" [placeholder]="i === 0 ? 'e.g. Magic Word' : 'e.g. Bata Break'" />
+                @if (linked) {
+                  <!-- The part whose end makes this line ready to tick: the one it names, or the one chosen here. -->
+                  <select class="select" (change)="setPart(k, i, val($event))" [attr.aria-label]="'Part after which to-do item ' + (i + 1) + ' is ready to tick'">
+                    <option value="" [selected]="!linked[i]">No part</option>
+                    @for (p of partNames(); track p.key) { <option [value]="p.key" [selected]="p.key === linked[i]">{{ p.title }}</option> }
+                  </select>
+                }
                 <button type="button" class="icon" (click)="remove(k, i)" [attr.aria-label]="'Remove to-do item ' + (i + 1)">✕</button>
               </div>
             }
@@ -105,9 +122,20 @@ const ITEM_NAME: Record<BlockType, string> = {
             @for (t of b.items; track $index; let i = $index) {
               <div class="row two">
                 <input class="input b" [value]="t.term" (input)="setItem(k, i, 'term', val($event))" [attr.aria-label]="'Word ' + (i + 1)" placeholder="e.g. Number Form" />
-                <input class="input" [value]="t.meaning" (input)="setItem(k, i, 'meaning', val($event))" [attr.aria-label]="'Meaning of word ' + (i + 1)" placeholder="e.g. The symbol of a number, such as 25" />
+                <span class="means">
+                  <input class="input" [value]="t.meaning" (input)="setItem(k, i, 'meaning', val($event))" [attr.aria-label]="'Meaning of word ' + (i + 1)" placeholder="e.g. The symbol of a number, such as 25" />
+                  <input class="input slim" [value]="t.example ?? ''" (input)="setItem(k, i, 'example', val($event) || undefined)" [attr.aria-label]="'Example sentence for word ' + (i + 1)" placeholder="Example sentence (optional)" />
+                </span>
+                <button type="button" class="icon snd" [class.on]="!!t.audioId" (click)="soundOpen.set(soundOpen() === i ? null : i)" [attr.aria-expanded]="soundOpen() === i" [title]="t.audioId ? 'Your voice for this word' : 'Record this word: the child taps its card to hear it'" [attr.aria-label]="(t.audioId ? 'Your voice for word ' : 'Record word ') + (i + 1)">
+                  <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" /></svg>
+                </button>
                 <button type="button" class="icon" (click)="remove(k, i)" [attr.aria-label]="'Remove word ' + (i + 1)">✕</button>
               </div>
+              @if (soundOpen() === i) {
+                <div class="word-voice">
+                  <pl-voice-recorder [audioId]="t.audioId" [label]="'Record “' + (t.term.trim() || 'this word') + '”'" hint="The word, then its meaning if you like." (recorded)="onItemRecorded(k, i, $event)" (removed)="onItemRecordingRemoved(k, i)" />
+                </div>
+              }
             }
             <button type="button" class="add" (click)="add(k, { term: '', meaning: '' })">+ Add a word</button>
           }
@@ -248,6 +276,7 @@ const ITEM_NAME: Record<BlockType, string> = {
               }
             </div>
             <!-- Where the child answers: on the phone (checked against the key) or on paper (notebook or activity sheet). -->
+            @if (!isFormat(kd) || kd === 'typed') {
             <div class="where">
               <span class="fl-l" [id]="'where-' + k">Where the child answers</span>
               <div class="seg" role="group" [attr.aria-labelledby]="'where-' + k">
@@ -268,7 +297,7 @@ const ITEM_NAME: Record<BlockType, string> = {
               </div>
               @if (placeOf(s) === 'floor') {
                 <p class="where-hint">A real game at home: the phone shows the family AHA’s steps and calls each {{ kd === 'jump' ? 'number' : 'letter' }}. The child taps <b>TAPOS NA!</b> after the game.</p>
-              } @else if (own(kd) && placeOf(s) === 'phone') {
+              } @else if ((own(kd) || isTask(kd)) && placeOf(s) === 'phone') {
                 <p class="where-hint">The child answers in their own words on the phone. Nothing is marked wrong: you read it in Results and record your check.</p>
               } @else if (s.where === 'paper') {
                 <label class="fl paper-kind">
@@ -282,6 +311,7 @@ const ITEM_NAME: Record<BlockType, string> = {
                 <p class="where-hint">The child answers on the phone and it is checked against your answer key.</p>
               }
             </div>
+            }
             @if (noticeAt() === k) {
               <!-- A new way of answering changes what the child does: offer a look at it straight away. -->
               <div class="notice" role="status">
@@ -301,11 +331,19 @@ const ITEM_NAME: Record<BlockType, string> = {
               <span class="fl-l">Instruction <small>(shown at the top of the activity)</small></span>
               <input class="input instr" [value]="s.instruction" (input)="set(k, 'instruction', val($event))" placeholder="e.g. Isulat ang word form ng mga numero." />
             </label>
-            <label class="fl">
-              <span class="fl-l">Encouragement <small>(optional, shown before the first question)</small></span>
-              <input class="input" [value]="s.cheer ?? ''" (input)="set(k, 'cheer', val($event) || undefined)" placeholder="e.g. Kaya mo ’yan! Sagutin natin isa-isa." />
-            </label>
-            @if (kd !== 'practice') {
+            @if (!isFormat(kd)) {
+              <label class="fl">
+                <span class="fl-l">Encouragement <small>(optional, shown before the first question)</small></span>
+                <input class="input" [value]="s.cheer ?? ''" (input)="set(k, 'cheer', val($event) || undefined)" placeholder="e.g. Kaya mo ’yan! Sagutin natin isa-isa." />
+              </label>
+            }
+            @if (kd === 'quiz') {
+              <!-- Questions inside this part, written as the questions at the end of the lesson are. -->
+              <pl-question-cards [questions]="questionsOf(s)" [language]="language()" [landed]="newest() ?? landed()" [keepOne]="true" (changed)="setQuestions(k, $event)" (removed)="removed.emit($event)" />
+              @if (s.items.length < maxItems) { <button type="button" class="add" (click)="addQuestion(k)">+ Add a question</button> }
+            } @else if (isTask(kd)) {
+              <pl-task-fields [set]="s" [english]="english()" (changed)="set(k, 'items', $event)" (removed)="removed.emit($event)" />
+            } @else if (kd !== 'practice') {
               <!-- The questions of a number activity: the teacher types the numbers; the words and 3 choices are made from them. -->
               <div class="kitems">
                 @for (it of s.items; track $index; let i = $index) {
@@ -617,7 +655,7 @@ const ITEM_NAME: Record<BlockType, string> = {
                   </div>
                 }
               </div>
-              <button type="button" class="add" (click)="addKindItem(k)">+ Add a question</button>
+              @if (s.items.length < maxItems) { <button type="button" class="add" (click)="addKindItem(k)">+ Add a question</button> }
             } @else {
             <table class="keys">
               <thead><tr><th>No.</th><th>Question shown to the child</th><th>{{ s.where === 'paper' ? 'Answer key' : 'Correct answer' }}@if (s.where === 'paper') { <small>(optional, for checking)</small> }</th><th>Also accept <small>(optional, separate with ;)</small></th><th></th></tr></thead>
@@ -633,7 +671,7 @@ const ITEM_NAME: Record<BlockType, string> = {
                 }
               </tbody>
             </table>
-            <button type="button" class="add" (click)="addItem(k)">+ Add a question</button>
+            @if (s.items.length < maxItems) { <button type="button" class="add" (click)="addItem(k)">+ Add a question</button> }
             }
           }
         }
@@ -673,7 +711,15 @@ const ITEM_NAME: Record<BlockType, string> = {
     .row { display: grid; gap: 8px; align-items: center; }
     .row.one { grid-template-columns: auto 1fr 32px; }
     .row.one:not(:has(.mark)) { grid-template-columns: 1fr 32px; }
-    .row.two { grid-template-columns: 200px 1fr 32px; }
+    .row.two { grid-template-columns: 200px 1fr 30px 30px; }
+    .row.two:not(.heads) { align-items: start; }
+    .row.two > .icon { margin-top: 4px; }
+    .means { display: grid; gap: 4px; min-width: 0; }
+    .means .slim { min-height: 32px; padding-block: 4px; font-size: 13.5px; }
+    .row.todo { grid-template-columns: minmax(0, 1fr) minmax(130px, 210px) 30px; }
+    .row.todo .select { min-height: 36px; padding: 4px 8px; font-size: 13.5px; }
+    .row.todo.heads { margin-bottom: -4px; }
+    .word-voice { padding: 2px 10px; border-radius: 10px; background: #fff; border: 1px solid var(--line); }
     .mark { color: var(--accent); width: 14px; text-align: center; }
     .step { display: grid; grid-template-columns: 26px 1fr 32px; gap: 8px; align-items: start; }
     .step .num { width: 24px; height: 24px; margin-top: 6px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 12.5px; display: grid; place-items: center; }
@@ -683,6 +729,10 @@ const ITEM_NAME: Record<BlockType, string> = {
     .input.n { font-weight: 700; text-align: center; }
     .icon { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--muted); cursor: pointer; }
     .icon:hover { color: var(--bad); border-color: var(--bad); }
+    .icon.snd { display: grid; place-items: center; padding: 0; }
+    .icon.snd path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .icon.snd:hover, .icon.snd.on { color: var(--accent); border-color: var(--accent); }
+    .icon.snd.on { background: var(--accent-tint); }
     .add { justify-self: start; border: 0; background: none; padding: 2px 0; font: 700 13px var(--font); color: var(--accent); cursor: pointer; }
     .set-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
     .where { display: flex; gap: 6px 12px; align-items: center; flex-wrap: wrap; padding: 8px 10px; border-radius: 10px; background: #fff; border: 1px solid var(--line); }
@@ -741,6 +791,11 @@ const ITEM_NAME: Record<BlockType, string> = {
     @media (prefers-reduced-motion: reduce) { .block.land { animation: none; } }
     /* Phones: a block's name keeps its line (its hint goes under it), and nothing to read under 12 px. */
     @media (max-width: 599px) {
+      .row.two:not(.heads) { grid-template-columns: minmax(0, 1fr) 30px 30px; }
+      .row.two:not(.heads) > .means { grid-row: 2; grid-column: 1 / -1; }
+      .row.two.heads, .row.todo.heads > :last-child { display: none; }
+      .row.todo { grid-template-columns: minmax(0, 1fr) 30px; }
+      .row.todo .select { grid-row: 2; grid-column: 1 / -1; }
       .bh { flex-wrap: wrap; font-size: 12px; }
       .bh .hint { order: 3; flex-basis: 100%; margin-left: 0; }
     }
@@ -847,6 +902,10 @@ export class BlockEditor {
   }
   /** The lesson's language: a paper activity's instruction starts in it (English, or Filipino otherwise). */
   readonly language = input<string>('');
+  /** The lesson's named parts: a To-Do line is ready to tick when its part ends. */
+  readonly partNames = input<{ key: string; title: string }[]>([]);
+  /** A question just added from the ribbon: it rises into place. */
+  readonly landed = input<string | null>(null);
   readonly paperKinds = PAPER_KINDS;
   private readonly confirm = inject(Confirm);
   private readonly trash = inject(MediaTrash);
@@ -854,6 +913,7 @@ export class BlockEditor {
   readonly label = answerTypeLabel;
   readonly blockInfo = BLOCK_INFO;
   readonly maxBlocks = MAX_BLOCKS;
+  readonly maxItems = MAX_SET_ITEMS;
   /** The activity whose way of answering was just changed (it shows the notice). */
   readonly noticeAt = signal<number | null>(null);
   /** "+ Add to this page" is open. */
@@ -881,6 +941,58 @@ export class BlockEditor {
     this.changed.emit(moveIntoHeading(this.blocks(), k));
     this.removed.emit(`“${b.text.trim()}” is now the heading of the ${BLOCK_INFO[next.type].label}.`);
   }
+
+  // ---------- The activities of AHA's lesson format (core/child-tasks.ts) ----------
+  readonly isFormat = isFormat;
+  readonly isTask = isTask;
+  readonly questionsOf = questionsOf;
+  /** A question just added here. */
+  readonly newest = signal<string | null>(null);
+
+  /** What kind of activity this is, in a few words, at the top of its box. */
+  setHint(s: SetBlock): string {
+    if (s.where !== 'paper') return BLOCK_INFO.set.hint;
+    if (s.paper === 'floor') return 'A game on the floor; the phone calls';
+    if (s.paper !== 'phone') return 'Numbered questions, written in a notebook or on paper';
+    if (s.kind === 'speak' || s.kind === 'role') return 'Said out loud; the child checks their own speaking';
+    return teacherChecks(s.kind) ? 'In the child’s own words; you read and check them' : 'Nothing is right or wrong; the answers show on the child’s page';
+  }
+
+  setQuestions(k: number, questions: Activity[]): void {
+    const s = this.blocks()[k];
+    if (s?.type === 'set') this.changed.emit(this.blocks().map((b, i) => (i === k ? withQuestions(s, questions) : b)));
+  }
+
+  addQuestion(k: number): void {
+    const s = this.blocks()[k];
+    if (s?.type !== 'set') return;
+    const q = emptyQuestion();
+    this.setQuestions(k, [...questionsOf(s), q]);
+    this.newest.set(q.id);
+    setTimeout(() => document.querySelector<HTMLElement>(`#act-${q.id} .ask`)?.focus(), 60);
+    setTimeout(() => {
+      if (this.newest() === q.id) this.newest.set(null);
+    }, 1700);
+  }
+
+  // ---------- The To-Do List and the lesson's parts ----------
+  partsOf(list: { items: string[]; parts?: string[] }): string[] {
+    return todoParts(list, this.partNames().map((p) => p.key));
+  }
+
+  /** The part that makes line `i` ready to tick. The other lines keep theirs; when all are the ones they name, nothing is kept. */
+  setPart(k: number, i: number, part: string): void {
+    this.update(k, (b) => {
+      const list = b as unknown as { items: string[]; parts?: string[] };
+      const parts = this.partsOf(list).map((p, j) => (j === i ? part : p));
+      const named = this.partsOf({ items: list.items });
+      if (parts.every((p, j) => p === named[j])) delete list.parts;
+      else list.parts = parts;
+    });
+  }
+
+  /** The word card whose recorder is open. */
+  readonly soundOpen = signal<number | null>(null);
 
   // ---------- Number activities ----------
   readonly objects = OBJECTS;
@@ -1104,16 +1216,14 @@ export class BlockEditor {
     this.removed.emit(`${ITEM_NAME.set} removed.`);
   }
 
+  /** A question's recording, or a word card's. */
   onItemRecorded(k: number, i: number, rec: Recording): void {
-    this.setKindItem(k, i, { audioId: rec.audioId, audioBytes: rec.audioBytes, audioSeconds: rec.audioSeconds }, false);
+    this.update(k, (b) => Object.assign(b.items![i], { audioId: rec.audioId, audioBytes: rec.audioBytes, audioSeconds: rec.audioSeconds }));
   }
 
   onItemRecordingRemoved(k: number, i: number): void {
     this.update(k, (b) => {
-      const it = (b as unknown as SetBlock).items[i];
-      delete it.audioId;
-      delete it.audioBytes;
-      delete it.audioSeconds;
+      for (const f of ['audioId', 'audioBytes', 'audioSeconds']) delete b.items![i][f];
     });
     this.removed.emit('Recording deleted.');
   }
@@ -1147,6 +1257,7 @@ export class BlockEditor {
     if (at < 0) return;
     this.noticeAt.set(null);
     this.changed.emit(this.blocks().filter((_, i) => i !== at));
+    for (const f of blockFiles(b)) void this.trash.drop(f.id);
     this.removed.emit(`${label} removed from the page.`);
   }
 
@@ -1162,7 +1273,7 @@ export class BlockEditor {
     const current = this.blocks()[k];
     if (current?.type !== 'set') return;
     // The talking and writing activities are always checked by the teacher: "on the phone" is one more place to write.
-    if (paper === null && isOwn(current.kind)) paper = 'phone';
+    if (paper === null && (isOwn(current.kind) || isTask(current.kind))) paper = 'phone';
     if ((paper === null && current.where !== 'paper') || (current.where === 'paper' && (current.paper ?? 'notebook') === paper)) return;
     const starters = KINDS.flatMap((x) => [x.instruction, x.en?.instruction ?? '']).filter(Boolean);
     this.update(k, (b) => {
@@ -1228,7 +1339,10 @@ export class BlockEditor {
   }
 
   add(k: number, item: unknown): void {
-    this.update(k, (b) => (b.items as unknown[]).push(item));
+    this.update(k, (b) => {
+      (b.items as unknown[]).push(item);
+      (b as { parts?: string[] }).parts?.push('');
+    });
   }
 
   /** A new numbered item continues the numbering. */
@@ -1241,8 +1355,15 @@ export class BlockEditor {
 
   /** One item (a to-do line, word card, step, question …): no question first, Undo right after. */
   remove(k: number, i: number): void {
-    const type = this.blocks()[k]?.type;
-    this.update(k, (b) => (b.items as unknown[]).splice(i, 1));
-    if (type) this.removed.emit(`${ITEM_NAME[type]} removed.`);
+    const block = this.blocks()[k];
+    if (!block) return;
+    const audio = block.type === 'terms' ? block.items[i]?.audioId : undefined;
+    this.soundOpen.set(null);
+    this.update(k, (b) => {
+      b.items!.splice(i, 1);
+      (b as { parts?: string[] }).parts?.splice(i, 1);
+    });
+    void this.trash.drop(audio);
+    this.removed.emit(`${ITEM_NAME[block.type]} removed.`);
   }
 }

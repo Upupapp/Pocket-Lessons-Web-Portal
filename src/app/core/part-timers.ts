@@ -2,6 +2,7 @@ import { partName, setOf } from './lesson-parts';
 import { SectionName, routineSection } from './math-import';
 import { AnswerType, LessonPage, PaperKind, PartTime, PartTimer, SetBlock, TimerKind } from './models';
 import { kindInfo } from './number-activities';
+import { writesOnPhone } from './own-words';
 import { paperKind } from './paper';
 
 /**
@@ -80,9 +81,10 @@ export function partTimer(timers: Record<string, PartTimer> | undefined, section
   return s && timers?.[s] ? timers[s] : null;
 }
 
-/** A page with a numbered activity that has questions. */
+/** A page with a numbered activity that has questions. A Check-in is not one to have time for. */
 export function isActivityPage(p: LessonPage): boolean {
-  return (setOf(p)?.items.length ?? 0) > 0;
+  const s = setOf(p);
+  return !!s?.items.length && s.kind !== 'checkin';
 }
 
 /**
@@ -131,7 +133,7 @@ export function readyInfo(pages: LessonPage[], section: string, t: PartTimer, at
     questions: sets.reduce((n, s) => n + s.items.length, 0),
     answer: first && !onPaper(first) ? (first.kind && first.kind !== 'practice' ? kindInfo(first.kind).answer : first.answer) : null,
     paper: paperSet ? paperKind(paperSet) : null,
-    sound: !!first && !onPaper(first) && first.items.some((it) => !!it.audioId),
+    sound: !!first && (!onPaper(first) || writesOnPhone(first)) && first.items.some((it) => !!(it.audioId ?? it.q?.audioId)),
   };
 }
 
@@ -155,14 +157,14 @@ export function readyLines(r: ReadyInfo): { icon: ReadyIcon; text: string }[] {
   return out;
 }
 
-/** The teacher's recorded voice on these pages, in seconds: page recordings and the questions' own recordings. */
+/** The teacher's recorded voice on these pages, in seconds: page recordings and those of questions and word cards. */
 export function voiceSeconds(pages: LessonPage[]): number {
   let total = 0;
   for (const p of pages) {
     if (p.audioId) total += p.audioSeconds ?? 0;
     for (const b of p.blocks ?? []) {
-      if (b.type !== 'set') continue;
-      for (const it of b.items) if (it.audioId) total += it.audioSeconds ?? 0;
+      const voices = b.type === 'terms' ? b.items : b.type === 'set' ? b.items.flatMap((it) => [it, ...(it.q ? [it.q] : [])]) : [];
+      for (const v of voices) if (v.audioId) total += v.audioSeconds ?? 0;
     }
   }
   return total;

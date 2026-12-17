@@ -155,6 +155,10 @@ export interface TermItem {
   term: string;
   meaning: string;
   example?: string;
+  /** The teacher saying the word: the child taps to hear it. */
+  audioId?: string;
+  audioBytes?: number;
+  audioSeconds?: number;
 }
 
 /** One step of a step path: the step in English, its Filipino line, and the numbers that go with it. */
@@ -174,9 +178,10 @@ export interface PairItem {
 export type AnswerType = 'number' | 'words' | 'choice';
 
 /**
- * The kinds of numbered activity: Quick Practice (the worksheet kind), the number activities, and the activities of
- * AHA's TaRL Numeracy and Literacy Activity Guides that work on a phone (core/number-activities.ts), each shown in its
- * own way on the phone. Missing on a set = Quick Practice. Keep in step with the server (src/teaching/lessons.ts).
+ * The kinds of numbered activity: Quick Practice (the worksheet kind), the number activities, the activities of AHA's
+ * TaRL Numeracy and Literacy Activity Guides that work on a phone (core/number-activities.ts), and those of AHA's lesson
+ * format (core/child-tasks.ts), each shown in its own way on the phone. Missing on a set = Quick Practice. Keep in step
+ * with the server (src/teaching/lessons.ts).
  */
 export const SET_KINDS = [
   'practice', 'count', 'hear', 'bundles', 'between', 'takeaway', 'share', 'story',
@@ -185,6 +190,8 @@ export const SET_KINDS = [
   'table', 'zeros', 'frame', 'box', 'ladder', 'divchart', 'divmoney', 'jump', 'wheel', 'expchart', 'diary', 'toss',
   'syllables', 'flip', 'rhyme', 'build', 'correct',
   'letterjump', 'basket', 'tictac', 'lettermap', 'talk', 'picture', 'wordmap', 'whatsnext', 'paragraph',
+  // AHA's lesson format (17 December 2026): questions of any type inside a part, and the activities without right or wrong
+  'quiz', 'checkin', 'rating', 'typed', 'speak', 'role',
 ] as const;
 export type SetKind = (typeof SET_KINDS)[number];
 
@@ -217,18 +224,22 @@ export interface SetItem {
   take?: number;
   /** Fair Sharing: how many plates. Multiplication Using Sticks: how many groups. Dividing: by how many. Own words: how many sentences. */
   groups?: number;
-  /** The cards laid out: the syllables of the chart (five a row), the letters of the box on the floor, the letter or the words of a mind map. */
+  /** The cards laid out: the syllables of the chart (five a row), the letters of the box on the floor, the letter or the words of a mind map, or what a child can choose from in a Check-in ("😀 Masaya"). */
   cards?: string[];
   /** Correct the Incorrect: the word that makes the sentence wrong. */
   wrong?: string;
-  /** The teacher's short story, the text to read, or a story's first sentence. */
+  /** The teacher's short story, the text to read, or a story's first sentence; a sentence the child's answer goes into ("Ako ay ____ ngayon."), or an example of an answer. */
   text?: string;
   /** Storytelling: the words a child can begin with ("Masaya ako dahil …"). */
   hint?: string;
-  /** The teacher reading this question aloud (Hear and Find, Word Problems). */
+  /** Who says the line (Role-Play), or its level (Speaking Task: "Level 1"). */
+  who?: string;
+  /** The teacher reading this question aloud (Hear and Find, Word Problems), or saying the line (Speaking Task, Role-Play). */
   audioId?: string;
   audioBytes?: number;
   audioSeconds?: number;
+  /** Questions inside a part: the whole question. `prompt`, `choices` and `answer` are a simpler one for older apps. */
+  q?: Activity;
 }
 
 /** How the guide stands beside an Affirmation (the guide's pictures, shared/guide.ts). */
@@ -242,7 +253,13 @@ export type AffirmPose = (typeof AFFIRM_POSES)[number];
  */
 export type Block =
   | { type: 'text'; text: string }
-  | { type: 'route'; title?: string; items: string[] }
+  | {
+      type: 'route';
+      title?: string;
+      items: string[];
+      /** The part of the lesson each line stands for, by name ('' for none): it is ready to tick when that part ends. */
+      parts?: string[];
+    }
   | { type: 'terms'; title?: string; items: TermItem[] }
   | { type: 'bullets'; title?: string; items: string[] }
   | { type: 'steps'; title?: string; items: StepItem[] }
@@ -282,11 +299,16 @@ export type Block =
  */
 export type PaperKind = 'notebook' | 'sheet' | 'floor' | 'phone';
 
-/** A word or a sentence the child wrote ("main": the main idea of a text); "family": someone at home wrote it. */
+/**
+ * A word or a sentence the child wrote ("main": the main idea of a text); "family": someone at home wrote it. With `q` it
+ * answers that question: typed, chosen from what the teacher gave ("pick"), a Self-Rating ("rate"), or how the child
+ * thought it went after saying it aloud ("say").
+ */
 export interface OwnEntry {
   t: string;
-  k?: 'word' | 'sentence' | 'main';
+  k?: 'word' | 'sentence' | 'main' | 'pick' | 'rate' | 'say';
   by?: 'family';
+  q?: string;
 }
 
 export type BlockType = Block['type'];
@@ -359,7 +381,10 @@ export type ActivityKind = 'choice' | 'truefalse' | 'match' | BoardKind;
 
 export interface MatchPair {
   left: string;
+  /** The words on the right; with a picture, the picture's name (the child sees only the picture). */
   right: string;
+  pictureId?: string;
+  pictureBytes?: number;
 }
 
 export const MIN_PAIRS = 2;
@@ -379,6 +404,7 @@ export interface ChoiceMedia {
   audioSeconds?: number;
 }
 
+/** A question: at the end of a lesson, or inside a part of it (SetItem.q). `pictureId`: the picture above the choices. */
 export interface Activity extends BoardParts {
   id: string;
   prompt: string;
@@ -395,6 +421,8 @@ export interface Activity extends BoardParts {
   audioId?: string;
   audioBytes?: number;
   audioSeconds?: number;
+  /** Shown to the child after a wrong answer. */
+  hint?: string;
   /** Made by the file import; the teacher should check it. */
   auto?: boolean;
 }
@@ -559,7 +587,9 @@ export interface PaperWork {
   title: string;
   items: number;
   seconds: number;
-  /** What the child wrote on the phone (the talking and writing activities). */
+  /** The activity's kind, when its answers have no right or wrong (core/child-tasks.ts teacherChecks). */
+  kind?: SetKind;
+  /** What the child wrote, chose or said on the phone (the talking and writing activities). */
   own?: OwnEntry[];
   /** How many were right, recorded by the teacher after checking the notebook or sheet. */
   checked?: number;

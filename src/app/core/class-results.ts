@@ -1,4 +1,5 @@
 import { formalName } from './admin-models';
+import { teacherChecks } from './child-tasks';
 import { ClassInfo, Learner, Lesson, LessonResult, OwnEntry, SentWork, onPhones } from './models';
 
 /**
@@ -28,6 +29,8 @@ export function workScore(results: LessonResult[]): WorkScore {
     out.phone.right += r.correct;
     out.phone.asked += r.questions;
     for (const p of r.paper ?? []) {
+      // A Check-in, a Self-Rating or a line said aloud is for the child: there is nothing to check.
+      if (!teacherChecks(p.kind)) continue;
       if (p.checked === undefined) out.toCheck++;
       else {
         out.paper.right += p.checked;
@@ -126,7 +129,7 @@ export function ownWork(results: LessonResult[], learners: Learner[], lessons: L
     .filter((r) => child.has(r.learnerId))
     .flatMap((r) =>
       (r.paper ?? []).flatMap((p) =>
-        p.own?.length
+        p.own?.length && teacherChecks(p.kind)
           ? [{ resultId: r.id, page: p.page, learnerId: r.learnerId, child: child.get(r.learnerId)!, title: p.title || 'Activity', lesson: title.get(r.lessonId) ?? 'A lesson that was removed', at: r.completedAt, own: p.own, items: p.items, checked: p.checked }]
           : [],
       ),

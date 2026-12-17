@@ -67,7 +67,7 @@ export function partNote(section: string | null | undefined, notes: Record<strin
   return partName(s).description === 'Lesson Part' ? '' : partName(s).fil;
 }
 
-/** A part's pages get a new name (and its note moves with it). */
+/** A part's pages get a new name (its note moves with it, and the To-Do List's line for it follows). */
 export function renamePart(
   pages: LessonPage[],
   notes: Record<string, string> | undefined,
@@ -77,10 +77,17 @@ export function renamePart(
   note: string,
 ): { pages: LessonPage[]; partNotes: Record<string, string> | undefined } {
   const name = to.trim();
-  const next = pages.map((p, i) => (i >= range[0] && i <= range[1] ? { ...p, section: name || undefined } : p));
+  let next = pages.map((p, i) => (i >= range[0] && i <= range[1] ? { ...p, section: name || undefined } : p));
   const out = { ...(notes ?? {}) };
   // The old name keeps its note only while other pages still use it.
-  if (from && from !== name && !next.some((p) => p.section?.trim() === from)) delete out[from];
+  if (from && from !== name && !next.some((p) => p.section?.trim() === from)) {
+    delete out[from];
+    next = next.map((p) =>
+      p.blocks?.some((b) => b.type === 'route' && b.parts?.includes(from))
+        ? { ...p, blocks: p.blocks.map((b) => (b.type === 'route' && b.parts ? { ...b, parts: b.parts.map((x) => (x === from ? name : x)) } : b)) }
+        : p,
+    );
+  }
   if (name) {
     if (note.trim()) out[name] = note.trim();
     else delete out[name];

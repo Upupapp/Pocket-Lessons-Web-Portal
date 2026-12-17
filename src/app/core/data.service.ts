@@ -16,7 +16,6 @@ import {
   NumeracyLevel,
   PACK_LIMIT_BYTES,
   SentWork,
-  SetItem,
   TRASH_DAYS,
   Unit,
   daysSince,
@@ -33,11 +32,6 @@ import { CheckKey, PackCheck, packChecks as checkLesson } from './lesson-checks'
 import { withPaperCheck } from './paper';
 import { dayMinutes } from './day-length';
 import type { Recording } from '../shared/voice-recorder';
-
-/** Every question of the lesson's numbered activities. */
-function setItemsOf(lesson: Lesson): SetItem[] {
-  return lesson.pages.flatMap((p) => (p.blocks ?? []).flatMap((b) => (b.type === 'set' ? b.items : [])));
-}
 
 /** A lesson on its own, or a whole story unit with its lessons. */
 export interface LessonOrUnit {
@@ -110,15 +104,8 @@ export function copyTitle(title: string, taken: string[]): string {
   return numbered();
 }
 
-/** Every picture and recording a lesson uses: on its pages, its activity questions and its tap questions. */
-export function lessonMediaIds(lesson: Lesson): string[] {
-  return [
-    ...lesson.pages.flatMap((p) => [p.audioId, p.pictureId]),
-    ...setItemsOf(lesson).map((it) => it.audioId),
-    ...lesson.activities.flatMap((a) => [a.audioId, a.pictureId]),
-    ...choiceMediaIds(lesson.activities),
-  ].filter((x): x is string => !!x);
-}
+/** Every picture and recording a lesson uses (core/lesson-files.ts). */
+export const lessonMediaIds = (lesson: Lesson): string[] => lessonFiles(lesson).map((f) => f.id);
 
 /** What the lesson editor needs to know about the signed-in teacher and her center. */
 export interface TeacherSettings {
@@ -130,7 +117,7 @@ export interface TeacherSettings {
   classRequest?: ClassRequest;
 }
 import { local, media } from './storage';
-import { choiceMediaIds } from './choices';
+import { lessonFiles } from './lesson-files';
 import { VoiceKey } from './voices';
 import { ClassRequest } from './class-request';
 import { copiedLesson, copyFiles } from './page-clipboard';
@@ -948,23 +935,7 @@ export class DataService {
       JSON.stringify({ t: lesson.title, p: lesson.pages.map((p) => [p.text, p.blocks ?? []]), a: lesson.activities, r: lesson.reviewWords }),
     ).length;
     // Each recording or picture once: one used on two pages is downloaded (and counted) once, as the server does.
-    const files = new Map<string, number>();
-    const add = (id: string | undefined, bytes: number | undefined) => {
-      if (id) files.set(id, bytes ?? 0);
-    };
-    for (const a of lesson.activities) {
-      add(a.audioId, a.audioBytes);
-      add(a.pictureId, a.pictureBytes);
-      for (const m of a.choiceMedia ?? []) {
-        add(m.pictureId, m.pictureBytes);
-        add(m.audioId, m.audioBytes);
-      }
-    }
-    for (const it of setItemsOf(lesson)) add(it.audioId, it.audioBytes);
-    for (const p of lesson.pages) {
-      add(p.audioId, p.audioBytes);
-      add(p.pictureId, p.pictureBytes);
-    }
+    const files = new Map(lessonFiles(lesson).map((f) => [f.id, f.bytes]));
     let media = 0;
     for (const b of files.values()) media += b;
     return text + media + PACK_OVERHEAD;

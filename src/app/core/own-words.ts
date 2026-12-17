@@ -1,3 +1,4 @@
+import { isTask } from './child-tasks';
 import { OwnEntry, SetBlock, SetItem, SetKind } from './models';
 import { floorCard } from './tarl-boards';
 
@@ -16,9 +17,9 @@ export function isOwn(kind: SetKind | undefined): kind is OwnKind {
   return OWN.has(kind ?? '');
 }
 
-/** Written on the phone itself (not in the notebook or on a sheet). */
+/** Done on the phone itself (not in the notebook or on a sheet), with nothing marked right or wrong. */
 export function writesOnPhone(s: SetBlock | null | undefined): boolean {
-  return !!s && isOwn(s.kind) && s.where === 'paper' && s.paper === 'phone';
+  return !!s && (isOwn(s.kind) || isTask(s.kind)) && s.where === 'paper' && s.paper === 'phone';
 }
 
 /** What the child does, one after another, in the order of AHA's steps. */
