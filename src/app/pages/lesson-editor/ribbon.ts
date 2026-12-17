@@ -505,7 +505,7 @@ const FORMAT: { name: string; buttons: FormatButton[] }[] = [
     .tabs button.on { color: var(--title); border-bottom-color: var(--accent); }
     .tabs button:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; border-radius: 6px; }
     /* The same height on every tab, so the page below never jumps when the tab changes. */
-    .panel { display: flex; align-items: stretch; gap: 0; padding: 6px 8px 4px; overflow-x: auto; overflow-y: hidden; background: transparent; border-top: 1px solid var(--line); height: var(--rb-h); box-sizing: border-box; }
+    .panel { display: flex; align-items: stretch; gap: 0; padding: 6px 8px 4px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; background: transparent; border-top: 1px solid var(--line); height: var(--rb-h); box-sizing: border-box; }
     .grp { display: grid; grid-template-rows: 1fr auto; padding: 0 8px; border-right: 1px solid var(--line); flex: none; }
     .grp:last-child { border-right: 0; }
     .btns { display: flex; align-items: stretch; gap: 2px; }
