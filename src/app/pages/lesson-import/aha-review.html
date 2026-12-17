@@ -1,0 +1,127 @@
+<div class="grid">
+  <div class="col">
+    <section class="card found">
+      <div class="found-head">
+        <pl-guide pose="cheer" [size]="84" />
+        <div>
+          <p class="small muted">AHA’s lesson format, found in {{ fileName() }}</p>
+          <h2 class="total">{{ rows().length }} {{ rows().length === 1 ? 'lesson' : 'lessons' }}</h2>
+          <p class="muted">Each one with its parts, its activities and their answers, as in the document. Untick a lesson you do not need.</p>
+        </div>
+      </div>
+    </section>
+
+    @for (r of rows(); track r.lesson; let i = $index) {
+      <section class="card lesson" [class.off]="!r.make" [attr.aria-label]="r.title">
+        <div class="l-head">
+          <input type="checkbox" class="pick" [checked]="r.make" [disabled]="r.tooLong" (change)="set(i, { make: !r.make })" [attr.aria-label]="'Create the lesson ' + r.title" />
+          <div class="l-title">
+            <input class="title" [ngModel]="r.title" (ngModelChange)="set(i, { title: $event })" [name]="'title' + i" placeholder="Lesson title" maxlength="120" aria-label="Lesson title" />
+            @if (r.lesson.label) { <p class="small muted">{{ r.lesson.label }}</p> }
+          </div>
+        </div>
+        @if (r.tooLong) { <p class="warning" role="alert">This lesson has {{ r.pages }} pages; a lesson holds {{ maxPages }}. Make it two lessons in the document, then upload it again.</p> }
+        <div class="stats">
+          <div><strong>{{ r.lesson.parts.length }}</strong><span>parts</span></div>
+          <div><strong>{{ r.pages }}</strong><span>pages</span></div>
+          <div [class.warn]="r.lesson.answered < r.lesson.questions"><strong>{{ r.lesson.answered }} / {{ r.lesson.questions }}</strong><span>questions with an answer</span></div>
+          <div><strong>{{ r.lesson.minutes }}</strong><span>minutes, about</span></div>
+        </div>
+
+        <div class="settings">
+          <label class="field">
+            <span>Subject</span>
+            <select class="select" [ngModel]="r.subject" (ngModelChange)="set(i, { subject: $event })" [name]="'subject' + i">
+              @for (s of subjects; track s.key) { <option [value]="s.key">{{ s.childEn }}</option> }
+            </select>
+          </label>
+          <label class="field">
+            <span>Reading level</span>
+            <select class="select" [ngModel]="r.level" (ngModelChange)="set(i, { level: $event })" [name]="'level' + i">
+              @for (lv of levels; track lv) { <option [value]="lv">{{ levelName(lv, r.language) }}</option> }
+            </select>
+          </label>
+          @if (r.subject === 'math') {
+            <label class="field">
+              <span>Numeracy level</span>
+              <select class="select" [ngModel]="r.numeracyLevel" (ngModelChange)="set(i, { numeracyLevel: $event })" [name]="'num' + i">
+                <option value="">Not set yet</option>
+                @for (lv of numeracyLevels; track lv) { <option [value]="lv">{{ lv }}</option> }
+              </select>
+            </label>
+          }
+          <pl-language-field [value]="r.language" (changed)="set(i, { language: $event })" />
+          @if (r.story) {
+            <div class="field wide">
+              <label class="label" [attr.for]="'source' + i">Story source</label>
+              <div class="source-row">
+                <input [id]="'source' + i" class="input" [class.need]="!r.storySource.trim()" [ngModel]="r.storySource" (ngModelChange)="set(i, { storySource: $event })" [name]="'source' + i" placeholder="Book title and author" maxlength="300" />
+                <button type="button" class="btn btn-ghost btn-sm" [class.on]="r.storySource === 'Original'" (click)="set(i, { storySource: 'Original' })">Original story</button>
+              </div>
+              @if (!r.storySource.trim()) { <span class="hint">Needed before publishing: credit the book, or choose “Original story”. You can also add it later.</span> }
+            </div>
+          }
+        </div>
+
+        @if (r.lesson.todo.length) {
+          <div class="todo">
+            <h3>Still to add or check</h3>
+            <ul>
+              @for (t of r.lesson.todo; track $index) { <li><b>Page {{ t.page + 1 }}</b><span>{{ t.text }}</span></li> }
+            </ul>
+          </div>
+        }
+
+        <h3>What was found in each part</h3>
+        <div class="parts">
+          @for (p of r.lesson.parts; track p.section) {
+            <details>
+              <summary>
+                <strong>{{ p.section }}</strong>
+                <span class="small muted">{{ p.pages.length }} {{ p.pages.length === 1 ? 'page' : 'pages' }}@if (p.questions) { · {{ p.answered }}/{{ p.questions }} answers }</span>
+              </summary>
+              <ol class="pgs">
+                @for (pg of p.pages; track pg.id) {
+                  <li>
+                    <b>{{ kind(pg) }}</b><span class="muted about">{{ about(pg) }}</span>
+                    @if (answers(pg); as qs) {
+                      @if (qs.length) {
+                        <ul class="ans">
+                          @for (q of qs; track q.n) {
+                            <li><span>{{ q.n }}. {{ q.prompt }}</span>@if (q.right) { <span class="right">✓ {{ q.right }}</span> } @else { <span class="none">No answer in the document</span> }</li>
+                          }
+                        </ul>
+                      }
+                    }
+                  </li>
+                }
+              </ol>
+            </details>
+          }
+        </div>
+        @if (r.lesson.leftOut.length) {
+          <div class="app-notes">
+            <h3>Notes to the app that were left out</h3>
+            <ul class="left-out">@for (l of r.lesson.leftOut; track $index) { <li>{{ l }}</li> }</ul>
+          </div>
+        }
+      </section>
+    }
+  </div>
+
+  <aside class="col side">
+    <section class="card">
+      <h2>What happens next</h2>
+      <ol class="next">
+        <li><b>1</b><span>The lessons are saved as <strong>drafts</strong>. Nothing reaches families yet.</span></li>
+        <li><b>2</b><span>Open each lesson and add what is listed under <strong>Still to add or check</strong>.</span></li>
+        <li><b>3</b><span><strong>Record your voice</strong> on the story pages.</span></li>
+        <li><b>4</b><span>Use <strong>Preview the Whole Lesson</strong>, then publish.</span></li>
+      </ol>
+      <button type="button" class="btn btn-primary full" (click)="create($event)" [disabled]="!canCreate()">
+        {{ chosen().length ? 'Create ' + chosen().length + (chosen().length === 1 ? ' lesson' : ' lessons') : 'Choose a lesson' }}
+      </button>
+      <button type="button" class="btn btn-ghost full" (click)="other.emit()">Choose another file</button>
+    </section>
+  </aside>
+</div>

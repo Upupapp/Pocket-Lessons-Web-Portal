@@ -2,6 +2,8 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { ImportDraft, ImportDraftData } from '../../core/import-draft';
+import { AhaLesson } from '../../core/aha-format';
+import { AhaReview } from './aha-review';
 import { ImportDialog } from '../../shared/import-dialog';
 import { DataService } from '../../core/data.service';
 import {
@@ -29,7 +31,7 @@ import { LanguageField } from '../../shared/language-field';
  */
 @Component({
   selector: 'pl-lesson-import',
-  imports: [FormsModule, RouterLink, Guide, SubjectPicker, ImportDialog, LanguageField],
+  imports: [AhaReview, FormsModule, RouterLink, Guide, SubjectPicker, ImportDialog, LanguageField],
   templateUrl: './lesson-import.html',
   styleUrl: './lesson-import.scss',
 })
@@ -56,6 +58,8 @@ export class LessonImport {
   readonly parsed = signal<ParsedLesson | null>(null);
   /** An AHA Math lesson (the section table with its keys), read instead of a story. */
   readonly math = signal<MathLesson | null>(null);
+  /** The lessons of a file in AHA's lesson format, with the file's pictures: they have a review of their own. */
+  readonly aha = signal<{ lessons: AhaLesson[]; pictures: Blob[] } | null>(null);
   readonly mathSets = computed(() => {
     const m = this.math();
     return m ? setsOf(m) : [];
@@ -110,6 +114,13 @@ export class LessonImport {
   use(d: ImportDraftData): void {
     this.dialogOpen.set(false);
     this.fileName.set(d.fileName);
+    this.aha.set(d.aha ? { lessons: d.aha, pictures: d.pictures } : null);
+    if (d.aha) {
+      this.parsed.set(null);
+      this.math.set(null);
+      this.subject.set(d.subject);
+      return;
+    }
     if (d.math) {
       // AHA Math lesson: no splitting to choose; the parts follow the lesson routine.
       this.parsed.set(null);
@@ -145,7 +156,7 @@ export class LessonImport {
   /** Closing the pop-ups without a file goes back to the lessons. */
   dialogClosed(): void {
     this.dialogOpen.set(false);
-    if (!this.parsed() && !this.math()) void this.router.navigateByUrl('/app/lessons');
+    if (!this.parsed() && !this.math() && !this.aha()) void this.router.navigateByUrl('/app/lessons');
   }
 
   /** Creates the Math unit: one draft lesson per part of the routine, with every activity and its key. */

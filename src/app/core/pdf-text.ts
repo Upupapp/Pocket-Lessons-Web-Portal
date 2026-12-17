@@ -5,6 +5,8 @@
  * The reader also notes layouts it can't follow (two columns, tables) and how many lines it left out, for the review page.
  */
 
+import { isAhaFormat } from './aha-format';
+
 /** A PDF locked with a password (pdf.js names its error PasswordException). */
 export class PdfLockedError extends Error {
   constructor() {
@@ -34,6 +36,30 @@ interface Line {
   y: number;
   height: number;
   text: string;
+  /** Where the line ends, and how wide its first word is: they tell a line that only broke at the edge. */
+  end: number;
+  first: number;
+}
+
+/** A line that begins something of its own: a tick box, a point, a number, a choice, a name with its words, a little picture. */
+const STARTS_NEW = /^(?:[☐□❑•⚙]|\d{1,2}[.)]\s|[A-F][.)]\s|\p{Lu}[^.:!?]{0,30}:\s|\p{Extended_Pictographic}.*\p{L})/u;
+/** Cells of a table end a little before the page's longest line. */
+const EDGE_SLACK = 40;
+
+/**
+ * The lines of a page with the ones that only broke at the edge put together again: close under the line before, whose
+ * end had no room for the next word. (AHA's lesson format is read line by line, so every line must be a whole one.)
+ */
+export function wholeLines(lines: Line[]): string {
+  const edge = Math.max(...lines.map((l) => l.end));
+  let out = '';
+  lines.forEach((l, i) => {
+    const prev = lines[i - 1];
+    const broke =
+      prev && !STARTS_NEW.test(l.text) && prev.end + l.first + EDGE_SLACK > edge && (prev.page === l.page ? prev.y - l.y < l.height * 1.55 : /^\p{Ll}/u.test(l.text));
+    out += !prev ? l.text : `${!broke ? '\n' : /\p{L}[-–]$/u.test(prev.text) ? '' : ' '}${l.text}`;
+  });
+  return out;
 }
 
 const TERMINAL = /[.!?]["”’)]?$/;
@@ -79,7 +105,8 @@ export async function readPdf(file: Blob): Promise<PdfText> {
     const rows: { y: number; height: number; parts: { x: number; end: number; str: string }[] }[] = [];
     for (const item of content.items) {
       if (!('str' in item)) continue;
-      const str = item.str.replace(CONTROL_CHARS, '');
+      // A picture the file's font has only as a mark of its own has no letter either.
+      const str = item.str.replace(CONTROL_CHARS, '').replace(/\p{Co}/gu, '');
       if (!str.trim()) continue;
       const [, , , , x, y] = item.transform as number[];
       const row = rows.find((r) => Math.abs(r.y - y) < 2.5);
@@ -111,11 +138,16 @@ export async function readPdf(file: Blob): Promise<PdfText> {
         const gap = p.x - r.parts[i - 1].end;
         return acc + (gap > 1 && !acc.endsWith(' ') && !p.str.startsWith(' ') ? ' ' : '') + p.str;
       }, '');
-      lines.push({ page: n, y: r.y, height: r.height, text: text.replace(/\s+/g, ' ').trim() });
+      const { x, end, str } = r.parts[0];
+      const word = str.trimStart().split(/\s/)[0].length;
+      lines.push({ page: n, y: r.y, height: r.height, text: text.replace(/\s+/g, ' ').trim(), end: r.parts[r.parts.length - 1].end, first: ((end - x) * word) / Math.max(1, str.length) });
     }
   }
   await doc.destroy();
   if (!lines.length) return { text: '', notes: [] };
+  // AHA's lesson format: each lesson of the file can begin at the same place on its page, so nothing repeated is left out.
+  const whole = wholeLines(lines);
+  if (isAhaFormat(whole)) return { text: whole, notes: [] };
 
   // Body text size: the most common line height.
   const counts = new Map<number, number>();

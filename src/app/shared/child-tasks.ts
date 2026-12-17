@@ -27,7 +27,7 @@ type RoleStep = 'listen' | 'choose' | 'play' | 'check';
       <div class="head">
         <div>
           <p class="kicker">{{ s.title }}@if (place(); as p) { <span class="mins">{{ p }}</span> }</p>
-          <p class="instr">{{ line() }}</p>
+          @if (line()) { <p class="instr">{{ line() }}</p> }
         </div>
         <pl-guide [pose]="pose()" [size]="54" height="calc(var(--u) * 54)" [hops]="false" />
       </div>
@@ -94,7 +94,7 @@ type RoleStep = 'listen' | 'choose' | 'play' | 'check';
           } @else {
             @if (step() === 'listen' && withVoice()) { <button type="button" class="lis" [class.on]="!!voice.playing()" (click)="hearAll()"><ng-container [ngTemplateOutlet]="playIcon" />{{ voice.playing() ? tr('Stop', 'Ihinto') : tr('Listen to all of it', 'Pakinggan ang buong usapan') }}</button> }
             @for (l of lines(); track $index; let i = $index) {
-              <p class="say-b line" [class.me]="isMe(l.who)" [class.now]="i === lit()" [attr.data-i]="i"><i [attr.data-p]="personOf(l.who) % 4" aria-hidden="true">{{ first(l.who) }}</i><span><small>{{ isMe(l.who) ? tr('You', 'Ikaw') + ' · ' + l.who : l.who }}</small>{{ l.prompt }}</span></p>
+              <p class="say-b line" [class.me]="isMe(l.who)" [class.now]="i === lit()" [attr.data-i]="i"><i [attr.data-p]="personOf(l.who) % 4" aria-hidden="true">{{ first(l.who) }}</i><span><small>{{ isMe(l.who) ? tr('You', 'Ikaw') + ' · ' + nameOf(l.who) : nameOf(l.who) }}</small>{{ l.prompt }}</span></p>
             }
           }
         }
@@ -241,10 +241,10 @@ export class ChildTasks implements OnInit {
       case 'play': {
         const now = this.lines().at(-1);
         if (this.isMe(now?.who)) return this.tr('Your turn! Say it out loud.', 'Ikaw na! Sabihin nang malakas.');
-        return now?.audioId ? this.tr('Listen…', 'Makinig…') : this.tr(`Read what ${now?.who} says.`, `Basahin ang sinasabi ni ${now?.who}.`);
+        return now?.audioId ? this.tr('Listen…', 'Makinig…') : this.tr(`Read what ${this.nameOf(now?.who)} says.`, `Basahin ang sinasabi ni ${this.nameOf(now?.who)}.`);
       }
       case 'check':
-        return this.tr('How did it go?', 'Kumusta ang pagsasalita mo?');
+        return this.done() ? '' : this.tr('How did it go?', 'Kumusta ang pagsasalita mo?');
       default:
         return this.block().instruction;
     }
@@ -483,6 +483,11 @@ export class ChildTasks implements OnInit {
 
   isMe(who: string | undefined): boolean {
     return this.step() !== 'listen' && !!this.me() && who?.trim().toLowerCase() === this.me().toLowerCase();
+  }
+
+  /** The name as it is first written, however a later line types it. */
+  nameOf(who: string | undefined): string {
+    return this.people()[this.personOf(who)] ?? who ?? '';
   }
 
   personOf(who: string | undefined): number {

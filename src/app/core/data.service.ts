@@ -24,6 +24,7 @@ import {
   upgradeLevel,
 } from './models';
 import { UnitPlan } from './lesson-import';
+import { AhaLesson, ahaPartNotes } from './aha-format';
 import type { MathLesson } from './math-import';
 import { ProcessError } from './processing';
 import { baselineDay, baselineLevel, neverChecked, sampleHistory, sampleProgram } from './sample-history';
@@ -1053,6 +1054,64 @@ export class DataService {
     this.remotePut(`/units/${unit.id}`, unit);
     for (const l of lessons) this.remotePut(`/lessons/${l.id}`, l);
     return unit;
+  }
+
+  /**
+   * Creates the lessons of AHA's lesson format (core/aha-format.ts): one draft lesson for each lesson table of the file,
+   * with its nine parts, its pages and its activities. `pictures` are the file's pictures already saved, by their number.
+   */
+  createAhaLessons(
+    chosen: { lesson: AhaLesson; title: string; subject: SubjectKey; level: Level; language: string; storySource: string; numeracyLevel?: NumeracyLevel }[],
+    fileName: string,
+    pictures: Map<number, { id: string; bytes: number }> = new Map(),
+  ): Lesson[] {
+    const now = new Date().toISOString();
+    const lessons: Lesson[] = chosen.map(({ lesson, title, subject, level, language, storySource, numeracyLevel }) => {
+      const picture = (key: string) => {
+        const saved = pictures.get(lesson.pictureOf[key] ?? -1);
+        return saved ? { pictureId: saved.id, pictureBytes: saved.bytes } : {};
+      };
+      const pages = lesson.parts.flatMap((p) =>
+        p.pages.map((page): LessonPage => ({
+          ...structuredClone(page),
+          section: p.section,
+          ...picture(page.id),
+          ...(page.blocks
+            ? { blocks: page.blocks.map((b) => (b.type === 'set' ? { ...b, items: b.items.map((it) => (it.q ? { ...it, q: { ...it.q, ...picture(it.q.id) } } : it)) } : b)) }
+            : {}),
+        })),
+      );
+      const notes = ahaPartNotes(lesson.language === 'English');
+      const open = [...new Set(lesson.todo.filter((t) => /picture/i.test(t.text)).map((t) => t.page + 1))];
+      return {
+        id: uid('lsn'),
+        title,
+        level,
+        language,
+        subject,
+        ...(numeracyLevel ? { numeracyLevel } : {}),
+        objective: [`From ${fileName || 'a lesson file'}${lesson.label ? ` (${lesson.label})` : ''}.`, open.length ? `Pictures to add: ${open.length === 1 ? 'page' : 'pages'} ${open.join(', ')}.` : '']
+          .filter(Boolean)
+          .join(' ')
+          .slice(0, 1000),
+        minutes: lesson.minutes,
+        pages,
+        activities: [],
+        status: 'draft',
+        version: 1,
+        assignedLevels: [level],
+        classIds: this.defaultClassIds(),
+        createdAt: now,
+        updatedAt: now,
+        partNotes: Object.fromEntries(lesson.parts.filter((p) => notes[p.section]).map((p) => [p.section, notes[p.section]])),
+        ...(storySource ? { storySource } : {}),
+        kind: 'lesson',
+        reviewWords: [],
+      };
+    });
+    this.setLessons([...lessons, ...this.everyLesson()]);
+    for (const l of lessons) this.remotePut(`/lessons/${l.id}`, l);
+    return lessons;
   }
 
   /** Puts a whole unit, and every lesson in it, in another subject world. */

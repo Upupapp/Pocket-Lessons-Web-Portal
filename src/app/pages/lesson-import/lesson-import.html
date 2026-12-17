@@ -1,8 +1,13 @@
 <a routerLink="/app/lessons" class="back">← All lessons</a>
 <div class="page-head">
   <div>
-    <h1>Turn a lesson file into a learning path</h1>
-    <p>Upload a reading lesson with a story, questions and an answer key. The portal splits the story into short lessons and turns the questions into a checkpoint.</p>
+    @if (aha()) {
+      <h1>Check the lessons in your file</h1>
+      <p>Read part by part from AHA’s lesson format. Nothing is saved until you create the lessons.</p>
+    } @else {
+      <h1>Turn a lesson file into a learning path</h1>
+      <p>Upload a reading lesson with a story, questions and an answer key. The portal splits the story into short lessons and turns the questions into a checkpoint.</p>
+    }
   </div>
 </div>
 
@@ -10,7 +15,9 @@
   <pl-import-dialog [startSubject]="dialogSubject()" (closed)="dialogClosed()" (done)="use($event)" />
 }
 
-@if (math(); as m) {
+@if (aha(); as a) {
+  <pl-aha-review [lessons]="a.lessons" [pictures]="a.pictures" [fileName]="fileName()" [subject]="subject()!" (other)="reset()" />
+} @else if (math(); as m) {
   <!-- ================= AHA MATH LESSON ================= -->
   <div class="grid">
     <div class="col">

@@ -1,3 +1,4 @@
+import { teacherChecks } from './child-tasks';
 import { partName, setOf } from './lesson-parts';
 import { SectionName, routineSection } from './math-import';
 import { AnswerType, LessonPage, PaperKind, PartTime, PartTimer, SetBlock, TimerKind } from './models';
@@ -130,7 +131,8 @@ export function readyInfo(pages: LessonPage[], section: string, t: PartTimer, at
   const paperSet = first && onPaper(first) ? first : (sets.find(onPaper) ?? null);
   return {
     seconds: t.seconds,
-    questions: sets.reduce((n, s) => n + s.items.length, 0),
+    // What a child rates, says or plays is not a question.
+    questions: sets.reduce((n, s) => n + (teacherChecks(s.kind) ? s.items.length : 0), 0),
     answer: first && !onPaper(first) ? (first.kind && first.kind !== 'practice' ? kindInfo(first.kind).answer : first.answer) : null,
     paper: paperSet ? paperKind(paperSet) : null,
     sound: !!first && (!onPaper(first) || writesOnPhone(first)) && first.items.some((it) => !!(it.audioId ?? it.q?.audioId)),

@@ -1,4 +1,6 @@
 import { Component, ElementRef, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import { AhaLesson, isAhaFormat, parseAhaFormat } from '../core/aha-format';
+import { AuthService } from '../core/auth.service';
 import { ImportDraftData } from '../core/import-draft';
 import { ParsedLesson, parseLessonText } from '../core/lesson-import';
 import { MathLesson, parseMathLesson } from '../core/math-import';
@@ -8,6 +10,8 @@ import { OfficeText, docxToText, garbledShare, pptxToText } from '../core/office
 import { ProcessError, Processing } from '../core/processing';
 import { SubjectKey, subjectIcon, subjectOf } from '../core/subjects';
 import { SubjectPicker } from './subject-picker';
+
+const sum = (lessons: AhaLesson[], k: 'questions' | 'answered') => lessons.reduce((n, l) => n + l[k], 0);
 
 /**
  * Importing a lesson file, in two centred pop-ups: first the subject (so the lessons get the right
@@ -68,6 +72,7 @@ import { SubjectPicker } from './subject-picker';
           } @else {
             <p class="small muted finds">The portal looks for the <strong>Story</strong> (title, author, paragraphs), <strong>Comprehension Questions</strong> with A to D choices, and the <strong>Key to Correction</strong>, as in the AHA lesson template (Word, PDF or slides). The template's <strong>Story source</strong> and <strong>Magic Words</strong> are read, and pictures in a Word file or slide deck come in on their pages. AHA Math lesson tables are read too.</p>
           }
+          <p class="small muted finds"><strong>AHA’s Pocket / Digital Lesson Format</strong> is read part by part: the nine parts, the story, and every activity with its answer. A file can hold several lessons.</p>
           <div class="actions">
             <button type="button" class="btn btn-ghost" (click)="step.set('subject')">Back</button>
           </div>
@@ -140,6 +145,7 @@ export class ImportDialog {
   private readonly dlg = viewChild<ElementRef<HTMLDialogElement>>('dlg');
   private readonly drop = viewChild<ElementRef<HTMLElement>>('drop');
   private readonly processing = inject(Processing);
+  private readonly auth = inject(AuthService);
 
   constructor() {
     afterNextRender(() => {
@@ -191,6 +197,7 @@ export class ImportDialog {
     let text = '';
     let parsed = null as ParsedLesson | null; // filled in by a step below
     let math = null as MathLesson | null; // an AHA Math lesson (the section table), found in the first step
+    let aha = null as AhaLesson[] | null; // AHA's lesson format: every lesson of the file, part by part
     let office = null as OfficeText | null; // a Word file or slide deck: its text, pictures and layout notes
     let notes: string[] = [];
     const r = await this.processing.run({
@@ -209,9 +216,13 @@ export class ImportDialog {
               notes = office.notes;
               return;
             }
-            if (isPdf) math = parseMathLesson(await pdfToItems(file), uid);
-            if (!math && isPdf) ({ text, notes } = await readPdf(file));
-            else if (!math) text = await file.text();
+            if (!isPdf) {
+              text = await file.text();
+              return;
+            }
+            // AHA's lesson format first: its parts have the names of the Math table's sections.
+            ({ text, notes } = await readPdf(file));
+            if (!isAhaFormat(text)) math = parseMathLesson(await pdfToItems(file), uid);
           },
         },
         {
@@ -219,7 +230,9 @@ export class ImportDialog {
           detail: () =>
             math
               ? `Math lesson: ${math.sections.filter((s) => s.found).length} sections, ${plural(math.questions, 'question')}, ${math.answered} answers in the keys`
-              : 'As in the AHA lesson template',
+              : aha
+                ? `AHA’s lesson format: ${plural(aha.length, 'lesson')}, ${plural(sum(aha, 'questions'), 'question')}, ${sum(aha, 'answered')} answers`
+                : 'As in the AHA lesson template',
           run: () => {
             if (math) {
               if (!math.parts.length) throw new ProcessError('No lesson parts were found in this Math file. Check that it follows the AHA Math lesson table.');
@@ -239,6 +252,11 @@ export class ImportDialog {
                 'The words in this file came out as nonsense letters. This happens with decorative fonts in Canva: change the story text to a plain font (such as Nunito or Arial) and download the PDF again, or put the lesson in the AHA lesson template in Google Docs and upload the Word file.',
               );
             }
+            if (isAhaFormat(text)) {
+              aha = parseAhaFormat(text, uid, (this.auth.user()?.name ?? '').trim().split(/\s+/)[0]);
+              if (!aha.length) throw new ProcessError('This is AHA’s lesson format, but its parts are still empty. Write the lesson in it, then upload it again.');
+              return;
+            }
             parsed = parseLessonText(text);
             if (!parsed.paragraphs.length) throw new ProcessError(parsed.warnings[0] ?? 'No story text was found.');
             if (garbled > 0.12) {
@@ -255,18 +273,22 @@ export class ImportDialog {
           detail: () =>
             math
               ? `${math.title}: ${plural(math.parts.length, 'short lesson')}`
-              : parsed
+              : aha
+                ? aha.map((l) => l.title).join(' · ')
+                : parsed
                 ? `${parsed.title}: ${plural(parsed.paragraphs.length, 'paragraph')}, ${plural(parsed.questions.length, 'question')}`
                 : '',
           run: () => {
             // The review page opens under the loader.
             this.dlg()?.nativeElement.close();
             const subject = this.subject()!;
-            this.done.emit(math ? { subject, math, fileName: this.fileName() } : { subject, parsed: parsed!, fileName: this.fileName() });
+            const fileName = this.fileName();
+            if (aha) this.done.emit({ subject, fileName, aha, pictures: office?.pictures ?? [] });
+            else this.done.emit(math ? { subject, math, fileName } : { subject, parsed: parsed!, fileName });
           },
         },
       ],
-      done: () => ({ title: 'Lesson file read', detail: math?.title ?? parsed?.title, quiet: true }),
+      done: () => ({ title: 'Lesson file read', detail: math?.title ?? aha?.map((l) => l.title).join(' · ') ?? parsed?.title, quiet: true }),
       errorText: (err) => {
         if (err instanceof ProcessError || err instanceof PdfLockedError) return err.message;
         console.error(err);
