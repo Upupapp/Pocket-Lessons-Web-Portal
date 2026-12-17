@@ -22,10 +22,12 @@ const q = (over: Partial<Activity>): Activity => ({ id: 'a1', prompt: 'Sagutin i
 const order = q({ kind: 'order', choices: ['Nagising', 'Kumain', 'Pumasok'] });
 const blank = q({ kind: 'blank', sentence: 'Si Ana ay ___ sa ___.', choices: ['pumunta', 'paaralan', 'kumain'] });
 const spot = q({ kind: 'hotspot', pictureId: 'img_1', pictureRatio: 2, spots: [{ x: 50, y: 50, r: 10 }], choices: ['Nakita ko na', 'Hindi pa'] });
+const drag = q({ kind: 'drag', boxes: ['Prutas', 'Gulay'], choices: ['mangga', 'talong', 'saging'], into: [0, 1, 0] });
 const all = [
   order,
   blank,
   spot,
+  drag,
 ];
 
 describe('answer boards', () => {
@@ -118,5 +120,17 @@ describe('tap the picture', () => {
     // The picture is twice as wide as high: 19% of its height is 9.5% of its width.
     expect(onSpot(spot, { x: 50, y: 69 })).toBe(true);
     expect(onSpot(spot, { x: 50, y: 71 })).toBe(false);
+  });
+});
+
+describe('drag and drop', () => {
+  it('needs the box of every item', () => {
+    expect(boardProblem({ ...drag, into: [0, -1, 0] })).toContain('Choose the box');
+    expect(boardProblem({ ...drag, boxes: ['Prutas', 'prutas'] })).toContain('same name');
+  });
+
+  it('keeps the items in their right box after a miss', () => {
+    expect(keepRight(drag, { put: { 0: 0, 1: 0, 2: 1 } })).toEqual({ put: { 0: 0 } });
+    expect(rightText(drag)).toBe('Prutas: mangga, saging · Gulay: talong');
   });
 });

@@ -62,6 +62,14 @@ describe('the child’s answer board', () => {
     (p.root.querySelector('.slot') as HTMLElement).click();
     expect(p.answer().put).toEqual({ 1: 1 });
   });
+
+  it('puts a tapped item in the tapped box', () => {
+    const p = play(q({ kind: 'drag', boxes: ['Prutas', 'Gulay'], choices: ['mangga', 'talong'], into: [0, 1] }));
+    p.tap('talong');
+    p.tap('Gulay');
+    expect(p.answer().put).toEqual({ 1: 1 });
+    expect(p.root.querySelectorAll('.box .word').length).toBe(1);
+  });
 });
 
 describe('writing the board in the editor', () => {
@@ -81,5 +89,13 @@ describe('writing the board in the editor', () => {
     w.is.putBlank(box);
     expect(w.now().sentence).toBe('Si Ana ay ___ sa paaralan.');
     expect(w.now().choices).toEqual(['', 'kumain']);
+  });
+
+  it('asks for the box again when a box is removed', () => {
+    const w = write(q({ kind: 'drag', boxes: ['A', 'B', 'C'], choices: ['x', 'y', 'z'], into: [0, 1, 2] }));
+    w.is.removeBox(1);
+    expect(w.now().into).toEqual([0, -1, 1]);
+    w.is.removeItem(0);
+    expect(w.now().into).toEqual([-1, 1]);
   });
 });

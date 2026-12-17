@@ -30,6 +30,13 @@ export const BOARD_KINDS = [
     en: 'Find it in the picture',
     prompt: 'e.g. Nasaan ang pusa? Tapikin ito.',
   },
+  {
+    key: 'drag',
+    label: 'Drag and drop',
+    fil: 'Ilagay sa tamang kahon',
+    en: 'Put it in the right box',
+    prompt: 'e.g. Alin ang prutas at alin ang gulay?',
+  },
 ] as const;
 
 export type BoardKind = (typeof BOARD_KINDS)[number]['key'];
@@ -50,12 +57,17 @@ export interface BoardParts {
   pictureBytes?: number;
   pictureRatio?: number;
   spots?: Spot[];
+  /** Drag and drop: the boxes, and for each choice the box it belongs in (-1: not said yet). */
+  boxes?: string[];
+  into?: number[];
 }
 
 /** Put in order: the choices, in the right order. Fill in the blanks: each blank's word, then the extra words. */
 export const MIN_ITEMS = 3;
 export const MAX_ITEMS = 6;
 export const MAX_BLANKS = 4;
+export const MIN_BOXES = 2;
+export const MAX_BOXES = 3;
 export const MAX_SPOTS = 4;
 
 export function boardKind(kind: string | undefined): (typeof BOARD_KINDS)[number] | undefined {
@@ -104,6 +116,16 @@ export function boardProblem(a: Activity): string {
     case 'hotspot':
       if (!a.pictureId) return 'Add the picture';
       return a.spots?.length ? '' : 'Mark the right place on the picture';
+    case 'drag': {
+      const boxes = a.boxes ?? [];
+      if (boxes.length < MIN_BOXES || boxes.length > MAX_BOXES) return `Needs ${MIN_BOXES} or ${MAX_BOXES} boxes`;
+      if (boxes.some((x) => !x.trim())) return 'A box has no name';
+      if (repeated(boxes)) return 'Two boxes have the same name';
+      if (items.length < 2 || items.length > MAX_ITEMS) return `Needs 2 to ${MAX_ITEMS} items`;
+      if (items.some((x) => !x.trim())) return 'An item is empty';
+      if (repeated(items)) return 'Two items are the same';
+      return items.some((_, i) => boxes[a.into?.[i] ?? -1] === undefined) ? 'Choose the box of each item' : '';
+    }
     default:
       return '';
   }
@@ -143,6 +165,8 @@ export function pieceRight(a: Activity, k: number, v: number | undefined): boole
   switch (a.kind) {
     case 'blank':
       return same(a.choices[v] ?? '', a.choices[k] ?? '');
+    case 'drag':
+      return a.into?.[k] === v;
     default:
       return v === k;
   }
@@ -169,6 +193,7 @@ export function keepRight(a: Activity, x: BoardAnswer): BoardAnswer {
 export function rightAnswer(a: Activity): BoardAnswer {
   if (a.kind === 'hotspot') return { put: {}, at: a.spots?.[0] && { x: a.spots[0].x, y: a.spots[0].y } };
   const of = (k: number) => {
+    if (a.kind === 'drag') return a.into?.[k] ?? 0;
     return k;
   };
   return { put: Object.fromEntries(Array.from({ length: pieceCount(a) }, (_, k) => [k, of(k)])) };
@@ -183,6 +208,8 @@ export function rightText(a: Activity, english = false): string {
       return filledSentence(a.sentence, a.choices);
     case 'hotspot':
       return english ? 'in the circle on the picture' : 'nasa bilog sa larawan';
+    case 'drag':
+      return (a.boxes ?? []).map((b, j) => `${b}: ${a.choices.filter((_, i) => a.into?.[i] === j).join(', ') || '—'}`).join(' · ');
     default:
       return '';
   }
@@ -204,6 +231,8 @@ export const NO_PARTS: BoardParts = {
   pictureBytes: undefined,
   pictureRatio: undefined,
   spots: undefined,
+  boxes: undefined,
+  into: undefined,
 };
 
 /** A question changed to this type: the words it had are kept where the new type can use them. */
@@ -219,6 +248,8 @@ export function startBoard(kind: BoardKind, a: Activity): Partial<Activity> {
       return { ...base, sentence: blankCount(a.sentence) ? a.sentence : '', choices: blankCount(a.sentence) ? list(blankCount(a.sentence) + 1) : list(1).slice(0, 2) };
     case 'hotspot':
       return { ...base, spots: [], ...olderApps('hotspot', {}) };
+    case 'drag':
+      return { ...base, boxes: ['', ''], choices: list(4), into: list(4).map(() => -1) };
   }
 }
 

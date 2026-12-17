@@ -6,8 +6,10 @@ import {
 } from '@angular/core';
 import {
   MAX_BLANKS,
+  MAX_BOXES,
   MAX_ITEMS,
   MAX_SPOTS,
+  MIN_BOXES,
   MIN_ITEMS,
   Spot,
   blankCount,
@@ -90,6 +92,33 @@ import { MediaImage } from '../../shared/media-image';
           <p class="how">Then click the right place on it. For the child, the whole picture can be tapped.</p>
         }
       }
+      @case ('drag') {
+        <fieldset>
+          <legend>Boxes · {{ minBoxes }} or {{ maxBoxes }}</legend>
+          @for (b of q.boxes ?? []; track $index; let j = $index) {
+            <div class="row">
+              <span class="no">{{ j + 1 }}</span>
+              <input class="input" [value]="b" (input)="setBox(j, val($event))" [placeholder]="['e.g. Prutas', 'e.g. Gulay', 'e.g. Karne'][j]" maxlength="40" [attr.aria-label]="'Name of box ' + (j + 1)" />
+              <button type="button" class="icon" (click)="removeBox(j)" [disabled]="(q.boxes ?? []).length <= minBoxes" [attr.aria-label]="'Remove box ' + (j + 1)">✕</button>
+            </div>
+          }
+          @if ((q.boxes ?? []).length < maxBoxes) { <button type="button" class="link" (click)="addBox()">+ Add box {{ (q.boxes ?? []).length + 1 }}</button> }
+        </fieldset>
+        <fieldset>
+          <legend>Items · choose the box each one belongs in</legend>
+          @for (c of q.choices; track $index; let j = $index) {
+            <div class="row many">
+              <input class="input" [value]="c" (input)="setItem(j, val($event))" [placeholder]="['e.g. mangga', 'e.g. talong', 'e.g. saging', 'e.g. repolyo'][j] ?? ''" maxlength="80" [attr.aria-label]="'Item ' + (j + 1)" />
+              <select class="select sm" (change)="setInto(j, +val($event))" [attr.aria-label]="'Box of item ' + (j + 1)">
+                <option value="-1" [selected]="(q.into?.[j] ?? -1) < 0">Choose the box</option>
+                @for (b of q.boxes ?? []; track $index; let k = $index) { <option [value]="k" [selected]="q.into?.[j] === k">{{ b || 'Box ' + (k + 1) }}</option> }
+              </select>
+              <button type="button" class="icon" (click)="removeItem(j)" [disabled]="q.choices.length <= 2" [attr.aria-label]="'Remove item ' + (j + 1)">✕</button>
+            </div>
+          }
+          @if (q.choices.length < maxItems) { <button type="button" class="link" (click)="addItem()">+ Add item {{ q.choices.length + 1 }}</button> }
+        </fieldset>
+      }
     }
   `,
   styles: `
@@ -139,12 +168,14 @@ export class QuestionFields {
   addItem(): void {
     this.changed.emit({
       choices: [...this.a().choices, ''],
+      ...(this.a().into ? { into: [...this.a().into!, -1] } : {}),
     });
   }
 
   removeItem(i: number): void {
     this.changed.emit({
       choices: this.a().choices.filter((_, j) => j !== i),
+      ...(this.a().into ? { into: this.a().into!.filter((_, j) => j !== i) } : {}),
     });
   }
 
@@ -201,5 +232,29 @@ export class QuestionFields {
 
   removeSpot(i: number): void {
     this.setSpots((this.a().spots ?? []).filter((_, j) => j !== i));
+  }
+
+  // ---------- The boxes ----------
+  readonly minBoxes = MIN_BOXES;
+  readonly maxBoxes = MAX_BOXES;
+
+  setBox(i: number, value: string): void {
+    this.changed.emit({ boxes: (this.a().boxes ?? []).map((b, j) => (j === i ? value : b)) });
+  }
+
+  addBox(): void {
+    this.changed.emit({ boxes: [...(this.a().boxes ?? []), ''] });
+  }
+
+  /** The items of a removed box need a box again. */
+  removeBox(i: number): void {
+    this.changed.emit({
+      boxes: (this.a().boxes ?? []).filter((_, j) => j !== i),
+      into: (this.a().into ?? []).map((k) => (k === i ? -1 : k > i ? k - 1 : k)),
+    });
+  }
+
+  setInto(i: number, box: number): void {
+    this.changed.emit({ into: this.a().choices.map((_, j) => (j === i ? box : (this.a().into?.[j] ?? -1))) });
   }
 }

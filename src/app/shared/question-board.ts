@@ -3,6 +3,7 @@ import {
   computed,
   input,
   output,
+  signal,
 } from '@angular/core';
 import {
   BoardAnswer,
@@ -61,6 +62,25 @@ import { MediaImage } from './media-image';
           }
         </div>
       }
+      @case ('drag') {
+        <div class="bank pool">
+          @for (i of order(); track i) {
+            @if (answer().put[i] === undefined) {
+              <button type="button" class="word" [class.held]="held() === i" draggable="true" (dragstart)="held.set(i)" (click)="held.set(held() === i ? null : i)" [attr.aria-pressed]="held() === i">{{ q.choices[i] || '…' }}</button>
+            }
+          }
+        </div>
+        <div class="boxes">
+          @for (b of q.boxes ?? []; track $index; let j = $index) {
+            <div class="box" [class.ready]="held() !== null" (click)="dropIn(j)" (dragover)="$event.preventDefault()" (drop)="$event.preventDefault(); dropIn(j)" role="button" [attr.aria-label]="t('Kahon: ', 'Box: ') + b">
+              <strong>{{ b || '…' }}</strong>
+              @for (i of inBox(j); track i) {
+                <button type="button" class="word" [class]="stateOf(i)" draggable="true" (dragstart)="held.set(i)" (click)="$event.stopPropagation(); clear(i)">{{ q.choices[i] }}</button>
+              }
+            </div>
+          }
+        </div>
+      }
     }
   `,
   styles: `
@@ -85,6 +105,12 @@ import { MediaImage } from './media-image';
     .spot { position: absolute; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; border: calc(var(--u) * 4) solid var(--c-teal); box-shadow: 0 0 0 calc(var(--u) * 3) #fff; }
     .pin { position: absolute; width: calc(var(--u) * 30); height: calc(var(--u) * 30); transform: translate(-50%, -50%); border-radius: 50%; background: #0b3b5c66; border: calc(var(--u) * 4) solid #fff; box-shadow: 0 0 0 calc(var(--u) * 3) #0b3b5c; }
     .pin.bad { box-shadow: 0 0 0 calc(var(--u) * 3) #c4553f; background: #c4553f66 !important; border-color: #fff !important; }
+    .pool { min-height: calc(var(--u) * 48); margin-bottom: calc(var(--u) * 12); }
+    .word.held { border-color: #8cc7e8; background: #eef7fc; transform: translateY(calc(var(--u) * -3)); }
+    .boxes { display: grid; gap: calc(var(--u) * 10); }
+    .box { display: flex; flex-wrap: wrap; align-content: flex-start; gap: calc(var(--u) * 6); min-height: calc(var(--u) * 92); padding: calc(var(--u) * 10); border: 2px dashed var(--c-teal); border-radius: calc(var(--u) * 16); background: #ffffffb3; cursor: pointer; }
+    .box.ready { background: var(--mint); }
+    .box strong { width: 100%; font: 700 calc(var(--u) * 16)/1.2 var(--c-title, var(--font)); color: var(--ink); }
   `,
 })
 export class QuestionBoard {
@@ -154,5 +180,18 @@ export class QuestionBoard {
     if (this.locked()) return;
     const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
     this.changed.emit({ put: {}, at: { x: ((e.clientX - box.left) / box.width) * 100, y: ((e.clientY - box.top) / box.height) * 100 } });
+  }
+
+  // ---------- Drag and drop: drag an item into a box, or tap the item and then the box ----------
+  readonly held = signal<number | null>(null);
+
+  inBox(j: number): number[] {
+    return this.order().filter((i) => this.answer().put[i] === j);
+  }
+
+  dropIn(j: number): void {
+    const i = this.held();
+    this.held.set(null);
+    if (i !== null) this.put({ ...this.answer().put, [i]: j });
   }
 }
