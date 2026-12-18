@@ -182,9 +182,14 @@ const PASS_MS = 420;
           @if (it.audioId) { <button type="button" class="lis" (click)="listen.emit()" [disabled]="off()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" /></svg>{{ tr('Listen', 'Pakinggan') }}</button> }
           <p class="told">{{ it.prompt }}</p>
         } @else {
-        <div class="card ring-k bsk">
+        <!-- Once it stops at the child, the basket comes to the middle, big, in a golden light, and wiggles until tapped. -->
+        <div class="card ring-k bsk" [class.zoom]="zoomed()">
           @for (p of circleKids; track $index; let i = $index) { <img [src]="icon(i % 2 ? 'girl' : 'boy')" alt="" [style.left.%]="p[0]" [style.top.%]="p[1]" [class.you]="i === holder() && (i !== you || stopped())" /> }
-          <button type="button" class="basket" [style.left.%]="circleKids[holder()][0] + 9" [style.top.%]="circleKids[holder()][1] + 22" [class.ready]="stopped() && !taken()" (click)="take()" [disabled]="!stopped() || taken()" [attr.aria-label]="tr('Take a card', 'Bumunot')">
+          @if (zoomed()) {
+            <i class="glow" aria-hidden="true"></i>
+            @for (sp of sparks; track $index) { <i class="spark" aria-hidden="true" [style.left.%]="sp[0]" [style.top.%]="sp[1]" [style.animation-delay.ms]="sp[2]">✦</i> }
+          }
+          <button type="button" class="basket" [class.big]="zoomed()" [class.tip]="tipping()" [style.left.%]="zoomed() ? 50 : circleKids[holder()][0] + 9" [style.top.%]="zoomed() ? 50 : circleKids[holder()][1] + 22" [class.ready]="stopped() && !taken() && !tipping()" (click)="take()" [disabled]="!stopped() || taken()" [attr.aria-label]="tr('Take a card', 'Bumunot')">
             <ng-container [ngTemplateOutlet]="basketTpl" />
           </button>
         </div>
@@ -394,6 +399,10 @@ const PASS_MS = 420;
     .bsk .you { filter: drop-shadow(0 0 4px #ffb92e) drop-shadow(0 0 3px #ffb92e); }
     .basket { position: absolute; width: calc(var(--u) * 62); height: calc(var(--u) * 50); padding: 0; border: 0; background: none; transform: translateX(-50%); }
     .basket svg { width: 100%; height: 100%; }
+    .basket.big { z-index: 2; transform: translate(-50%, -50%) scale(2.4); }
+    .bsk.zoom > img { opacity: .35; }
+    .glow { position: absolute; left: 50%; top: 50%; width: calc(var(--u) * 200); height: calc(var(--u) * 200); margin: calc(var(--u) * -100) 0 0 calc(var(--u) * -100); border-radius: 50%; background: radial-gradient(circle, rgb(255 214 102 / .95) 0, rgb(255 196 60 / .55) 38%, rgb(255 196 60 / 0) 70%); pointer-events: none; }
+    .spark { position: absolute; z-index: 3; font-style: normal; font-size: calc(var(--u) * 17); line-height: 1; color: #f2a516; text-shadow: 0 0 6px #ffe08a; pointer-events: none; }
     .got { display: flex; align-items: center; gap: calc(var(--u) * 11); }
     .got > svg { flex: none; width: calc(var(--u) * 50); height: calc(var(--u) * 40); }
     .got .told { text-align: left; font-size: calc(var(--u) * 16); }
@@ -403,6 +412,23 @@ const PASS_MS = 420;
       @keyframes fly { from { transform: translate(calc(var(--u) * -70), calc(var(--u) * -70)) scale(.35); } to { transform: none; } }
       .basket { transition: left .3s ease, top .3s ease; }
       .basket.ready { animation: hop .7s ease-in-out infinite alternate; }
+      .bsk > img { transition: opacity .45s ease; }
+      .basket.big { transition: left .55s cubic-bezier(.3, 1.3, .5, 1), top .55s cubic-bezier(.3, 1.3, .5, 1), transform .55s cubic-bezier(.3, 1.3, .5, 1); }
+      .basket.big.ready { animation: wiggle 1.4s ease-in-out .6s infinite; }
+      @keyframes wiggle {
+        0%, 32%, 100% { transform: translate(-50%, -50%) scale(2.4) rotate(0); }
+        6% { transform: translate(-50%, -50%) scale(2.5) rotate(-9deg); }
+        13% { transform: translate(-50%, -50%) scale(2.5) rotate(8deg); }
+        20% { transform: translate(-50%, -50%) scale(2.45) rotate(-5deg); }
+        26% { transform: translate(-50%, -50%) scale(2.4) rotate(3deg); }
+      }
+      .basket.big.tip { animation: tip .38s ease-in forwards; }
+      @keyframes tip { to { transform: translate(-50%, -58%) scale(2.65) rotate(-20deg); } }
+      .glow { animation: glowin .5s ease-out, glow 1.2s ease-in-out .5s infinite alternate; }
+      @keyframes glowin { from { transform: scale(.2); opacity: 0; } }
+      @keyframes glow { from { transform: scale(.88); opacity: .75; } to { transform: scale(1.08); opacity: 1; } }
+      .spark { animation: twinkle 1.3s ease-in-out infinite; }
+      @keyframes twinkle { 0%, 100% { transform: scale(.3) rotate(0); opacity: 0; } 50% { transform: scale(1.1) rotate(45deg); opacity: 1; } }
       @keyframes hop { from { transform: translateX(-50%); } to { transform: translateX(-50%) translateY(calc(var(--u) * -7)); } }
       .lcard { animation: pop .3s cubic-bezier(.3, 1.5, .5, 1); }
       @keyframes pop { from { transform: scale(.3); } }
@@ -646,6 +672,11 @@ export class TarlBoard implements OnInit {
   readonly holder = signal(0);
   readonly stopped = signal(false);
   readonly taken = signal(false);
+  /** The basket has come to the middle, big; `tipping` while it tips the card out after the tap. */
+  readonly zoomed = signal(false);
+  readonly tipping = signal(false);
+  /** Little sparkles around the big basket: left %, top %, delay. */
+  readonly sparks = [[24, 18, 0], [74, 14, 400], [84, 62, 800], [18, 70, 250], [62, 84, 600], [40, 8, 1000]];
   readonly letterCard = computed(() => {
     const l = this.item().cards?.[0] ?? '';
     return l === l.toLowerCase() ? l : `${l[0] ?? ''}${l.slice(1).toLowerCase()} ${l.toLowerCase()}`;
@@ -661,13 +692,20 @@ export class TarlBoard implements OnInit {
       }, i * PASS_MS);
     }
     this.later(() => this.stopped.set(true), hops * PASS_MS + 250);
+    this.later(() => this.zoomed.set(true), hops * PASS_MS + 700);
   }
 
   take(): void {
-    if (this.off() || !this.stopped()) return;
-    this.taken.set(true);
-    this.value.set('open');
-    if (this.item().audioId) this.listen.emit();
+    if (this.off() || !this.stopped() || this.taken() || this.tipping()) return;
+    const open = () => {
+      this.taken.set(true);
+      this.value.set('open');
+      if (this.item().audioId) this.listen.emit();
+    };
+    // The basket tips the card out first, unless the device asks for less motion.
+    if (!this.zoomed() || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)) return open();
+    this.tipping.set(true);
+    this.later(open, 380);
   }
 
   constructor() {
