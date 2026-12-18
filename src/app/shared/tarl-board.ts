@@ -222,17 +222,20 @@ const PASS_MS = 420;
     <!-- The box on the floor: a jump, or a hand and a foot on each card called. -->
     <ng-template #floor>
       @let fi = item();
-      <p class="card call"><span class="lb"><ng-container [ngTemplateOutlet]="limb" [ngTemplateOutletContext]="{ $implicit: limbsOf()[calling()] }" /></span><b>{{ limbText(calling()) }} <em>{{ callText(calling()) }}</em></b></p>
-      <div class="floor" [class.five]="(fi.cards ?? []).length > 9">
+      <!-- The limb being called moves (the guide hops, a hand waves, a foot taps); in a twister the guide on the right
+           twists a little more with each call, then wobbles and spins once all are placed. -->
+      <p class="card call"><span class="lb" [class.still]="off()" [attr.data-l]="limbsOf()[calling()]"><ng-container [ngTemplateOutlet]="limb" [ngTemplateOutletContext]="{ $implicit: limbsOf()[calling()] }" /></span><b>{{ limbText(calling()) }} <em>{{ callText(calling()) }}</em></b>@if (fi.ask === 'twister') { <img class="tw" [class.done]="floorFull()" [style.transform]="twist()" src="guide/encourage.webp" alt="" /> }</p>
+      <div class="floor" [class.five]="(fi.cards ?? []).length > 9" [class.full]="floorFull()">
         @for (c of fi.cards ?? []; track $index; let i = $index) {
           @let m = marks().indexOf(i);
-          <button type="button" [class.on]="m >= 0" [class.long]="c.length > 2" (click)="step3(i)" [disabled]="off()" [attr.aria-label]="c">{{ c }}@if (m >= 0) { <span class="mk"><ng-container [ngTemplateOutlet]="limb" [ngTemplateOutletContext]="{ $implicit: limbsOf()[m] }" /></span> }</button>
+          <!-- A mark lands: the guide leaps on, or the hand or foot stamps; the tile sinks, a ring ripples, stars puff. -->
+          <button type="button" [class.on]="m >= 0" [class.long]="c.length > 2" (click)="step3(i)" [disabled]="off()" [attr.aria-label]="c">{{ c }}@if (m >= 0) {<span class="mk" [class.leap]="limbsOf()[m] === 'jump'" [class.stamp]="limbsOf()[m] !== 'jump'"><ng-container [ngTemplateOutlet]="limb" [ngTemplateOutletContext]="{ $implicit: limbsOf()[m] }" /></span>@if (!locked()) {<i class="ring" aria-hidden="true"></i><i class="puff" aria-hidden="true"><b style="--x: -1; --y: -1"></b><b style="--x: 1; --y: -1.1"></b><b style="--x: -1.2; --y: .6"></b><b style="--x: 1.1; --y: .7"></b></i>}}</button>
         }
       </div>
       @if (kind() === 'letterjump') { <p class="told sm">{{ tr('Then say its name and sound.', 'Saka sabihin ang pangalan at tunog nito.') }}</p> }
     </ng-template>
     <ng-template #limb let-l>
-      @if (l === 'jump') { <img src="guide/cheer.webp" alt="" /> }
+      @if (l === 'jump') { <img [src]="locked() ? 'guide/celebrate.webp' : 'guide/cheer.webp'" alt="" /> }
       @else if (l?.endsWith('hand')) { <svg viewBox="0 0 24 24" [class.flip]="l === 'left-hand'" aria-hidden="true"><path d="M6 13V7M9.6 12V4.4M13.2 12V4M16.8 13V6.2M18.6 16.4l2.6-4" stroke="currentColor" stroke-width="2.9" stroke-linecap="round" /><rect x="4.5" y="11" width="13.8" height="10.4" rx="5" fill="currentColor" /></svg> }
       @else { <svg viewBox="0 0 24 24" [class.flip]="l === 'left-foot'" aria-hidden="true"><path d="M8.2 8.6c3-1.6 6.8-.2 7.4 3 .5 2.8-1 4.2-1 6.6 0 2.400-1.200 4-3.200 4s-3.200-1.700-3.200-4.200c0-2.600-2-6.800 0-9.400z" fill="currentColor" /><circle cx="7" cy="5" r="2.200" fill="currentColor" /><circle cx="10.800" cy="3.700" r="1.800" fill="currentColor" /><circle cx="14" cy="4.300" r="1.600" fill="currentColor" /><circle cx="16.600" cy="5.900" r="1.400" fill="currentColor" /><circle cx="18.300" cy="8.200" r="1.200" fill="currentColor" /></svg> }
     </ng-template>
@@ -364,6 +367,12 @@ const PASS_MS = 420;
     .five .mk { width: calc(var(--u) * 24); height: calc(var(--u) * 24); right: 1px; bottom: 1px; }
     .five .mk img { height: calc(var(--u) * 34); margin-bottom: calc(var(--u) * 12); }
     .lb svg, .mk svg { width: 100%; height: 100%; fill: none; }
+    .call .tw { flex: none; height: calc(var(--u) * 42); margin-left: calc(var(--u) * 2); transform-origin: 50% 90%; }
+    .floor button { overflow: visible; }
+    .floor.full button.on { box-shadow: 0 0 0 calc(var(--u) * 3) color-mix(in srgb, var(--c-sun) 70%, #fff), 0 0 calc(var(--u) * 14) var(--c-sun); }
+    .ring, .puff { position: absolute; inset: 0; pointer-events: none; border-radius: inherit; }
+    .ring { border: calc(var(--u) * 3) solid var(--c-teal); opacity: 0; }
+    .puff b { position: absolute; left: 50%; top: 50%; width: calc(var(--u) * 9); height: calc(var(--u) * 9); margin: calc(var(--u) * -4.5); background: #f2a516; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); opacity: 0; }
 
     /* Number Wheel. */
     .whl { width: 100%; display: block; background: #fff; border: 2px solid var(--c-soft, var(--line)); border-radius: calc(var(--u) * 18); box-sizing: border-box; }
@@ -423,6 +432,35 @@ const PASS_MS = 420;
         26% { transform: translate(-50%, -50%) scale(2.4) rotate(3deg); }
       }
       .basket.big.tip { animation: tip .38s ease-in forwards; }
+      /* The floor box: Letter and Number Jump / Twister. */
+      .floor button.on { animation: press .42s cubic-bezier(.3, 1.6, .5, 1); }
+      @keyframes press { 30% { transform: scale(.9); } 65% { transform: scale(1.04); } }
+      .floor.full button.on { animation: press .42s cubic-bezier(.3, 1.6, .5, 1), shine 1.1s ease-in-out .45s infinite alternate; }
+      @keyframes shine { to { box-shadow: 0 0 0 calc(var(--u) * 4) color-mix(in srgb, var(--c-sun) 85%, #fff), 0 0 calc(var(--u) * 24) var(--c-sun); } }
+      .mk.leap img { animation: leap .6s cubic-bezier(.25, .8, .35, 1) both; transform-origin: 50% 100%; }
+      @keyframes leap {
+        0% { transform: translate(-60%, -190%) scale(.7) rotate(-18deg); opacity: 0; }
+        12% { opacity: 1; }
+        62% { transform: translate(0, 0) scale(1.08, .78) rotate(0); }
+        80% { transform: translateY(-8%) scale(.94, 1.08); }
+        100% { transform: none; }
+      }
+      .mk.stamp { animation: stamp .45s cubic-bezier(.3, 1.4, .5, 1) both; }
+      @keyframes stamp { 0% { transform: scale(2.4) rotate(-25deg); opacity: 0; } 55% { transform: scale(.8) rotate(0); opacity: 1; } 78% { transform: scale(1.1); } 100% { transform: none; } }
+      .ring { animation: ripple .65s ease-out .25s; }
+      @keyframes ripple { from { transform: scale(.75); opacity: .9; } to { transform: scale(1.3); opacity: 0; } }
+      .puff b { animation: puff .7s ease-out .3s; }
+      @keyframes puff { 0% { transform: translate(0, 0) scale(.3); opacity: 1; } 100% { transform: translate(calc(var(--x) * var(--u) * 46), calc(var(--y) * var(--u) * 40)) scale(1) rotate(90deg); opacity: 0; } }
+      .lb:not(.still)[data-l='jump'] { animation: bob .8s ease-in-out infinite; }
+      @keyframes bob { 50% { transform: translateY(calc(var(--u) * -7)) scale(1.04, .96); } }
+      .lb:not(.still)[data-l$='hand'] { animation: wave 1.3s ease-in-out infinite; transform-origin: 50% 95%; }
+      @keyframes wave { 0%, 60%, 100% { transform: rotate(0); } 12% { transform: rotate(-16deg); } 26% { transform: rotate(14deg); } 40% { transform: rotate(-10deg); } }
+      .lb:not(.still)[data-l$='foot'] { animation: tap 1s ease-in-out infinite; transform-origin: 20% 95%; }
+      @keyframes tap { 0%, 50%, 100% { transform: rotate(0); } 18% { transform: rotate(-14deg); } 34% { transform: rotate(0); } 42% { transform: rotate(-8deg); } }
+      .call .tw { transition: transform .45s cubic-bezier(.3, 1.5, .5, 1); }
+      .call .tw.done { animation: wobble .8s ease-in-out, spin .7s ease-in-out .8s; }
+      @keyframes wobble { 20% { transform: rotate(-16deg); } 40% { transform: rotate(14deg); } 60% { transform: rotate(-10deg); } 80% { transform: rotate(6deg); } }
+      @keyframes spin { from { transform: rotate(0) scale(1); } 50% { transform: rotate(180deg) scale(1.15); } to { transform: rotate(360deg) scale(1); } }
       @keyframes tip { to { transform: translate(-50%, -58%) scale(2.65) rotate(-20deg); } }
       .glow { animation: glowin .5s ease-out, glow 1.2s ease-in-out .5s infinite alternate; }
       @keyframes glowin { from { transform: scale(.2); opacity: 0; } }
@@ -591,6 +629,16 @@ export class TarlBoard implements OnInit {
   /** Which call the child is on (the last one stays once all are done). */
   readonly calling = computed(() => Math.min(this.marks().length, this.calls() - 1));
   private readonly calls = computed(() => this.path().length);
+
+  /** Every call has its card. */
+  readonly floorFull = computed(() => this.calls() > 0 && this.marks().length >= this.calls());
+  /** The twister's guide: a little more twisted with each card placed. */
+  readonly twist = computed(() => {
+    const t = Math.min(4, this.marks().length);
+    const turn = [0, -10, 14, -18, 22][t];
+    const skew = [0, 6, -8, 10, -12][t];
+    return `rotate(${turn}deg) skewX(${skew}deg) scaleY(${1 + t * 0.05})`;
+  });
 
   limbText(i: number): string {
     return limbName(this.limbsOf()[i] ?? 'jump', this.english());
