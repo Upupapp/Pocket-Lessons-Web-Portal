@@ -3,7 +3,7 @@ import { SetBlock, SetItem } from '../core/models';
 import { media } from '../core/storage';
 import { subjectIcon } from '../core/subjects';
 import { choiceOptions, paperKind } from '../core/paper';
-import { eachOf, expandParts } from '../core/tarl-activities';
+import { buildEnds, eachOf, expandParts } from '../core/tarl-activities';
 import { BoardKind, limbName, limbs } from '../core/tarl-boards';
 import { TarlBoard } from './tarl-board';
 import { Guide } from './guide';
@@ -114,6 +114,11 @@ import { Guide } from './guide';
                 @case ('expchart') { <pl-tarl-board [kind]="$any(kind())" [item]="it" [wait]="true" [english]="english()" /> }
                 @case ('wheel') { <pl-tarl-board [kind]="$any(kind())" [item]="it" [wait]="true" [english]="english()" /> }
                 @case ('picture') { <p>{{ it.prompt }}</p> }
+                @case ('build') {
+                  <!-- Word Building: the first letter, one long line for a word of any length, the last letter. -->
+                  @let e = ends(it);
+                  <p class="big ends" [attr.aria-label]="it.prompt">{{ e.first }}<i></i>{{ e.last }}</p>
+                }
                 @default {
                   @if (it.text) { <p>{{ it.text }}</p> }
                   <p class="big" [class.long]="it.prompt.length > 12">{{ it.prompt }}</p>
@@ -173,6 +178,8 @@ import { Guide } from './guide';
     .q { flex: 1; min-width: 0; display: grid; gap: calc(var(--u) * 6); }
     .q p { font: 400 calc(var(--u) * 18) / 1.35 var(--c-title); color: var(--ink); }
     .q p.big { font: 700 calc(var(--u) * 28) / 1.15 var(--c-title); }
+    .q p.ends { display: flex; align-items: baseline; gap: calc(var(--u) * 4); }
+    .q p.ends i { width: calc(var(--u) * 120); border-bottom: calc(var(--u) * 3) solid currentColor; }
     .q p.big.long { font-size: calc(var(--u) * 19); line-height: 1.3; }
     .q .ln { display: block; }
     .objs { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 4); }
@@ -289,6 +296,11 @@ export class ChildPaper implements OnInit {
   /** Number Expansion with Cards on paper: a blank for each card of the number. */
   parts(it: SetItem): number[] {
     return expandParts(Number(it.prompt) || 0);
+  }
+
+  /** Word Building on paper: the letters on either side of the line. */
+  ends(it: SetItem): { first: string; last: string } {
+    return buildEnds(it.prompt);
   }
 
   each(it: SetItem): number {
