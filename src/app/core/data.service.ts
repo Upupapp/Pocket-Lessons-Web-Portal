@@ -586,13 +586,7 @@ export class DataService {
 
   // ---------- Learners ----------
 
-  addLearner(input: Omit<Learner, 'id' | 'createdAt' | 'level'>): Learner {
-    const learner: Learner = { ...input, level: input.pagbasaLevel ?? input.readingLevel ?? 'Beginner', id: uid('lrn'), createdAt: new Date().toISOString() };
-    this.saveLearners([...this.learners(), learner]);
-    this.remotePut(`/learners/${learner.id}`, learner);
-    return learner;
-  }
-
+  // Children are added by the administrator (AHA's Centralized Database, or a family); teachers update them.
   updateLearner(learner: Learner): void {
     this.saveLearners(this.learners().map((l) => (l.id === learner.id ? learner : l)));
     // Without the levels: they change with checks and moves, and may have changed on another computer meanwhile.
