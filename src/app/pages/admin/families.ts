@@ -107,7 +107,8 @@ const todayPh = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0,
                   <label class="check">
                     <input type="checkbox" [checked]="picked().has(f.id)" (change)="togglePick(f.id)" />
                     <span class="who"><strong>{{ f.parentName }}</strong><span class="small muted">{{ kidsOf(f) }}</span></span>
-                    @if (f.codeWaiting) { <span class="pill pill-sun">Code waiting · until {{ fmt(f.codeExpiresAt) }}</span> }
+                    @if (f.noPhone) { <span class="pill pill-grey">No phone · Hub Mode</span> }
+                    @else if (f.codeWaiting) { <span class="pill pill-sun">Code waiting · until {{ fmt(f.codeExpiresAt) }}</span> }
                     @else { <span class="pill pill-grey">No active code</span> }
                     @if (!center()) { <span class="small muted">{{ f.center }}</span> }
                   </label>
@@ -264,6 +265,7 @@ const todayPh = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0,
                 </td>
                 <td class="hide-xs">
                   @if (f.activated) { <span class="pill pill-teal">Linked {{ fmt(f.activatedAt) }}</span> }
+                  @else if (f.noPhone) { <span class="pill pill-grey">No phone · Hub Mode</span> }
                   @else if (f.codeWaiting) { <span class="pill pill-sun">Code waiting · until {{ fmt(f.codeExpiresAt) }}</span> }
                   @else { <span class="pill pill-grey">No active code</span> }
                 </td>
@@ -603,8 +605,9 @@ export class AdminFamiliesPage {
   openSlips(): void {
     this.slips.set(null);
     this.slipsError.set('');
-    // Families that never had a code come first ticked; a waiting code is only replaced when chosen.
-    this.picked.set(new Set(this.unlinked().filter((f) => !f.codeWaiting).map((f) => f.id)));
+    // Families without a working code come first ticked; a waiting code is only replaced when chosen, and a family without
+    // a phone gets a code only when chosen (it has one now).
+    this.picked.set(new Set(this.unlinked().filter((f) => !f.codeWaiting && !f.noPhone).map((f) => f.id)));
     this.slipsOpen.set(true);
   }
 

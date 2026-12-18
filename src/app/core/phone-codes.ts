@@ -4,12 +4,14 @@
  * prints them as slips. A code is for a family (the parent's phone), never for a child.
  */
 
-/** linked: on a linked phone; coded: given a code since the request; waiting: a code is made, not used yet; code: no code
- * that works; parent: in Students without a family; new: not in Students yet. */
-export type PhoneState = 'linked' | 'coded' | 'waiting' | 'code' | 'parent' | 'new';
+/** linked: on a linked phone; nophone: the family has no phone (Hub Mode at the center); coded: given a code since the
+ * request; waiting: a code is made, not used yet; code: no code that works; parent: in Students without a family; new: not
+ * in Students yet. */
+export type PhoneState = 'linked' | 'nophone' | 'coded' | 'waiting' | 'code' | 'parent' | 'new';
 
 export const PHONE_STATE: Record<PhoneState, string> = {
   linked: 'Phone linked',
+  nophone: 'No phone · Hub Mode',
   coded: 'Code made',
   waiting: 'Code made · not used yet',
   code: 'In Students · no code yet',
@@ -51,9 +53,31 @@ export interface PhoneRequestItem {
   similar: { id: string; name: string; grade: number; parentName: string | null }[];
 }
 
+/** A family of the center, for a parent's name typed in the review that is one of them. */
+export interface CenterFamily {
+  id: string;
+  parentName: string;
+  children: string[];
+  linked: boolean;
+  noPhone: boolean;
+  codeUntil: string | null;
+}
+
 export interface PhoneRequestDetail extends Omit<PhoneRequestSummary, 'children' | 'waiting' | 'notInStudents'> {
   done: boolean;
   items: PhoneRequestItem[];
+  families: CenterFamily[];
+}
+
+/** A name as the server compares parents' names: no accents, dots or commas, one space, small letters. */
+export function nameKey(s: string): string {
+  return s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[.,]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
 }
 
 /** What the administrator sends for a chosen child. */
@@ -61,6 +85,10 @@ export interface PhoneCodeItem {
   index: number;
   sameAs?: string;
   parentName?: string;
+  /** The parent's name is a family in Students: the one chosen. */
+  familyId?: string;
+  /** Another parent with the same name as a family in Students. */
+  newFamily?: boolean;
   phone?: string;
   noPhone?: boolean;
 }

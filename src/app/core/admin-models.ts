@@ -269,6 +269,8 @@ export interface AdminFamily {
   activatedAt: string | null;
   codeWaiting: boolean;
   codeExpiresAt: string | null;
+  /** The family has no phone (Hub Mode at the center), as the administrator said when making codes. */
+  noPhone?: boolean;
   pinSet: boolean;
   pinResetAt: string | null;
   children: FamilyChild[];

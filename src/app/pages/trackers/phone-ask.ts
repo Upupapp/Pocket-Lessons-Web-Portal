@@ -62,8 +62,11 @@ const NEEDS: PhoneState[] = ['new', 'parent', 'code'];
         (closed)="asking.set(false)"
       >
         <form (ngSubmit)="send($event)" novalidate>
-          @if (unused().length) {
-            <p class="hint lost">Children marked <strong>Code made · not used yet</strong> have a slip already. Tick them only when the slip was lost: a new code stops the old one.</p>
+          @if (unused().length || phoneless().length) {
+            <p class="hint lost">
+              @if (unused().length) { Children marked <strong>Code made · not used yet</strong> have a slip already. Tick them only when the slip was lost: a new code stops the old one. }
+              @if (phoneless().length) { <strong>No phone · Hub Mode</strong> means the family has no phone. Tick them only when the family has one now. }
+            </p>
           }
           <div class="pick-head">
             <span class="small muted">{{ picked().size }} of {{ p.askable.length }} chosen</span>
@@ -143,6 +146,8 @@ export class PhoneAsk implements OnDestroy {
 
   readonly need = computed(() => (this.info()?.askable ?? []).filter((a) => NEEDS.includes(a.state)));
   readonly unused = computed(() => (this.info()?.askable ?? []).filter((a) => a.state === 'waiting'));
+  /** Families without a phone (the administrator said so): listed, never ticked first. */
+  readonly phoneless = computed(() => (this.info()?.askable ?? []).filter((a) => a.state === 'nophone'));
   readonly latest = computed(() => this.info()?.requests.at(-1) ?? null);
   /** The pop-up's names by class sheet: the ones who need the administrator first, then codes not used yet. */
   readonly groups = computed(() => {
