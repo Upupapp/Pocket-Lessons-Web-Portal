@@ -60,6 +60,37 @@ interface Everything {
         </div>
       }
 
+      @for (c of a.overview.waitingNames ?? []; track c.centerId) {
+        <div class="adm-callout names">
+          <span class="ic" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2" /><path d="M3 19c.6-3.2 3-5 6-5s5.4 1.8 6 5M17 8v6M14 11h6" /></svg>
+          </span>
+          <div class="nm">
+            <p>
+              <strong>{{ c.names.length }} {{ c.names.length === 1 ? 'name on a teacher’s tracker is' : 'names on teachers’ trackers are' }} not in Students yet ({{ c.center }}).</strong>
+              Add {{ c.names.length === 1 ? 'the child' : 'the children' }} from AHA’s Centralized Database or with a family; the trackers then link them.
+            </p>
+            <details>
+              <summary>Show the {{ c.names.length === 1 ? 'name' : 'names' }}</summary>
+              <ul>
+                @for (n of c.names; track n.name) {
+                  <li>
+                    <b>{{ n.name }}</b>
+                    @for (p of n.places; track p.trackerId + p.sheet) {
+                      · <a [routerLink]="['/trackers', p.trackerId]" [queryParams]="{ section: p.sheet, who: n.name }">{{ p.title }} · {{ p.sheetName }}</a> <span class="muted">({{ p.owner }})</span>
+                    }
+                  </li>
+                }
+              </ul>
+            </details>
+          </div>
+          <div class="acts">
+            <a class="btn btn-ghost btn-sm" routerLink="/admin/import">Import</a>
+            <a class="btn btn-primary btn-sm" routerLink="/admin/families" [queryParams]="{ add: 1 }">Add a family</a>
+          </div>
+        </div>
+      }
+
       <div class="grid wide">
         <section class="card">
           <pl-line-chart
@@ -151,6 +182,13 @@ interface Everything {
     .grid.wide { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); }
     .grid.half { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     .adm-callout .ic { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--accent-tint); color: var(--accent); }
+    .names .nm { flex: 1 1 320px; min-width: 0; }
+    .names .nm p { margin: 0; }
+    .names details { margin-top: 6px; font-size: 14px; }
+    .names summary { cursor: pointer; font-weight: 700; color: var(--accent-strong); }
+    .names ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+    .names li .muted { margin-left: 4px; }
+    .names .acts { display: flex; gap: 8px; flex-wrap: wrap; }
     .quick { display: flex; flex-wrap: wrap; gap: 10px; }
     .note { margin-top: 16px; }
     .feed { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 12px; }

@@ -336,6 +336,15 @@ export interface AdminOverview {
   counts: { centers: number; staff: number; families: number; children: number; classes: number };
   recent: AuditEntry[];
   waitingForClass?: WaitingTeacher[];
+  /** Names on the teachers' trackers that match no child in Students yet, by center (18 Dec): children to add. */
+  waitingNames?: WaitingNames[];
+}
+
+/** A center's names on the trackers not in Students yet, each with the class sheets it is on. */
+export interface WaitingNames {
+  centerId: string;
+  center: string;
+  names: { name: string; places: { trackerId: string; title: string; sheet: string; sheetName: string; owner: string }[] }[];
 }
 
 export interface StaffInput {

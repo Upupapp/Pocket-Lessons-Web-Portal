@@ -155,3 +155,18 @@ export const typeInfo = (key: string): TrackerTypeInfo => TRACKER_TYPES.find((t)
 
 /** "2026-2027" as AHA writes it: "2026–2027". */
 export const ayLabel = (y: string | null | undefined) => (y ? y.replace('-', '–') : '');
+
+/** Where a name is on the trackers: a class sheet of one tracker (18 Dec, the Learners page). */
+export interface RosterPlace {
+  trackerId: string;
+  title: string;
+  sheet: string;
+  sheetName: string;
+  owner: string;
+}
+
+/** GET /trackers/roster: the class sheets each child is on, and the names that match no child in Students yet. */
+export interface TrackerRoster {
+  on: Record<string, RosterPlace[]>;
+  waiting: { centerId: string; center: string; name: string; places: RosterPlace[] }[];
+}

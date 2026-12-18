@@ -844,8 +844,9 @@ export class Trackers implements OnInit, OnDestroy {
     const t = this.current(), win = this.frame()?.nativeElement.contentWindow;
     if (!t || !this.frameReady || !win) return;
     // From the Trackers page: the class sheet to open (?section=, "sum" is the Summary) and "Continue marking" (?mark=1).
+    // From the Learners page (18 Dec): the row to show, a child's (?learner=) or a name not in Students yet (?who=).
     const q = this.route.snapshot.queryParamMap;
-    const open = q.has('section') ? { section: q.get('section'), mark: q.get('mark') === '1' } : null;
+    const open = q.has('section') ? { section: q.get('section'), mark: q.get('mark') === '1', lid: q.get('learner') ?? '', who: q.get('who') ?? '' } : null;
     win.postMessage({ type: 'load', doc: t.data, me: { name: this.auth.user()?.name ?? '' }, open, rounds: t.rounds ?? null, moves: t.moves ?? {} }, location.origin);
     this.state.set('ready');
     // Once used, the address loses them: opening the page again starts as usual.

@@ -641,3 +641,8 @@ table.st { border-collapse: collapse; width: 100%; font-size: 13.5px; }
 .cdt-note.err { color: var(--bad); flex-wrap: wrap; }
 .cdt-note.err svg.i { color: var(--bad); }
 .grid thead tr.mband th .mo { font-weight: 400; color: var(--muted); }
+
+/* The row the Learners page opened (18 Dec): lit up for a moment. */
+tr.found > td, tr.found > th { animation: found 4s ease-out; }
+@keyframes found { 0%, 60% { background-color: #fbf3dc; box-shadow: inset 0 0 0 9999px #fbf3dc; } 100% { background-color: inherit; box-shadow: none; } }
+@media (prefers-reduced-motion: reduce) { tr.found > td, tr.found > th { animation: none; background-color: #fbf3dc; } }

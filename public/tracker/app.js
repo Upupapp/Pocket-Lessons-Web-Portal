@@ -2380,5 +2380,21 @@
   if (OPEN && (S.secs[OPEN.section] || OPEN.section === 'sum' || (OPEN.section === 'home' && !MEAL))) S.tab = OPEN.section;
   if (isSection()) openSection(S.tab); else render(false);
   if (OPEN && OPEN.mark && isSection()) { if ($('#body').clientWidth) markToday(); else pendingMark = true; }
+  if (OPEN && (OPEN.lid || OPEN.who) && isSection()) showRow(OPEN.lid, OPEN.who);
+
+  // From the Learners page (18 Dec): the child's row (by the child, else by the name), shown in the middle and lit up for a moment.
+  function showRow(lid, who) {
+    const want = String(who || '').trim().toLowerCase();
+    const full = (r) => `${r.sur}, ${r.first}${r.mi ? ` ${normMi(r.mi)}` : ''}`.trim().toLowerCase();
+    const i = sec().rows.findIndex((r) => (lid && r.lid === lid) || (want && full(r) === want));
+    if (i < 0) return;
+    setTimeout(() => {
+      const tr = $(`#body [data-r="${i}"], #body [data-row="${i}"]`)?.closest('tr');
+      if (!tr) return;
+      tr.classList.add('found');
+      tr.scrollIntoView({ block: 'center', inline: 'nearest' });
+      setTimeout(() => tr.classList.remove('found'), 4000);
+    }, 250);
+  }
   }
 })();
