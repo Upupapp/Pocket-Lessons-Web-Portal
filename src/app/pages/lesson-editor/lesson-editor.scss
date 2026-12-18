@@ -103,6 +103,19 @@
 // Picture Reading: the picture under the activity.
 .own-pic { display: grid; gap: 6px; justify-items: start; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); }
 .own-pic .pic { width: min(100%, 300px); height: 180px; }
+.own-pic { justify-items: stretch; }
+.own-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 14px 22px; }
+.own-left { display: grid; gap: 6px; justify-items: start; flex: 0 1 300px; min-width: 0; }
+.own-left .pic { width: 100%; }
+.own-help { flex: 1 1 240px; display: grid; gap: 8px; align-content: start; padding: 12px 14px; border-radius: 12px; background: #fff; border: 1px solid var(--line); }
+.oh-h { margin: 0; font-size: 12.5px; font-weight: 700; letter-spacing: .02em; color: var(--teal); }
+.oh-h + * { margin-top: -2px; }
+.oh-steps, .oh-tips { margin: 0 0 4px; padding: 0; list-style: none; display: grid; gap: 6px; }
+.oh-steps li, .oh-tips li { display: flex; align-items: center; gap: 9px; font-size: 13.5px; line-height: 1.35; color: var(--ink); }
+.oh-steps b { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--mint); color: var(--teal); font-size: 12px; font-weight: 700; }
+.oh-tips svg { flex: none; width: 18px; height: 18px; padding: 3px; border-radius: 50%; background: var(--mint); }
+.oh-tips svg path { fill: none; stroke: var(--teal); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.oh-more { margin: 0; padding-top: 8px; border-top: 1px dashed var(--line); font-size: 12.5px; color: var(--ink-2); }
 .fl-l { font-size: 12.5px; font-weight: 700; color: var(--ink-2); margin-bottom: -4px; }
 .timing-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .timing-row.set span { color: var(--good); font-weight: 700; }

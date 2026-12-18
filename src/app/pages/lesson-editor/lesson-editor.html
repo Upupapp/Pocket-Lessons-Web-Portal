@@ -265,20 +265,40 @@
                 <!-- Picture Reading: the picture the child looks at. -->
                 <div class="own-pic">
                   <span class="fl-l">The picture for this activity</span>
-                  <div class="pic">
-                    @if (p.pictureId) {
-                      <pl-media-image [mediaId]="p.pictureId" alt="Picture for this activity" />
-                      <button type="button" class="pic-remove" (click)="removePicture(i)" aria-label="Remove picture">✕</button>
-                    } @else {
-                      <label class="pic-add">
-                        <input type="file" accept="image/*" (change)="onPicture(i, $event)" class="sr-only" />
-                        <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.8" /><circle cx="9" cy="10" r="2" fill="currentColor" /><path d="M4 17l5-4 4 3 3-2 4 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /></svg>
-                        Add picture
-                      </label>
-                    }
+                  <div class="own-row">
+                    <div class="own-left">
+                      <div class="pic">
+                        @if (p.pictureId) {
+                          <pl-media-image [mediaId]="p.pictureId" alt="Picture for this activity" />
+                          <button type="button" class="pic-remove" (click)="removePicture(i)" aria-label="Remove picture">✕</button>
+                        } @else {
+                          <label class="pic-add">
+                            <input type="file" accept="image/*" (change)="onPicture(i, $event)" class="sr-only" />
+                            <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.8" /><circle cx="9" cy="10" r="2" fill="currentColor" /><path d="M4 17l5-4 4 3 3-2 4 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /></svg>
+                            Add picture
+                          </label>
+                        }
+                      </div>
+                      @if (p.pictureId) { <button type="button" class="btn btn-ghost btn-sm turn" (click)="turnPagePicture(i, $event)"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4.5v4h-4" /></svg>Turn the picture</button> }
+                    </div>
+                    <!-- What the child does with the picture (AHA's Picture Reading guide), so the teacher knows what to choose. -->
+                    <aside class="own-help" aria-label="About this picture">
+                      <p class="oh-h">What the child does with it</p>
+                      <ol class="oh-steps">
+                        <li><b>1</b>Looks closely at the picture</li>
+                        <li><b>2</b>Writes words for what they see</li>
+                        <li><b>3</b>Makes sentences with the words, if you ask for them</li>
+                        <li><b>4</b>Tells the picture’s story to someone at home</li>
+                      </ol>
+                      <p class="oh-h">A good picture for this activity</p>
+                      <ul class="oh-tips">
+                        <li><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>Many people and things to see</li>
+                        <li><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>Something happening</li>
+                        <li><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>Clear and bright, with no words on it</li>
+                      </ul>
+                      <p class="oh-more">For another picture, add another Picture Reading page.</p>
+                    </aside>
                   </div>
-                  @if (p.pictureId) { <button type="button" class="btn btn-ghost btn-sm turn" (click)="turnPagePicture(i, $event)"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4.5v4h-4" /></svg>Turn the picture</button> }
-                  <span class="small muted">A picture with many things to see works best: people, objects, something happening.</span>
                 </div>
               }
               @if (p.audioId) {
