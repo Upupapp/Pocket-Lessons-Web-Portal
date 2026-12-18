@@ -158,12 +158,16 @@ export class LessonPreview {
   /** A new play order each start, when the activities shuffle ("Shuffle again" deals again). */
   readonly seed = signal(Math.floor(Math.random() * 1e9));
   readonly shuffles = computed(() => !!this.lesson().shuffleActivities && (this.scope().kind === 'lesson' || this.scope().kind === 'part'));
+  /** "Play in my order": this preview shows the teacher's own order, while Shuffle stays on for the phones. */
+  readonly mine = signal(false);
+  /** The activities come shuffled in this preview. */
+  readonly dealing = computed(() => this.shuffles() && !this.mine());
   /** The pages in view, in the order the child gets them. */
   readonly played = computed(() => {
     const l = this.lesson();
     const [from, to] = this.range();
     const pages = l.pages.slice(from, to + 1);
-    return this.shuffles() ? playPages(pages, l, seeded(this.seed())) : pages;
+    return this.dealing() ? playPages(pages, l, seeded(this.seed())) : pages;
   });
   readonly steps = computed<Step[]>(() => {
     const l = this.lesson();
@@ -717,8 +721,15 @@ export class LessonPreview {
 
   /** "Shuffle again": a new order for the activities in each part. */
   shuffleAgain(): void {
+    this.mine.set(false);
     this.seed.set(Math.floor(Math.random() * 1e9));
     this.restart();
+  }
+
+  /** "Play in my order": the preview from the start in the order of Parts and pages; the phones still shuffle. */
+  playInMyOrder(): void {
+    this.mine.set(true);
+    this.restart(false);
   }
 
   /** What the teacher sees beside the phone: what this screen does and why. */
@@ -885,6 +896,12 @@ export class LessonPreview {
   constructor() {
     void document.fonts?.load(`400 30px ${LESSON_FONT}`).then(() => this.fontsReady.set(true)).catch(() => {});
     afterNextRender(() => this.dlg()?.nativeElement.showModal());
+    // "Play in my order" lasts until Shuffle is turned off or on again (the flag alone, not every edit).
+    const shuffleOn = computed(() => !!this.lesson().shuffleActivities);
+    effect(() => {
+      shuffleOn();
+      untracked(() => this.mine.set(false));
+    });
     // Beside the editor: when the teacher changes the page on the phone, it starts that page again (a moment after the
     // last change), so the phone never shows answers to questions that have since changed.
     // With several questions it opens on the one that was changed.

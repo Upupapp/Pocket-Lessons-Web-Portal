@@ -717,9 +717,17 @@
       }
 
       @if (shuffles()) {
+        <!-- Shuffle never changes the saved order: the teacher can see it here too, without turning Shuffle off. -->
         <div class="shuffle-again">
-          <p class="small muted">Shuffle is on: the activities in each part come in a new order every time the lesson is played.</p>
-          <button type="button" class="btn btn-ghost btn-sm" (click)="shuffleAgain()">Shuffle again</button>
+          @if (mine()) {
+            <p class="small muted">Playing in your order, as in Parts and pages. On the phones Shuffle is still on: the activities come in a new order every time.</p>
+          } @else {
+            <p class="small muted">Shuffle is on: the activities in each part come in a new order every time the lesson is played. Your own order is kept in Parts and pages.</p>
+          }
+          <div class="sa-btns">
+            <button type="button" class="btn btn-ghost btn-sm" (click)="shuffleAgain()">Shuffle again</button>
+            @if (!mine()) { <button type="button" class="btn btn-ghost btn-sm" (click)="playInMyOrder()">Play in my order</button> }
+          </div>
         </div>
       }
 
@@ -748,7 +756,7 @@
           <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4.5v4h4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
           Start over
         </button>
-        <span class="small muted">From the start, with every answer cleared{{ shuffles() ? ' and the activities in a new order' : '' }}.</span>
+        <span class="small muted">From the start, with every answer cleared{{ dealing() ? ' and the activities in a new order' : '' }}.</span>
       </div>
       <p class="note">{{ english() ? 'An English lesson: the child’s buttons are in English.' : 'The child’s buttons are in Filipino.' }} Words light up at the word timing you set for a page; without one, evenly across the recording.</p>
     </aside>

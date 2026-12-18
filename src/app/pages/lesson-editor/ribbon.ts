@@ -349,10 +349,10 @@ const FORMAT: ToolRow[] = [
           </div>
           <div class="grp">
             <div class="btns">
-              <button type="button" class="rb big" [class.on]="s.shuffle" [attr.aria-pressed]="s.shuffle" (click)="act.emit({ kind: 'shuffle', on: !s.shuffle })" [disabled]="s.activityPages < 2" [title]="s.activityPages < 2 ? 'Add 2 or more activities first' : 'A new order every time the lesson is played'"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="ic.shuffle" /></svg><span>Shuffle Activities</span></button>
+              <button type="button" class="rb big" [class.on]="s.shuffle" [attr.aria-pressed]="s.shuffle" (click)="act.emit({ kind: 'shuffle', on: !s.shuffle })" [disabled]="s.activityPages < 2" [title]="s.activityPages < 2 ? 'Add 2 or more activities first' : (s.shuffle ? 'On: ' : '') + 'A new order every time the lesson is played. Your own order is kept: press again to play in your order.'"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="ic.shuffle" /></svg><span>Shuffle Activities</span></button>
               <button type="button" class="rb big" [class.on]="s.shuffleQuestions" [attr.aria-pressed]="s.shuffleQuestions" (click)="act.emit({ kind: 'shuffle-questions', on: !s.shuffleQuestions })" [disabled]="!s.shuffle" title="Mix the questions inside each activity too (their numbers stay)"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="ic.mix" /></svg><span>Also the Questions</span></button>
             </div>
-            <span class="cap">Activity order</span>
+            <span class="cap">{{ s.shuffle ? 'Activity order · your order is kept' : 'Activity order' }}</span>
           </div>
           <div class="grp">
             <div class="btns">
