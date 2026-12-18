@@ -7,6 +7,8 @@ export interface RibbonTool {
   /** The whole name, and the shorter one on the button. */
   name: string;
   short: string;
+  /** An activity's Filipino name (found by the search of the New part pop-up). */
+  fil?: string;
   /** What the child does. */
   hint: string;
   /** The AHA levels it suits and the minutes AHA's guide gives it, or where it goes; may be empty. */

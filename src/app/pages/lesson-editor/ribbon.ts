@@ -128,7 +128,7 @@ const I = {
 };
 
 /** The tools under one name on the ribbon: a learning level, or a kind of page or activity. */
-interface ToolRow {
+export interface ToolRow {
   name: string;
   tools: RibbonTool[];
 }
@@ -137,7 +137,7 @@ const ADD = 'Add this Activity';
 /** A question of one type inside the part. */
 const question = (type: ActivityKind, name: string, icon: string, hint: string): RibbonTool => ({ id: 'question-' + type, name, short: name, hint, meta: '', add: ADD, icon, action: { kind: 'activity', set: 'quiz', question: type } });
 const activity = (k: KindInfo): RibbonTool => ({
-  id: k.key, name: k.label, short: k.short ?? k.label, hint: k.hint, meta: k.minutes ? `${k.levels} · ${minutesLabel(k.minutes)} in AHA’s guide` : k.levels, add: ADD, icon: k.icon, action: { kind: 'activity', set: k.key },
+  id: k.key, name: k.label, short: k.short ?? k.label, fil: k.fil, hint: k.hint, meta: k.minutes ? `${k.levels} · ${minutesLabel(k.minutes)} in AHA’s guide` : k.levels, add: ADD, icon: k.icon, action: { kind: 'activity', set: k.key },
 });
 const formatKinds = (...keys: string[]): RibbonTool[] => FORMAT_KINDS.filter((k) => keys.includes(k.key)).map((k) => ({ ...activity(k), meta: '' }));
 
@@ -157,6 +157,61 @@ const FORMAT: ToolRow[] = [
   { name: 'Check-ins', tools: formatKinds('checkin', 'rating') },
   { name: 'Say and write', tools: formatKinds('typed', 'speak', 'role') },
 ];
+
+/** AHA's activities by guide and learning level, and the ones that are not in AHA's guides. */
+const GUIDE_NAMES: Record<Guide, { name: string; short: string; tip: string }> = {
+  format: { name: 'Lesson Format', short: 'Format', tip: 'The activities of AHA’s lesson format, for any subject' },
+  numeracy: { name: 'TaRL Numeracy', short: 'Numeracy', tip: 'From AHA’s TaRL Numeracy Activity Guide' },
+  literacy: { name: 'TaRL Literacy', short: 'Literacy', tip: 'From AHA’s TaRL Literacy Activity Guide' },
+  other: { name: 'Other Practice', short: 'Other', tip: 'More practice from Pocket Lessons' },
+};
+
+const PAGE = { meta: 'On its own page, after this one', add: 'Add this Page' };
+const READ_TOOLS: RibbonTool[] = [
+  { id: 'reading', name: 'Reading Page', short: 'Reading Page', hint: 'Words to read, a picture and your voice.', ...PAGE, path: I.reading, action: { kind: 'reading' } },
+  { id: 'song', name: 'Sing-Along', short: 'Sing-Along', hint: 'A nursery rhyme or song the child sings along with your voice, verse by verse. The Chorus is written once.', ...PAGE, path: I.song, action: { kind: 'song' } },
+];
+const AFFIRM_TOOLS: RibbonTool[] = [
+  { id: 'affirm', name: 'Affirmation', short: 'Affirmation', hint: 'Your words of encouragement in a speech bubble from the guide (Kaya mo ’yan! Mahusay!).', ...PAGE, path: I.affirm, action: { kind: 'affirm' } },
+];
+const PRACTICE_TOOL: RibbonTool = { id: 'practice', name: 'Quick Practice', short: 'Quick Practice', hint: 'Type pad, word tiles or choices, checked against your answer key.', meta: '', add: ADD, icon: 'memo', action: { kind: 'activity', set: 'practice' } };
+
+/** The content a page can hold, in the order teachers reach for them. */
+const BLOCK_TOOLS: { type: BlockType; label: string; hint: string; icon: string }[] = [
+  { type: 'text', label: 'Text', hint: 'Words on pad-paper lines', icon: I.text },
+  { type: 'terms', label: 'Word Cards', hint: 'A word on each card; the child turns it over for the meaning', icon: I.terms },
+  { type: 'bullets', label: 'Key Points', hint: 'Short points; the child taps each one once read', icon: I.bullets },
+  { type: 'steps', label: 'Step-by-Step', hint: 'One step at a time on a path the child moves along', icon: I.steps },
+  { type: 'numbers', label: 'Number Cards', hint: 'A number and its name (40 · forty); the child taps to light one', icon: I.numbers },
+  { type: 'examples', label: 'Worked Examples', hint: 'A number and its word form; the child taps to see each answer', icon: I.examples },
+  { type: 'route', label: 'To-Do List', hint: 'The parts of the lesson; the child ticks each one', icon: I.route },
+];
+const blockTool = (b: (typeof BLOCK_TOOLS)[number]): RibbonTool => ({
+  id: 'block-' + b.type, name: b.label, short: b.label, hint: b.hint + '.', meta: 'On this page, or on a new page after it', add: 'Add this Content', path: b.icon, action: { kind: 'block', type: b.type },
+});
+
+/**
+ * What a new part can start with (the New part pop-up): every page, content and activity the ribbon adds as a page, in
+ * the ribbon's groups; the activities of the lesson's subject first. Not a part or a timer, nor the questions at the
+ * end of the lesson. With [all], also what the subject's ribbon leaves out.
+ */
+export function pageStarts(subject: SubjectKey | undefined, all = false): ToolRow[] {
+  const t = subjectTools(subject, all);
+  const guides = [t.first, ...t.guides.filter((g) => g !== t.first)];
+  const acts = guides.flatMap((g): ToolRow[] => {
+    const name = GUIDE_NAMES[g].name;
+    if (g === 'format') return FORMAT.map((r) => ({ name: `${name} · ${r.name}`, tools: r.tools }));
+    if (g === 'other') return [...(t.numbers ? [{ name: `${name} · Numbers`, tools: OTHER_KINDS.map(activity) }] : []), { name, tools: [PRACTICE_TOOL] }];
+    const guide = AHA_GUIDES.find((x) => x.name === name);
+    return (guide?.levels ?? []).map((l) => ({ name: `${name} · ${l.level}`, tools: l.kinds.map(activity) }));
+  });
+  return [
+    { name: 'Read or sing', tools: READ_TOOLS },
+    { name: 'Content', tools: BLOCK_TOOLS.filter((b) => !t.hiddenBlocks.includes(b.type)).map(blockTool) },
+    { name: 'Encourage', tools: AFFIRM_TOOLS },
+    ...acts,
+  ];
+}
 
 @Component({
   selector: 'pl-ribbon',
@@ -656,12 +711,7 @@ export class Ribbon {
   readonly styles = DISPLAY_STYLES;
   readonly styleIcon: Record<DisplayStyle, string> = { pad: I.pad, storybook: I.storybook, focus: I.focus };
   /** AHA's activities by guide and learning level, and the ones that are not in AHA's guides. */
-  private static readonly GUIDE_NAMES: Record<Guide, { name: string; short: string; tip: string }> = {
-    format: { name: 'Lesson Format', short: 'Format', tip: 'The activities of AHA’s lesson format, for any subject' },
-    numeracy: { name: 'TaRL Numeracy', short: 'Numeracy', tip: 'From AHA’s TaRL Numeracy Activity Guide' },
-    literacy: { name: 'TaRL Literacy', short: 'Literacy', tip: 'From AHA’s TaRL Literacy Activity Guide' },
-    other: { name: 'Other Practice', short: 'Other', tip: 'More practice from Pocket Lessons' },
-  };
+  private static readonly GUIDE_NAMES = GUIDE_NAMES;
   /** The tools this lesson's subject leaves out, brought back by the teacher. */
   readonly showAll = signal(false);
   readonly tools = computed(() => subjectTools(this.state().subject, this.showAll()));
@@ -687,7 +737,6 @@ export class Ribbon {
   /** What the Insert tab adds. Renaming and removing a part are not in it: they work at once. */
   private readonly insertRows = computed<ToolRow[]>(() => {
     const { inPart, timer } = this.state();
-    const page = { meta: 'On its own page, after this one', add: 'Add this Page' };
     return [
       {
         name: 'Parts',
@@ -699,21 +748,9 @@ export class Ribbon {
           },
         ],
       },
-      {
-        name: 'Read or sing',
-        tools: [
-          { id: 'reading', name: 'Reading Page', short: 'Reading Page', hint: 'Words to read, a picture and your voice.', ...page, path: I.reading, action: { kind: 'reading' } },
-          { id: 'song', name: 'Sing-Along', short: 'Sing-Along', hint: 'A nursery rhyme or song the child sings along with your voice, verse by verse. The Chorus is written once.', ...page, path: I.song, action: { kind: 'song' } },
-        ],
-      },
-      {
-        name: 'Content · added to this page, or on a new page after it',
-        tools: this.blocks().map((b) => ({ id: 'block-' + b.type, name: b.label, short: b.label, hint: b.hint + '.', meta: 'On this page, or on a new page after it', add: 'Add this Content', path: b.icon, action: { kind: 'block', type: b.type } })),
-      },
-      {
-        name: 'Encourage · its own page',
-        tools: [{ id: 'affirm', name: 'Affirmation', short: 'Affirmation', hint: 'Your words of encouragement in a speech bubble from the guide (Kaya mo ’yan! Mahusay!).', ...page, path: I.affirm, action: { kind: 'affirm' } }],
-      },
+      { name: 'Read or sing', tools: READ_TOOLS },
+      { name: 'Content · added to this page, or on a new page after it', tools: this.blocks().map(blockTool) },
+      { name: 'Encourage · its own page', tools: AFFIRM_TOOLS },
     ];
   });
   /** What the Insert or the Activities tab has to add; the activities by learning level or by kind. */
@@ -725,7 +762,7 @@ export class Ribbon {
     const any: ToolRow = {
       name: 'Any subject',
       tools: [
-        { id: 'practice', name: 'Quick Practice', short: 'Quick Practice', hint: 'Type pad, word tiles or choices, checked against your answer key.', meta: '', add: ADD, icon: 'memo', action: { kind: 'activity', set: 'practice' } },
+        PRACTICE_TOOL,
         {
           id: 'question', name: this.questionName(), short: this.questionName(), hint: 'A question at the end of the lesson: choices, true or false, matching, put in order and more.', meta: '', add: ADD, path: I.question, action: { kind: 'question' },
         },
@@ -820,14 +857,5 @@ export class Ribbon {
   }
 
   /** The content a page can hold, in the order teachers reach for them. */
-  readonly blocks = computed(() => this.allBlocks.filter((b) => !this.tools().hiddenBlocks.includes(b.type)));
-  private readonly allBlocks: { type: BlockType; label: string; hint: string; icon: string }[] = [
-    { type: 'text', label: 'Text', hint: 'Words on pad-paper lines', icon: I.text },
-    { type: 'terms', label: 'Word Cards', hint: 'A word on each card; the child turns it over for the meaning', icon: I.terms },
-    { type: 'bullets', label: 'Key Points', hint: 'Short points; the child taps each one once read', icon: I.bullets },
-    { type: 'steps', label: 'Step-by-Step', hint: 'One step at a time on a path the child moves along', icon: I.steps },
-    { type: 'numbers', label: 'Number Cards', hint: 'A number and its name (40 · forty); the child taps to light one', icon: I.numbers },
-    { type: 'examples', label: 'Worked Examples', hint: 'A number and its word form; the child taps to see each answer', icon: I.examples },
-    { type: 'route', label: 'To-Do List', hint: 'The parts of the lesson; the child ticks each one', icon: I.route },
-  ];
+  readonly blocks = computed(() => BLOCK_TOOLS.filter((b) => !this.tools().hiddenBlocks.includes(b.type)));
 }

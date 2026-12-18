@@ -472,17 +472,35 @@
           <span class="hint">Shown on the part card on the phone, under the part's name.</span>
         </label>
         @if (pd.mode === 'new') {
-          <fieldset class="first">
-            <legend class="label">The part starts with</legend>
-            <label class="first-opt" [class.on]="partForm().first === 'reading'">
-              <input type="radio" name="first" [checked]="partForm().first === 'reading'" (change)="setPartForm('first', 'reading')" />
-              <span><b>A reading page</b><small>Words to read, a picture and your voice</small></span>
+          <!-- The part starts with anything the ribbon adds as a page: found by its name (English or Filipino) or by what
+               it does, in the ribbon's groups. The list scrolls inside the pop-up. -->
+          <div class="field first-pick">
+            <span id="fp-label">The part starts with</span>
+            <label class="fp-search">
+              <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg>
+              <input class="input" type="search" [value]="startQuery()" (input)="startQuery.set($any($event.target).value)" (keydown)="startKey($event)" placeholder="Search pages, content and activities… (e.g. letter, song, kanta)" aria-label="Search what the part starts with" aria-controls="fp-list" />
             </label>
-            <label class="first-opt" [class.on]="partForm().first === 'content'">
-              <input type="radio" name="first" [checked]="partForm().first === 'content'" (change)="setPartForm('first', 'content')" />
-              <span><b>A content page</b><small>Text, then word cards, key points, steps or number cards from the ribbon</small></span>
-            </label>
-          </fieldset>
+            <div class="fp-list" id="fp-list" role="listbox" aria-labelledby="fp-label" (keydown)="startKey($event)">
+              @for (row of startRows(); track row.name) {
+                <p class="fp-row" role="presentation">{{ row.name }}</p>
+                @for (k of row.tools; track k.id) {
+                  <button type="button" role="option" class="fp-opt" [id]="'fp-' + k.id" [class.on]="partForm().first === k.id" [attr.aria-selected]="partForm().first === k.id" (click)="setPartForm('first', k.id)">
+                    <span class="fp-ic">@if (k.icon) { <img [src]="icon(k.icon)" alt="" width="24" height="24" /> } @else { <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="k.path" /></svg> }</span>
+                    <span class="fp-t"><b>{{ k.name }}@if (k.fil && k.fil !== k.name) { <i>{{ k.fil }}</i> }</b><small>{{ k.hint }}</small></span>
+                    @if (partForm().first === k.id) { <svg class="fp-ok" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg> }
+                  </button>
+                }
+              } @empty {
+                <p class="fp-none">Nothing found for “{{ startQuery() }}”. Try another word{{ startHidden() && !startAll() ? ', or show the ' + startHidden() + ' tools too' : '' }}.</p>
+              }
+            </div>
+            <div class="fp-foot">
+              <span>Starts with: <b>{{ startTool()?.name ?? 'Text' }}</b></span>
+              @if (startHidden(); as x) {
+                <button type="button" class="link-btn" [attr.aria-pressed]="startAll()" (click)="startAll.update((v) => !v)">{{ startAll() ? 'Hide the ' + x + ' tools' : 'Show the ' + x + ' tools too' }}</button>
+              }
+            </div>
+          </div>
         }
       </div>
       <div class="dlg-actions">

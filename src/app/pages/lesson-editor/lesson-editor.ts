@@ -57,7 +57,8 @@ import { AdminService } from '../../core/admin.service';
 import { ENGLISH_SECTIONS, SECTIONS, routineSection, usesEnglishNames } from '../../core/math-import';
 import { MAX_BLOCKS, MAX_SET_ITEMS, emptyBlock, newPage, pageMediaIds } from '../../core/math-builder';
 import { TemplateKey, isRoutineTemplate, movePartPages, partNote, renamePart, templateLesson } from '../../core/lesson-templates';
-import { Ribbon, RibbonAction, RibbonState, RibbonTab } from './ribbon';
+import { Ribbon, RibbonAction, RibbonState, RibbonTab, pageStarts } from './ribbon';
+import { subjectTools } from '../../core/subject-ribbon';
 import { guideSeconds, kindInfo, newKindSet } from '../../core/number-activities';
 import { dayToOffer, lessonMinutes } from '../../core/day-length';
 import { isActivityPage, styleLabel } from '../../core/play-order';
@@ -99,6 +100,8 @@ import { TopMore, TopMoreAction } from './top-more';
 
 /** A new page's first field to type in (not the picture's file picker). */
 const FIRST_FIELD = '.page-main textarea, .page-main input:not([type=file])';
+/** For the search: small letters, without accents (so "nino" finds "niño"). */
+const foldWords = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 /** Remembers on this computer whether the teacher hid the ribbon. */
 const RIBBON_KEY = 'pl-ribbon-hidden';
 
@@ -612,7 +615,21 @@ export class LessonEditor {
     return english ? [en, fil] : [fil, en];
   });
   readonly partDialog = signal<null | { mode: 'new' | 'rename'; from: string | null; range: [number, number] | null }>(null);
-  readonly partForm = signal({ name: '', note: '', first: 'content' as 'reading' | 'content' });
+  /** `first`: what the part starts with, a ribbon tool's id (a Text page unless the teacher chooses another). */
+  readonly partForm = signal({ name: '', note: '', first: 'block-text' });
+  // ---------- "The part starts with": anything the ribbon adds as a page, found by a search ----------
+  readonly startQuery = signal('');
+  /** Also what this subject's ribbon leaves out (the Math tools, or the reading ones). */
+  readonly startAll = signal(false);
+  readonly startHidden = computed(() => subjectTools(this.lesson()?.subject, false).hidden);
+  /** The groups and their tools that match every word typed: in the name, the Filipino name, the group or the hint. */
+  readonly startRows = computed(() => {
+    const words = foldWords(this.startQuery()).split(/\s+/).filter(Boolean);
+    return pageStarts(this.lesson()?.subject, this.startAll())
+      .map((r) => ({ ...r, tools: r.tools.filter((k) => words.every((w) => foldWords(`${r.name} ${k.name} ${k.short} ${k.fil ?? ''} ${k.hint}`).includes(w))) }))
+      .filter((r) => r.tools.length);
+  });
+  readonly startTool = computed(() => pageStarts(this.lesson()?.subject, true).flatMap((r) => r.tools).find((k) => k.id === this.partForm().first));
   readonly partError = computed(() => {
     const d = this.partDialog();
     const name = this.partForm().name.trim();
@@ -625,14 +642,16 @@ export class LessonEditor {
   readonly partTouched = signal(false);
 
   openNewPart(): void {
-    this.partForm.set({ name: '', note: '', first: 'content' });
+    this.partForm.set({ name: '', note: '', first: 'block-text' });
+    this.startQuery.set('');
+    this.startAll.set(false);
     this.partTouched.set(false);
     this.partDialog.set({ mode: 'new', from: null, range: null });
   }
 
   openRenamePart(pt: LessonPart | null = this.curPart()): void {
     if (!pt) return;
-    this.partForm.set({ name: pt.section ?? '', note: partNote(pt.section, this.lesson()?.partNotes), first: 'content' });
+    this.partForm.set({ name: pt.section ?? '', note: partNote(pt.section, this.lesson()?.partNotes), first: 'block-text' });
     this.partTouched.set(false);
     this.partDialog.set({ mode: 'rename', from: pt.section, range: [pt.from, pt.to] });
   }
@@ -643,6 +662,42 @@ export class LessonEditor {
 
   setPartForm(field: 'name' | 'note' | 'first', value: string): void {
     this.partForm.update((f) => ({ ...f, [field]: value }));
+  }
+
+  /** In the search box or the list: up and down choose the one before or after among those shown; Enter keeps it. */
+  startKey(e: KeyboardEvent): void {
+    if (e.key === 'Enter') return e.preventDefault();
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const shown = this.startRows().flatMap((r) => r.tools);
+    if (!shown.length) return;
+    const at = shown.findIndex((k) => k.id === this.partForm().first);
+    const next = at < 0 ? 0 : Math.min(shown.length - 1, Math.max(0, at + (e.key === 'ArrowDown' ? 1 : -1)));
+    this.setPartForm('first', shown[next].id);
+    setTimeout(() => document.getElementById('fp-' + shown[next].id)?.scrollIntoView({ block: 'nearest' }));
+  }
+
+  /** The first page of a new part: the chosen page, content or activity, made as the ribbon makes it. */
+  private firstPage(a: RibbonAction | undefined, name: string): { page: LessonPage; question?: string } {
+    switch (a?.kind) {
+      case 'reading':
+        return { page: newPage('reading', name) };
+      case 'song':
+        return { page: newPage('song', name) };
+      case 'affirm':
+        return { page: newPage('affirm', name) };
+      case 'block': {
+        const fresh: Block[] = [emptyBlock(a.type)];
+        return { page: { id: uid('pg'), text: blocksText(fresh), blocks: fresh, section: name } };
+      }
+      case 'activity': {
+        if (!a.question) return { page: { ...this.activityPage(a.set), section: name } };
+        const q = asType(emptyQuestion(), a.question, this.lesson()?.language);
+        return { page: { ...this.activityPage('quiz', [q]), section: name }, question: q.id };
+      }
+      default:
+        return { page: newPage('text', name) };
+    }
   }
 
   /** Saves the part (new or renamed). True when it was saved, so the pop-up can close. */
@@ -659,7 +714,7 @@ export class LessonEditor {
       this.patch({ pages: r.pages, partNotes: r.partNotes, partTimers: tidyTimers(l.partTimers, r.pages, { from: d.from, to: name }) });
       return true;
     }
-    const page = f.first === 'reading' ? newPage('reading', name) : newPage('text', name);
+    const { page, question } = this.firstPage(this.startTool()?.action, name);
     const pt = this.curPart();
     const at = this.onQuestions() || !pt ? l.pages.length : pt.to + 1;
     const pages = [...l.pages];
@@ -669,6 +724,8 @@ export class LessonEditor {
     this.patch({ pages, partNotes: Object.keys(notes).length ? notes : undefined });
     this.land(page.id);
     this.select(page.id);
+    if (question) this.focusQuestion(question);
+    else setTimeout(() => document.getElementById(`pg-${page.id}`)?.querySelector<HTMLElement>(FIRST_FIELD)?.focus(), 80);
     return true;
   }
 

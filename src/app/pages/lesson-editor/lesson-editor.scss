@@ -177,16 +177,38 @@
   &:hover { border-color: var(--accent); color: var(--title); }
   &.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 }
-.first { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
-.first legend { margin-bottom: 6px; }
-.first-opt {
-  display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--white); cursor: pointer;
-  input { margin-top: 3px; accent-color: var(--accent); }
-  span { display: grid; gap: 2px; }
-  b { font-size: 14px; color: var(--title); }
-  small { font-size: 12.5px; color: var(--muted); }
-  &.on { border-color: var(--accent); background: var(--accent-tint); }
+// "The part starts with": a search box over a list that scrolls inside the pop-up, in the ribbon's groups.
+.first-pick { gap: 8px; }
+.fp-search {
+  position: relative; display: block;
+  svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); fill: none; stroke: var(--muted); stroke-width: 2.2; stroke-linecap: round; pointer-events: none; }
+  .input { width: 100%; padding-left: 38px; }
 }
+.fp-list { height: 236px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 12px; background: var(--white); padding: 0 6px 6px; }
+.fp-row { position: sticky; top: 0; z-index: 1; margin: 0 -6px; padding: 8px 12px 4px; background: var(--white); font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--teal); }
+.fp-opt {
+  width: 100%; display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: 1px solid transparent; border-radius: 10px; background: none; text-align: left; cursor: pointer; font: inherit; color: var(--ink);
+  &:hover { background: var(--surface-2); }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  &.on { background: var(--accent-tint); border-color: var(--accent); }
+}
+.fp-ic {
+  flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 9px; background: var(--mint);
+  svg { fill: none; stroke: var(--teal); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+}
+.fp-t {
+  flex: 1; min-width: 0; display: grid; gap: 1px;
+  b { font-size: 14px; color: var(--title); }
+  i { font-style: normal; font-weight: 600; font-size: 12.5px; color: var(--muted); margin-left: 6px; }
+  small { font-size: 12.5px; line-height: 1.35; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+.fp-ok { flex: none; fill: none; stroke: var(--accent); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.fp-none { margin: 0; padding: 26px 12px; text-align: center; font-size: 13.5px; color: var(--muted); }
+.fp-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2);
+  b { color: var(--title); }
+}
+.link-btn { padding: 0; border: 0; background: none; font: 700 13px var(--font); color: var(--teal); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .grow { flex: 1; }
 .danger-text { color: var(--red, #b3261e); }
 .basics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding-bottom: 8px; }
