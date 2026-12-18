@@ -179,7 +179,7 @@ export const TARL_KINDS: KindInfo[] = [
   },
   {
     key: 'basket', group: 'literacy', minutes: [15, 15], label: 'Basket Game', fil: 'Basket ng mga Letra',
-    hint: 'The basket stops at the child, who takes a letter, says its name and sound, and finds a word for it.', levels: 'Beginner · Letter', icon: 'cart', answer: 'choice',
+    hint: 'The basket stops at the child, who takes a letter, says its name and sound, and finds a word for it.', levels: 'Beginner · Letter', icon: 'basket', answer: 'choice',
     instruction: 'Kapag tumigil sa iyo ang basket, bumunot ng letra.',
     en: { title: 'Basket Game', instruction: 'When the basket stops at you, take a letter.' },
   },
