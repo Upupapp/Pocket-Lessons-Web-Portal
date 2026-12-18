@@ -10,6 +10,8 @@ import { GRADES, plural } from '../../core/models';
 import { Processing } from '../../core/processing';
 import { CopyButton } from '../../shared/copy-button';
 import { FormDialog } from '../../shared/form-dialog';
+import { CodeSlips } from '../../shared/code-slips';
+import type { CodeSlip } from '../../core/phone-codes';
 
 interface ChildRow {
   name: string;
@@ -57,14 +59,17 @@ const todayPh = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0,
  */
 @Component({
   selector: 'pl-admin-families',
-  imports: [FormsModule, CopyButton, KidAvatar, FormDialog],
+  imports: [FormsModule, CopyButton, KidAvatar, FormDialog, CodeSlips],
   template: `
     <div class="page-head no-print">
       <div>
         <h1>Parents and families</h1>
         <p>One account per family. The parent links the phone once with a 6-digit code, then keeps their own 3-digit PIN.</p>
       </div>
-      <button type="button" class="btn btn-primary" (click)="openAdd()">+ Add a family</button>
+      <div class="head-actions">
+        <button type="button" class="btn btn-ghost" (click)="openSlips()" [disabled]="!loaded()">Print codes…</button>
+        <button type="button" class="btn btn-primary" (click)="openAdd()">+ Add a family</button>
+      </div>
     </div>
 
     @if (error()) { <p class="adm-msg no-print" role="alert">{{ error() }}</p> }
@@ -81,6 +86,44 @@ const todayPh = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0,
           <button type="button" class="btn btn-ghost btn-sm" (click)="code.set(null)">Done</button>
         </div>
       </section>
+    }
+
+    @if (slipsOpen()) {
+      <pl-form-dialog #sd class="no-print" title="Print codes for several families" [lead]="slips() ? 'Give each parent their slip.' : 'One 6-digit code per family, on slips to cut and hand out. Each code works once, for 7 days.'" [wide]="true" (closed)="closeSlips()">
+        @if (slips(); as list) {
+          <pl-code-slips [slips]="list" />
+          <div class="dlg-actions"><button type="button" class="btn btn-primary" (click)="sd.close()">Close</button></div>
+        } @else {
+          <p class="hint">Families whose phone is not linked yet{{ center() ? ' at ' + centerName(center()) : '' }}. A new code stops the family's older code, so a slip already handed out stops working.</p>
+          @if (unlinked().length) {
+            <div class="pick-tools">
+              <button type="button" class="btn btn-ghost btn-sm" (click)="pickAll(true)">Choose all</button>
+              <button type="button" class="btn btn-ghost btn-sm" (click)="pickAll(false)">Choose none</button>
+              <span class="small muted">{{ picked().size }} of {{ unlinked().length }} chosen</span>
+            </div>
+            <ul class="pick">
+              @for (f of unlinked(); track f.id) {
+                <li>
+                  <label class="check">
+                    <input type="checkbox" [checked]="picked().has(f.id)" (change)="togglePick(f.id)" />
+                    <span class="who"><strong>{{ f.parentName }}</strong><span class="small muted">{{ kidsOf(f) }}</span></span>
+                    @if (f.codeWaiting) { <span class="pill pill-sun">Code waiting · until {{ fmt(f.codeExpiresAt) }}</span> }
+                    @else { <span class="pill pill-grey">No active code</span> }
+                    @if (!center()) { <span class="small muted">{{ f.center }}</span> }
+                  </label>
+                </li>
+              }
+            </ul>
+          } @else {
+            <div class="empty">Every family{{ center() ? ' at ' + centerName(center()) : '' }} has a linked phone. For a new phone, use New code on the family's row.</div>
+          }
+          @if (slipsError()) { <p class="dlg-error" role="alert">{{ slipsError() }}</p> }
+          <div class="dlg-actions">
+            <button type="button" class="btn btn-ghost" (click)="sd.close()">Cancel</button>
+            <button type="button" class="btn btn-primary" (click)="makeSlips($event)" [disabled]="busy() || !picked().size">Make new codes ({{ picked().size }})</button>
+          </div>
+        }
+      </pl-form-dialog>
     }
 
     @if (adding()) {
@@ -250,6 +293,12 @@ const todayPh = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0,
   `,
   styles: `
     .code-card { text-align: center; display: grid; gap: 10px; justify-items: center; }
+    .head-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .pick-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 8px; }
+    .pick { list-style: none; margin: 0 0 4px; padding: 0; display: grid; gap: 6px; max-height: min(52vh, 460px); overflow: auto; }
+    .pick li { border: 1px solid var(--line); border-radius: var(--r-md); padding: 4px 12px; background: var(--white); }
+    .pick .check { width: 100%; flex-wrap: wrap; font-weight: 500; }
+    .pick .who { display: grid; gap: 1px; flex: 1 1 200px; min-width: 0; }
     .code-for { font-family: var(--serif); font-weight: 700; font-size: 18px; color: var(--title); }
     .row-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
     .kids-title { font-size: 15px; margin: 18px 0 8px; }
@@ -305,6 +354,11 @@ export class AdminFamiliesPage {
   readonly full = formalName;
   readonly center = signal('');
   readonly q = signal('');
+  /** "Print codes…" (18 Dec): the families chosen for new codes, then their slips (shown once). */
+  readonly slipsOpen = signal(false);
+  readonly picked = signal<Set<string>>(new Set());
+  readonly slips = signal<CodeSlip[] | null>(null);
+  readonly slipsError = signal('');
   form = { centerId: '', parentName: '', phone: '', address: '', consent: false, consentOn: '', children: [this.blankChild()] as ChildRow[] };
 
   readonly rows = computed(() => {
@@ -315,6 +369,9 @@ export class AdminFamiliesPage {
         (!q || f.parentName.toLowerCase().includes(q) || f.children.some((k) => formalName(k).toLowerCase().includes(q))),
     );
   });
+
+  /** Families without a linked phone, in the chosen center. */
+  readonly unlinked = computed(() => this.families().filter((f) => !f.activated && (!this.center() || f.centerId === this.center())));
 
   constructor() {
     const params = inject(ActivatedRoute).snapshot.queryParamMap;
@@ -533,5 +590,69 @@ export class AdminFamiliesPage {
 
   print(): void {
     window.print();
+  }
+
+  centerName(id: string): string {
+    return this.centers().find((c) => c.id === id)?.name ?? '';
+  }
+
+  kidsOf(f: AdminFamily): string {
+    return f.children.map((k) => formalName(k)).join(' · ') || 'No children yet';
+  }
+
+  openSlips(): void {
+    this.slips.set(null);
+    this.slipsError.set('');
+    // Families that never had a code come first ticked; a waiting code is only replaced when chosen.
+    this.picked.set(new Set(this.unlinked().filter((f) => !f.codeWaiting).map((f) => f.id)));
+    this.slipsOpen.set(true);
+  }
+
+  closeSlips(): void {
+    this.slipsOpen.set(false);
+    this.slips.set(null);
+  }
+
+  togglePick(id: string): void {
+    const next = new Set(this.picked());
+    if (!next.delete(id)) next.add(id);
+    this.picked.set(next);
+  }
+
+  pickAll(on: boolean): void {
+    this.picked.set(on ? new Set(this.unlinked().map((f) => f.id)) : new Set());
+  }
+
+  async makeSlips(event?: Event): Promise<void> {
+    const ids = this.unlinked().filter((f) => this.picked().has(f.id)).map((f) => f.id);
+    if (!ids.length) return;
+    const replacing = this.unlinked().filter((f) => f.codeWaiting && this.picked().has(f.id)).length;
+    if (
+      replacing &&
+      !(await this.confirm.ask({
+        title: replacing === 1 ? 'Replace a waiting code?' : `Replace ${replacing} waiting codes?`,
+        detail: `${plural(replacing, 'family', 'families')} already ${replacing === 1 ? 'has a code' : 'have codes'} that ${replacing === 1 ? 'was' : 'were'} not used yet. The new slips replace them; the old ones stop working.`,
+        action: 'Make new codes',
+        icon: 'alert',
+      }))
+    )
+      return;
+    this.busy.set(true);
+    this.slipsError.set('');
+    const r = await this.processing.run({
+      title: 'Making the codes',
+      detail: plural(ids.length, 'family', 'families'),
+      from: event,
+      errors: 'inline',
+      errorText: adminError,
+      run: async () => {
+        const res = await this.admin.familyCodes(ids);
+        this.slips.set(res.slips);
+        this.families.set(await this.admin.families());
+      },
+      done: () => ({ title: 'Codes ready', detail: 'Print the slips now' }),
+    });
+    this.busy.set(false);
+    if (!r.ok) this.slipsError.set(r.error);
   }
 }

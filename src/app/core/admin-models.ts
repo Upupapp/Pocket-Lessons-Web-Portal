@@ -1,4 +1,5 @@
 import { ClassRequest } from './class-request';
+import type { PhoneRequestSummary } from './phone-codes';
 import type { Level } from './models';
 
 /** What the administrator screens show. The API (`/api/v1/admin/*`) and the browser-only preview return the same shapes. */
@@ -336,6 +337,8 @@ export interface AdminOverview {
   counts: { centers: number; staff: number; families: number; children: number; classes: number };
   recent: AuditEntry[];
   waitingForClass?: WaitingTeacher[];
+  /** Teachers' requests from a tracker for the phone app's codes, still open (18 Dec). */
+  phoneRequests?: PhoneRequestSummary[];
 }
 
 export interface StaffInput {
@@ -471,6 +474,12 @@ export function describeAudit(e: Pick<AuditEntry, 'action' | 'entity'>): string 
       return 'Asked for a class';
     case 'class-request-back':
       return 'Took back a request for a class';
+    case 'phone-request':
+      return 'Asked for phone codes for a tracker’s children';
+    case 'phone-request-back':
+      return 'Took back a request for phone codes';
+    case 'phone-request-done':
+      return 'Finished a request for phone codes';
     case 'publish':
     case 'publish-anyway':
       return `Published ${what}`;

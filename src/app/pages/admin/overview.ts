@@ -13,6 +13,7 @@ import { DonutChart } from '../../shared/charts/donut';
 import { LineChart } from '../../shared/charts/line-chart';
 import { StackedBars } from '../../shared/charts/stacked-bars';
 import { ProgramSwitch } from '../../shared/program-switch';
+import { PhoneRequestDialog } from './phone-request';
 
 interface Everything {
   overview: AdminOverview;
@@ -26,7 +27,7 @@ interface Everything {
 /** A-02 Administrator overview: every center at a glance, what needs attention, recent activity. */
 @Component({
   selector: 'pl-admin-overview',
-  imports: [RouterLink, DatePipe, LineChart, DonutChart, StackedBars, ProgramSwitch],
+  imports: [RouterLink, DatePipe, LineChart, DonutChart, StackedBars, ProgramSwitch, PhoneRequestDialog],
   template: `
     <div class="page-head">
       <div>
@@ -57,6 +58,21 @@ interface Everything {
             {{ t.classes ? '' : 'Teachers can send lessons only to their own classes. ' }}Asked {{ t.requestedAt | date: 'd MMM, h:mm a' }}.
           </p>
           <a class="btn btn-primary btn-sm" routerLink="/admin/classes" [queryParams]="{ center: t.centerId, give: t.id }">Give a class</a>
+        </div>
+      }
+
+      @for (r of a.overview.phoneRequests ?? []; track r.id) {
+        <div class="adm-callout">
+          <span class="ic" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.2" /><path d="M11 18.5h2" /></svg>
+          </span>
+          <p>
+            <strong>{{ r.teacher }} ({{ r.center }}) asked for phone codes for {{ r.waiting }} {{ r.waiting === 1 ? 'child' : 'children' }}.</strong>
+            <span class="wants">{{ r.trackerTitle }}{{ r.notInStudents ? ' · ' + r.notInStudents + ' not in Students yet' : '' }}{{ r.waiting < r.children ? ' · ' + (r.children - r.waiting) + ' done' : '' }}</span>
+            @if (r.note) { “{{ r.note }}” }
+            Asked {{ r.requestedAt | date: 'd MMM, h:mm a' }}.
+          </p>
+          <button type="button" class="btn btn-primary btn-sm" (click)="openRequest.set(r.id)">Review and make codes</button>
         </div>
       }
 
@@ -145,6 +161,10 @@ interface Everything {
     } @else if (!error()) {
       <p class="muted" role="status">Loading…</p>
     }
+
+    @if (openRequest(); as id) {
+      <pl-phone-request [requestId]="id" (closed)="openRequest.set(null)" (changed)="reload()" />
+    }
   `,
   styles: `
     .grid { display: grid; gap: 18px; margin-bottom: 18px; align-items: stretch; }
@@ -168,6 +188,8 @@ export class AdminOverviewPage {
   private readonly auth = inject(AuthService);
   readonly all = signal<Everything | null>(null);
   readonly error = signal('');
+  /** The phone-code request open in its pop-up (18 Dec). */
+  readonly openRequest = signal<string | null>(null);
   readonly describe = describeAudit;
   readonly ago = ago;
   readonly requestSummary = requestSummary;
@@ -182,6 +204,17 @@ export class AdminOverviewPage {
   readonly phones = computed(() => familyPhoneParts(this.all()?.families ?? []));
   readonly accounts = computed(() => staffParts(this.all()?.staff ?? []));
   readonly levelRows = computed(() => levelsByCenter(this.all()?.centers ?? [], this.all()?.students ?? [], this.program()));
+
+  /** After codes were made or a request closed: the notices change. */
+  async reload(): Promise<void> {
+    try {
+      const overview = await this.admin.overview();
+      const a = this.all();
+      if (a) this.all.set({ ...a, overview });
+    } catch (e) {
+      this.error.set(adminError(e));
+    }
+  }
 
   constructor() {
     Promise.all([this.admin.overview(), this.admin.centers(), this.admin.students(), this.admin.families(), this.admin.staff(), this.admin.audit(undefined, 500)]).then(

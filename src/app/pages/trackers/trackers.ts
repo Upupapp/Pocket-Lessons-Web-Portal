@@ -16,6 +16,7 @@ import { MoveDialog } from '../../shared/move-dialog';
 import { WaveBand } from '../../shared/wave-band';
 import { WaveBg } from '../../shared/wave-bg';
 import { FamilyPick, NewTracker } from './new-tracker';
+import { PhoneAsk } from './phone-ask';
 import { TrackerLinks } from './tracker-links';
 
 /** Each class sheet's names as they were sent, in their order ([surname, first name]). */
@@ -54,7 +55,7 @@ type SaveState = 'saved' | 'saving' | 'error';
  */
 @Component({
   selector: 'pl-trackers',
-  imports: [DatePipe, RouterLink, FormDialog, MoveDialog, WaveBand, WaveBg, NewTracker, TrackerLinks],
+  imports: [DatePipe, RouterLink, FormDialog, MoveDialog, WaveBand, WaveBg, NewTracker, TrackerLinks, PhoneAsk],
   template: `
     <header class="topbar">
       <pl-wave-band variant="bar" />
@@ -184,6 +185,10 @@ type SaveState = 'saved' | 'saving' | 'error';
             <div class="row"><button type="button" class="btn btn-primary" (click)="load()">Try again</button><a class="btn btn-ghost" [routerLink]="home().link">Back to {{ home().label }}</a></div>
           </div>
         }
+      }
+      @if (state() === 'ready' && current(); as t) {
+        <!-- The children on this tracker and the phone app: ask the administrator for codes (18 Dec). -->
+        <pl-phone-ask [trackerId]="t.id" [saved]="savedTick()" />
       }
       <iframe #frame [class.shown]="state() === 'ready'" src="/tracker/index.html?embed=1" title="Attendance and assessment tracker"></iframe>
     </main>
@@ -388,6 +393,8 @@ export class Trackers implements OnInit, OnDestroy {
   readonly save = signal<SaveState>('saved');
   readonly saveError = signal('');
   readonly savedAt = signal('');
+  /** Goes up after each save: the phone bar reads the tracker's children again. */
+  readonly savedTick = signal(0);
   readonly markLabel = signal('Mark today');
   readonly markDisabled = signal(true);
   readonly creating = signal(false);
@@ -865,6 +872,7 @@ export class Trackers implements OnInit, OnDestroy {
       // The names that were sent go along: the list may have changed places since (Plan 14, step 4).
       if (res.lids && Object.keys(res.lids).length) this.frame()?.nativeElement.contentWindow?.postMessage({ type: 'lids', lids: res.lids, names: rowNames(data) }, location.origin);
       this.current.set({ ...t, data, updatedAt: res.updatedAt });
+      this.savedTick.update((n) => n + 1);
       if (this.pending === null) this.save.set('saved');
     } catch (err) {
       this.pending ??= data; // kept for the next try

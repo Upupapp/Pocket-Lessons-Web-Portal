@@ -28,6 +28,7 @@ import {
   StudentPatch,
 } from './admin-models';
 import { ApiError, OFFLINE_MESSAGE, api, apiMode } from './api';
+import { CodeSlip, PhoneCodeItem, PhoneCodesResult, PhoneRequestDetail } from './phone-codes';
 import { DEMO_ROUTINE_TIMES, RoutineTime } from './part-timers';
 import { local } from './storage';
 
@@ -138,6 +139,25 @@ export class AdminService {
 
   updateFamily(familyId: string, patch: FamilyPatch): Promise<AdminFamily> {
     return this.run(() => api.patch<AdminFamily>(`/admin/families/${familyId}`, patch), (d) => d.updateFamily(familyId, patch));
+  }
+
+  /** A teacher's request from a tracker for the phone app's codes, each child's state with it (18 Dec). */
+  phoneRequest(id: string): Promise<PhoneRequestDetail> {
+    return this.run(() => api.get<PhoneRequestDetail>(`/admin/phone-requests/${id}`), needsServer);
+  }
+
+  /** Adds the chosen children where needed and makes one code per family; the codes come back once, for the slips. */
+  makePhoneCodes(id: string, items: PhoneCodeItem[]): Promise<PhoneCodesResult> {
+    return this.run(() => api.post<PhoneCodesResult>(`/admin/phone-requests/${id}/codes`, { items }), needsServer);
+  }
+
+  closePhoneRequest(id: string): Promise<void> {
+    return this.run(() => api.post<void>(`/admin/phone-requests/${id}/done`, {}), needsServer);
+  }
+
+  /** New codes for the chosen families, as slips. */
+  familyCodes(familyIds: string[]): Promise<{ slips: CodeSlip[] }> {
+    return this.run(() => api.post<{ slips: CodeSlip[] }>('/admin/families/codes', { familyIds }), needsServer);
   }
 
   newCode(familyId: string): Promise<{ code: ActivationCodeInfo }> {
