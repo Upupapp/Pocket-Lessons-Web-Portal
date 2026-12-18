@@ -336,7 +336,8 @@ const PLACES: [number, number][] = [[58, 22], [242, 22], [58, 110], [242, 110], 
     .ends { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 10); }
     .ends b { min-width: calc(var(--u) * 54); padding: 0 calc(var(--u) * 8); border-radius: calc(var(--u) * 14); background: var(--c-sun); font: 700 calc(var(--u) * 38) / 1.4 var(--c-title); color: var(--c-deep); }
     .ends b.none { background: var(--c-tint, #f3f8f5); color: #8f866f; }
-    .ends i { flex: 1; max-width: calc(var(--u) * 110); height: calc(var(--u) * 5); border-radius: 999px; background: repeating-linear-gradient(90deg, var(--c-teal) 0 calc(var(--u) * 12), transparent calc(var(--u) * 12) calc(var(--u) * 20)); }
+    /* One wide solid line, like AHA's "l____s": a word of any length goes there, so it never looks like a letter count. */
+    .ends i { flex: 1; max-width: calc(var(--u) * 150); height: calc(var(--u) * 5); margin-top: calc(var(--u) * 30); border-radius: 999px; background: var(--c-teal); }
 
     /* Correct the Incorrect: every word can be tapped. */
     .sentence { text-align: left; font: 700 calc(var(--u) * 25) / 1.5 var(--c-title); }
