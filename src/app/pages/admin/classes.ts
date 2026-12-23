@@ -12,8 +12,8 @@ import { FormDialog } from '../../shared/form-dialog';
 import { ScheduleField } from '../../shared/schedule-field';
 
 /** The boxes a class cannot be saved without, in the order they appear on the form. */
-type ClassNeed = 'center' | 'name' | 'program';
-const NEED_ASK: Record<ClassNeed, string> = { center: 'choose a center', name: 'enter the class name', program: 'choose a program' };
+type ClassNeed = 'center' | 'name' | 'program' | 'level';
+const NEED_ASK: Record<ClassNeed, string> = { center: 'choose a center', name: 'enter the class name', program: 'choose a program', level: 'choose the reading level' };
 
 /**
  * A-07 Classes per center. A class can have several teachers from its center, all equal: each can send it lessons,
@@ -68,7 +68,9 @@ const NEED_ASK: Record<ClassNeed, string> = { center: 'choose a center', name: '
             }
           </label>
           <label class="field"><span>Reading level</span>
-            <select class="select" name="l" [(ngModel)]="form.level">
+            <select #levelBox class="select" name="l" [(ngModel)]="form.level" [class.miss]="miss.includes('level')" [attr.aria-invalid]="miss.includes('level') || null"
+              [attr.aria-describedby]="miss.includes('level') ? 'cls-missing' : null">
+              <option value="" disabled>Choose the reading level</option>
               @for (lv of levels; track lv) { <option [value]="lv">{{ lv }}</option> }
             </select>
           </label>
@@ -229,6 +231,7 @@ export class AdminClassesPage {
   private readonly centerBox = viewChild<ElementRef<HTMLSelectElement>>('centerBox');
   private readonly nameBox = viewChild<ElementRef<HTMLInputElement>>('nameBox');
   private readonly programBox = viewChild<ElementRef<HTMLSelectElement>>('programBox');
+  private readonly levelBox = viewChild<ElementRef<HTMLSelectElement>>('levelBox');
   private readonly schedule = viewChild(ScheduleField);
   readonly center = signal('');
   readonly program = signal('');
@@ -292,6 +295,7 @@ export class AdminClassesPage {
     if (!this.form.centerId) out.push('center');
     if (!this.form.name.trim()) out.push('name');
     if (!this.form.program.trim()) out.push('program');
+    if (!this.form.level) out.push('level');
     return out;
   }
 
@@ -361,7 +365,8 @@ export class AdminClassesPage {
     this.editName = '';
     this.editKeep = [];
     this.olderProgram = '';
-    // A teacher's request fills in the class's name, program (if still on the list), reading level, days and time.
+    // A teacher's request fills in the class's name, program (if still on the list), reading level, days and time. A level
+    // the teacher left on "Not sure yet" stays empty: the administrator chooses it (live QA run of 23 Dec 2026, P-06).
     const r = preset.request;
     const blank = this.blank();
     this.form = {
@@ -369,7 +374,7 @@ export class AdminClassesPage {
       centerId: preset.centerId || this.center() || this.centers()[0]?.id || '',
       name: r?.name ?? '',
       program: r?.program && this.programs().some((p) => p.name === r.program) ? r.program : '',
-      level: r?.level && (LEVELS as readonly string[]).includes(r.level) ? r.level : blank.level,
+      level: !r ? blank.level : r.level && (LEVELS as readonly string[]).includes(r.level) ? r.level : '',
       times: readSchedule(r?.schedule),
       teacherIds: preset.teacherIds ?? [],
     };
@@ -405,7 +410,7 @@ export class AdminClassesPage {
     if (needs.length) {
       this.tried.set(true);
       // The cursor goes to the first box still needed.
-      ({ center: this.centerBox, name: this.nameBox, program: this.programBox })[needs[0]]()?.nativeElement.focus();
+      ({ center: this.centerBox, name: this.nameBox, program: this.programBox, level: this.levelBox })[needs[0]]()?.nativeElement.focus();
       return;
     }
     const { times, ...form } = this.form;

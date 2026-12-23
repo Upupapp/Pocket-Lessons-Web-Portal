@@ -152,9 +152,22 @@ describe('giving a teacher the class they asked for', () => {
     await p.save();
     expect(saved).toEqual([{ centerId: 'ctr_test', name: 'Group D', program: 'Sample Program', level: 'Word', schedule: 'Mon to Fri · 1:00–2:30 PM', schoolYear: null, teacherIds: ['usr_test'] }]);
 
-    // A program no longer on the list, or no level yet: the administrator chooses.
+    // A program no longer on the list, or a level left on "Not sure yet": the administrator chooses (no level is filled in
+    // silently; live QA run of 23 Dec 2026, P-06).
+    p.newClassFor({ ...teacher, request: { name: 'Rosal', program: 'Sample Program', level: null, schedule: 'Mon to Fri · 1:00–2:30 PM', at: '' } } as AdminStaff);
+    expect(p.form).toMatchObject({ name: 'Rosal', program: 'Sample Program', level: '' });
+    saved.length = 0;
+    await p.save();
+    expect(saved).toEqual([]);
+    expect(p.missingText(p.missing())).toBe('Choose the reading level.');
+    p.form.level = 'Beginner';
+    await p.save();
+    expect(saved.map((c) => (c as { level: string }).level)).toEqual(['Beginner']);
     p.newClassFor({ ...teacher, request: { name: null, program: 'Old Program', level: null, schedule: null, at: '' } } as AdminStaff);
-    expect(p.form).toMatchObject({ name: '', program: '', level: 'Word', times: { days: [], start: '', end: '' } });
+    expect(p.form).toMatchObject({ name: '', program: '', level: '', times: { days: [], start: '', end: '' } });
+    // A new class made without a request still starts on Word.
+    p.startNew({ centerId: 'ctr_test' });
+    expect(p.form.level).toBe('Word');
   });
 
   it('a schedule written before in other words stays until the days or the time are changed', async () => {
