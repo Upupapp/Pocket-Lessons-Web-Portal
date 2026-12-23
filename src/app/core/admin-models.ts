@@ -409,6 +409,14 @@ export function describeAudit(e: Pick<AuditEntry, 'action' | 'entity'>): string 
     'school-year': 'a school year',
     enrollment: "a child's class",
     tracker: 'a tracker',
+    'alpabasa-test': 'an Alpabasa test',
+    'numeracy-check': 'a numeracy check',
+    'assessment-tool': 'an assessment tool',
+    report: 'a report',
+    result: 'a result',
+    session: 'a session',
+    'sent-work': "a parent's photo or recording",
+    'routine-times': 'the suggested part times',
   };
   const what = thing[e.entity] ?? e.entity;
   switch (e.action) {
@@ -499,6 +507,69 @@ export function describeAudit(e: Pick<AuditEntry, 'action' | 'entity'>): string 
       return `Brought ${what} back from the Archive`;
     case 'copy':
       return `Made a copy of ${what}`;
+    // Live QA run of 23 Dec 2026 (P-13): every other action the server writes, in plain words too.
+    case 'tracker-create':
+      return 'Made a tracker';
+    case 'tracker-export':
+      return "Exported a tracker as AHA's file";
+    case 'tracker-trash':
+      return 'Moved a tracker to the Trash';
+    case 'tracker-restore':
+      return 'Brought a tracker back from the Trash';
+    case 'tracker-delete':
+      return 'Deleted a tracker for good';
+    case 'tracker-finisher-enrol':
+      return 'Enrolled an Alpabasa finisher in a class';
+    case 'alpabasa-export':
+      return "Exported a center's Alpabasa tests";
+    case 'volunteers-export':
+      return "Exported a center's Super Parents tracker";
+    case 'attendance-phone':
+      return 'Took attendance on the phone';
+    case 'paper-check':
+      return 'Checked a paper activity';
+    case 'report-export':
+      return 'Downloaded a report';
+    case 'report-partners':
+      return "Changed a center's community partners";
+    case 'report-targets':
+      return "Set a center's report targets";
+    case 'session-add':
+      return 'Added a session to a time log';
+    case 'session-change':
+      return 'Changed a session in a time log';
+    case 'session-remove':
+      return 'Removed a session from a time log';
+    case 'session-phone':
+      return 'Sent sessions and Super Parents check-ins from the phone';
+    case 'time-submit':
+      return 'Submitted a month for approval';
+    case 'time-approve':
+      return "Approved a teacher's month";
+    case 'time-reopen':
+      return "Reopened a teacher's month";
+    case 'visit-add':
+      return 'Recorded a Super Parent visit from the phone';
+    case 'visit-fix':
+      return 'Corrected a Super Parent visit from the phone';
+    case 'super-parent-edit':
+      return "Changed a Super Parent's details";
+    case 'hub-pack':
+      return "Got a teacher's phone ready for Hub Mode";
+    case 'hub-results':
+      return 'Sent results collected in Hub Mode';
+    case 'hub-work':
+      return 'Sent a photo or recording collected in Hub Mode';
+    case 'move-center':
+      return `Moved ${what} to another center`;
+    case 'computer-voice':
+      return 'Made a recording with the computer voice';
+    case 'computer-voice-on':
+      return 'Turned the computer voice on for a center';
+    case 'computer-voice-off':
+      return 'Turned the computer voice off for a center';
+    case 'trash-expired':
+      return `Deleted ${what} for good after 30 days in the Trash`;
     default:
       return `${e.action} ${what}`;
   }

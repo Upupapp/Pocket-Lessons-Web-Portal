@@ -1163,7 +1163,8 @@
       <div class="cdt-sum"><span class="pill pill-grey">${S.cdt.length} cancelled</span>${made ? `<span class="pill pill-good">${made} made up</span>` : ''}${later ? `<span class="pill pill-sun">${later} for scheduling</span>` : ''}</div>
       ${S.cdt.length ? `<div class="tscroll" style="margin:0"><table class="ctable"><thead><tr><th>Date</th><th>Section · Teacher</th><th>Schedule</th><th>Reason</th><th>Make-up Class</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
         : '<div class="tempty">No class has been cancelled yet.</div>'}
-      <div class="cdt-note">${ic('info')}A cancelled class never counts in anyone's attendance. It shows as a hatched "No class" column in the class's sheet. Click an entry to edit or delete it.</div></section></div>`;
+      <div class="cdt-note">${ic('info')}A cancelled class never counts in anyone's attendance. It shows as a hatched "No class" column in the class's sheet. Click an entry to edit or delete it.</div>
+      <div class="cdt-note">${ic('info')}This list is kept in Pocket Lessons only: AHA's ${esc(RAW.program)} file has no CDT tab, so the export does not include it. The cancelled day's column is left empty in the export.</div></section></div>`;
   }
 
   // ------------------------------------------------------------------ change history
@@ -2178,7 +2179,7 @@
   const ROUND_KEYS = HAS_LEVELS ? ROUNDS : [];
   function shortcutGroups() {
     return [
-      ['Marking', [['P · E · A', 'Present, Excused or Absent on the selected day (Enter or ↓ goes to the next achiever)'], ['N', 'The reason (note) for the selected E or A'], ['Delete', 'Clear the selected mark'], ['F', 'Fill the rest of the day with P: the selected day, or today'], ['M', 'Mark today: the first achiever not marked yet'], ['C', 'Cancel a class on the selected day (the CDT form)']]],
+      ['Marking', [['P · E · A', 'Present, Excused or Absent on the selected day. The mark moves to the next achiever by itself (E and A after the reason), so no Enter is needed'], ['N', 'The reason (note) for the selected E or A'], ['Delete', 'Clear the selected mark'], ['F', 'Fill the rest of the day with P: the selected day, or today'], ['M', 'Mark today: the first achiever not marked yet'], ['C', 'Cancel a class on the selected day (the CDT form)']]],
       ['Moving around', [['← ↑ → ↓', 'Move between cells (Enter goes down)'], ['Tab · Shift+Tab', 'Next or previous cell'], ['Alt+↑ · Alt+↓', 'Move the achiever up or down in the list'], ['T', "Go to today's column"], ['L', `Switch between Attendance and ${PART2[0].replace('&amp;', '&')}`], ['[ · ]', 'Previous or next tab (Summary, CDT, the classes, Change history)']]],
       HAS_LEVELS ? ['Learning Levels and Anecdote', [[`1 – ${LEVELS.length}`, `On a level cell, pick the level: ${LEVELS.map((l, n) => `${n + 1} ${lvName(l)}`).join(', ')}`], ['0', 'No Assessment'], ...(OUT_LEVELS.length ? [['D', 'Dropped (Midline and Endline)']] : []), ['W', 'Withdrawn (Midline and Endline): opens the details, for the day and the reason'], ['F2', 'Open the level list, or edit the name or anecdote']]]
         : NSC ? ['Scores and Anecdote', [[KIND === 'computer' ? '1 – 4' : '0 – 9', KIND === 'computer' ? 'On a score cell, the score (AHA\'s 1 to 4)' : 'On a score cell, the score (F2 types any number)'], ['Delete', 'Clear the selected score'], ['F2', 'Edit the score, the anecdote or the name']]]
@@ -2311,7 +2312,7 @@
     save(); render(false);
     toToday();
     cellOf(SEL.r, SEL.k)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    toast(i < 0 ? 'Everyone is marked for today.' : 'Type P, E or A. Enter or ↓ goes to the next achiever.');
+    toast(i < 0 ? 'Everyone is marked for today.' : 'Type P, E or A. Each mark moves to the next achiever by itself (E and A after the reason).');
   }
   $('#markBtn').addEventListener('click', markToday);
   const exportNotice = () => toast('Export (AHA layout) for this tracker comes next. The example file has made-up data only.');
