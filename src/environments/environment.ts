@@ -4,6 +4,6 @@
  */
 export const environment = {
   apiUrl: '',
-  /** "staging" shows a ribbon: test accounts only. Empty everywhere else. */
+  /** "staging" on the live site: turns on "Get the app" (app-promo.ts). Never shown to people. Empty everywhere else. */
   stage: '',
 };

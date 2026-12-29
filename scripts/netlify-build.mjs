@@ -1,6 +1,6 @@
 // Netlify build of the main branch, the only branch. What is built depends on the site's Netlify settings:
-//  - With POCKET_API_URL=https://<API_HOST>/api/v1 (the live site): the address is written into the staging environment,
-//    and the site is built with the "Staging" ribbon.
+//  - With POCKET_API_URL=https://<API_HOST>/api/v1 (the live site): the address is written into the staging environment
+//    and the site is built with it.
 //  - Without it: the sample version (the usual production build; data stays in the browser).
 import { spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';

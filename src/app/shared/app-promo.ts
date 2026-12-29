@@ -4,7 +4,7 @@ import { API_URL } from '../core/api';
 import { session } from '../core/storage';
 
 /**
- * The tester app page lives on the staging server itself (open to testers, see the backend's deploy/Caddyfile),
+ * The app's download page lives on the server itself (open to testers, see the backend's deploy/Caddyfile),
  * so the link uses the server's address: it works from the server's own portal and from Netlify alike.
  */
 export const APP_PAGE = appPage(API_URL);
@@ -18,7 +18,7 @@ export function appPage(apiUrl: string): string {
 }
 
 /**
- * Staging only: a "Get the app" link at the top right of the sign-in page, and, 1 second after the page is shown
+ * The live site only: a "Get the app" link at the top right of the sign-in page, and, 1 second after the page is shown
  * (after the opening animation), a sunlit pop-up about the Android app. It does not take the cursor from the form.
  * Closing it ("Not now", ✕, Esc or a click elsewhere) keeps it closed for the rest of the browser session.
  */
@@ -53,7 +53,7 @@ export function appPage(apiUrl: string): string {
             </p>
             <ul>
               <li>Open the link on an <b>Android phone</b> and tap <b>Download the app</b>.</li>
-              <li>This is the <b>staging</b> app: use test accounts only.</li>
+              <li>Use test accounts only.</li>
             </ul>
             <div class="actions">
               <button type="button" class="btn btn-ghost" (click)="dismiss()">Not now</button>
@@ -122,7 +122,7 @@ export function appPage(apiUrl: string): string {
   `,
 })
 export class AppPromo {
-  /** Only the private staging portal has the tester app page. */
+  /** Only the live site has the app's download page; it is off on this computer and in the sample version. */
   readonly enabled = environment.stage === 'staging';
   readonly page = APP_PAGE;
   readonly open = signal(false);

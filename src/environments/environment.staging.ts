@@ -1,5 +1,5 @@
 /**
- * The live site's build (Netlify, with a "Staging" ribbon). scripts/netlify-build.mjs writes the real API address here
+ * The live site's build (Netlify). scripts/netlify-build.mjs writes the real API address here
  * from the site's POCKET_API_URL setting before building; this placeholder is never deployed.
  */
 export const environment = {
