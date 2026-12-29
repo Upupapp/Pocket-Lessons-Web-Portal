@@ -183,3 +183,10 @@ export function fileNameOf(disposition: string | null): string {
   const plain = /filename\s*=\s*"((?:[^"\\]|\\.)*)"|filename\s*=\s*([^;]+)/i.exec(disposition);
   return plain ? (plain[1] ?? plain[2] ?? '').replace(/\\(.)/g, '$1').trim() : '';
 }
+
+/** The seconds the server asks to wait after too many wrong tries (0: it did not ask). */
+export function retryAfterOf(err: unknown): number {
+  if (!(err instanceof ApiError) || err.status !== 429) return 0;
+  const s = (err.detail as { retryAfter?: unknown } | undefined)?.retryAfter;
+  return typeof s === 'number' && Number.isFinite(s) && s > 0 ? Math.min(Math.ceil(s), 3600) : 0;
+}

@@ -2,7 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { DEMO_ADMIN } from './admin-demo';
 import { adminDemo, adminError } from './admin.service';
-import { ApiError, ApiSession, ApiUser, OFFLINE_MESSAGE, api, apiMode, onSessionEnded, request, tokens } from './api';
+import { ApiError, ApiSession, ApiUser, OFFLINE_MESSAGE, api, apiMode, onSessionEnded, request, retryAfterOf, tokens } from './api';
 import { User, uid } from './models';
 import { local, media } from './storage';
 
@@ -82,6 +82,9 @@ export class AuthService {
     }
     if (add.length) this.saveUsers([...this.users(), ...add]);
   }
+
+  /** Seconds to wait before the next sign-in, after too many wrong passwords (0: none). Set by the last try. */
+  retryAfter = 0;
 
   /** Returns null when signed in, otherwise a message for the teacher. */
   async signIn(email: string, password: string): Promise<string | null> {
@@ -169,12 +172,14 @@ export class AuthService {
   }
 
   private async startApiSession(call: () => Promise<ApiSession>): Promise<string | null> {
+    this.retryAfter = 0;
     try {
       const session = await call();
       tokens.set(session);
       this.apiUser.set(toUser(session.user));
       return null;
     } catch (err) {
+      this.retryAfter = retryAfterOf(err);
       return err instanceof ApiError ? err.message : OFFLINE_MESSAGE;
     }
   }

@@ -11,6 +11,7 @@ import { WaveBg } from '../../shared/wave-bg';
 import { easeInOutCubic } from '../welcome/welcome-motion';
 import { arrival } from '../../core/arrival';
 import { AppPromo } from '../../shared/app-promo';
+import { WaitTimer } from '../../shared/wait-timer';
 
 @Component({
   selector: 'pl-sign-in',
@@ -50,8 +51,15 @@ import { AppPromo } from '../../shared/app-promo';
                   <button type="button" class="link" (click)="showPw.set(!showPw())">{{ showPw() ? 'Hide' : 'Show' }}</button>
                 </div>
               </label>
-              @if (error()) { <p class="error-text" role="alert">{{ error() }}</p> }
-              <button class="btn btn-primary full" type="submit" [disabled]="busy()">{{ busy() ? 'Signing in…' : 'Sign in' }}</button>
+              @if (wait.holds(email)) {
+                <!-- Said once to a screen reader; the seconds are only shown. -->
+                <div class="wait">
+                  <p class="sr-only" role="alert">{{ waitSaid() }}</p>
+                  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+                  <p aria-hidden="true"><strong>Too many wrong tries.</strong> Try again in <span class="time">{{ wait.text() }}</span>.</p>
+                </div>
+              } @else if (error()) { <p class="error-text" role="alert">{{ error() }}</p> }
+              <button class="btn btn-primary full" type="submit" [disabled]="busy() || wait.holds(email)">{{ busy() ? 'Signing in…' : 'Sign in' }}</button>
             </form>
             <!-- Sample accounts exist only in the browser-only pilot preview, never on the real server. -->
             @if (!apiMode) {
@@ -131,6 +139,10 @@ import { AppPromo } from '../../shared/app-promo';
     .pw .input { padding-right: 64px; }
     .link { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); border: 0; background: none; color: var(--teal); font: 700 13px var(--font); cursor: pointer; padding: 6px; }
     .full { width: 100%; }
+    .wait { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: var(--r-md); background: #fdf3dc; border: 1px solid #efd48f; color: var(--ink); font-size: 14px; }
+    .wait p { margin: 0; }
+    .wait svg { flex: none; fill: none; stroke: #8a5a00; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .time { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
     /* Touch screens: the tabs and Show are 44 px to tap. */
     @media (pointer: coarse) { .tabs button { min-height: 44px; } .link { min-height: 44px; min-width: 44px; } }
     .demo { margin-top: 20px; padding: 14px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line); display: grid; gap: 10px; font-size: 14px; color: var(--ink-2); }
@@ -178,6 +190,9 @@ export class SignIn implements OnInit {
   private raf = 0;
   readonly busy = signal(false);
   readonly error = signal('');
+  /** After too many wrong passwords the server says how long to wait: the form counts down. */
+  readonly wait = new WaitTimer();
+  readonly waitSaid = signal('');
   readonly showPw = signal(false);
   email = '';
   password = '';
@@ -188,7 +203,10 @@ export class SignIn implements OnInit {
     arrival.fromWelcome = false;
     local.set('welcomeSeen', true);
     void this.auth.ensureDemoAccount();
-    inject(DestroyRef).onDestroy(() => cancelAnimationFrame(this.raf));
+    inject(DestroyRef).onDestroy(() => {
+      cancelAnimationFrame(this.raf);
+      this.wait.stop();
+    });
   }
 
   ngOnInit(): void {
@@ -246,6 +264,7 @@ export class SignIn implements OnInit {
 
   /** Signing in shows the loader: the account is checked, the center's records load, then the work opens behind it. */
   async signIn(event?: Event): Promise<void> {
+    if (this.wait.holds(this.email)) return; // Enter in a field while the button is off
     this.error.set('');
     if (!this.email || !this.password) return this.error.set('Enter your email and password.');
     this.busy.set(true);
@@ -258,7 +277,12 @@ export class SignIn implements OnInit {
         {
           label: 'Checking your email and password',
           run: async () => {
-            const err = await this.auth.signIn(this.email, this.password);
+            const who = this.email;
+            const err = await this.auth.signIn(who, this.password);
+            if (err && this.auth.retryAfter) {
+              this.waitSaid.set(err);
+              this.wait.start(this.auth.retryAfter, who);
+            }
             if (err) throw new ProcessError(err);
           },
         },
@@ -267,7 +291,7 @@ export class SignIn implements OnInit {
       done: () => ({ title: `Welcome back, ${this.firstName()}`, detail: this.whoAndWhere() }),
     });
     this.busy.set(false);
-    if (!r.ok) this.error.set(r.error);
+    if (!r.ok && !this.auth.retryAfter) this.error.set(r.error);
   }
 
   async join(event?: Event): Promise<void> {
