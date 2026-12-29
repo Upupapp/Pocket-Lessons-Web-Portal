@@ -1,13 +1,15 @@
 /**
  * The lesson's pack check, part by part: what is missing, exactly where it is in the editor, whether it can be
- * skipped with "Publish anyway", what the child gets if it is, and which fix the editor can offer.
+ * skipped with "Publish anyway", what the child gets if it is, and which fix the editor can offer. A missing recording
+ * never stops a lesson, and a part published without sound on purpose is not missing anything (core/lesson-sound.ts).
  * Keep the keys and the required list in step with the server (src/teaching/pack-checks.ts).
  */
 import { boardProblem, isBoard } from './boards';
 import { choiceFilled } from './choices';
-import { Activity, Lesson, MAX_CHOICES, MAX_PAIRS, MIN_CHOICES, MIN_PAIRS, PACK_LIMIT_BYTES, SetBlock, SetItem, uid } from './models';
+import { Activity, Lesson, MAX_CHOICES, MAX_PAIRS, MIN_CHOICES, MIN_PAIRS, PACK_LIMIT_BYTES, SetBlock, SetItem, plural, uid } from './models';
 import { isTask, taskProblem } from './child-tasks';
 import { needsVoice, partName } from './lesson-parts';
+import { silentParts, snippet, withoutSound } from './lesson-sound';
 import { DAY_MAX_MINUTES } from './day-length';
 import { clock, shortTimers } from './part-timers';
 import type { SubjectKey } from './subjects';
@@ -28,7 +30,7 @@ export const CHECK_LABELS: Record<CheckKey, string> = {
   subject: 'Subject chosen',
   source: 'Story source given',
   text: 'Every page has text',
-  voice: 'Every reading page has your recorded voice',
+  voice: 'Your voice is on every part that needs it',
   timer: 'Part timers are longer than your voice in them',
   activities: 'Activities are complete',
   checkpoint: 'Checkpoint has questions',
@@ -45,7 +47,7 @@ export const IF_SKIPPED: Record<CheckKey, string> = {
   subject: '',
   source: '',
   text: 'Pages without text show only the picture and your voice; activities without an instruction start straight with the questions.',
-  voice: 'Those reading pages play silently: the words still light up, but children who cannot read yet will need help.',
+  voice: 'The child sees a short note there and reads the words on the screen.',
   timer: 'The time can run out while your voice still plays. With “Let the child finish” the child still finishes; with “Move on” they may miss the end.',
   activities: '',
   checkpoint: 'The checkpoint plays as a normal story lesson, with no quiz.',
@@ -85,6 +87,8 @@ export interface Issue {
   fix?: FixKind;
   /** The page or question number in the lesson (0-based), for the fixes that need it. */
   index?: number;
+  /** A missing voice: the page or the question it belongs to, for "Publish without sound". */
+  silent?: string;
 }
 
 export interface PackCheck {
@@ -97,11 +101,6 @@ export interface PackCheck {
 
 /** The first field of a question to write in (not a tick box, nor a picture's file picker). */
 const FIELD = ':is(input:not([type=radio], [type=checkbox], [type=file]), textarea)';
-
-const snippet = (text: string) => {
-  const t = text.trim().replace(/\s+/g, ' ');
-  return t ? `“${t.length > 28 ? t.slice(0, 28).trimEnd() + '…' : t}”` : '';
-};
 
 /** What makes a question impossible for the child, in the teacher's words; '' when nothing does. */
 export function questionProblem(a: Activity): string {
@@ -247,12 +246,22 @@ export function lessonIssues(lesson: Lesson, bytes: number, canSendToClass: bool
       );
     }
   });
-  // Only reading pages need the teacher's voice (lists, cards and activities don't).
-  lesson.pages.forEach((p, i) => {
-    if (needsVoice(p) && !p.audioId) {
-      out.push({ id: `voice-${p.id}`, check: 'voice', required: false, where: `Page ${i + 1}${p.text.trim() ? ' · ' + snippet(p.text) : ''}`, what: 'Needs your voice', target: `pg-${p.id}`, focus: 'pl-voice-recorder button', fix: 'record-all', index: i });
-    }
-  });
+  // Where the child should hear the teacher, and does not yet: not the parts published without sound on purpose.
+  for (const s of silentParts(lesson)) {
+    if (s.marked) continue;
+    out.push({
+      id: `voice-${s.id}`,
+      check: 'voice',
+      required: false,
+      where: s.where,
+      what: s.what,
+      target: `${s.of === 'page' ? 'pg' : 'act'}-${s.id}`,
+      focus: 'pl-voice-recorder button',
+      fix: s.reading ? 'record-all' : undefined,
+      index: s.index,
+      silent: s.id,
+    });
+  }
   // A part timer shorter than the voice on the pages it counts on: the time could run out while the voice plays.
   for (const s of shortTimers(lesson.pages, lesson.partTimers)) {
     out.push({
@@ -292,7 +301,7 @@ export function packChecks(lesson: Lesson, bytes: number, day = 0): PackCheck[] 
     // A lesson with a story needs its source, as the server checks (pack-checks.ts).
     ...(hasStory(lesson) ? [line('source', 'Say where the story comes from in Lesson basics')] : []),
     line('text', `${count('text')} page(s) without text or an instruction`),
-    line('voice', `${count('voice')} reading page(s) need a recording`),
+    line('voice', `${count('voice')} part(s) with no recording yet`),
     ...(Object.keys(lesson.partTimers ?? {}).length ? [line('timer', `${count('timer')} part timer(s) shorter than your voice`)] : []),
     line('activities', `${count('activities')} activity(ies) incomplete`),
     ...(lesson.kind === 'checkpoint' ? [line('checkpoint', 'Add the story questions')] : []),
@@ -312,6 +321,33 @@ export function failingChecks(lesson: Lesson, bytes: number, day = 0): CheckKey[
   return packChecks(lesson, bytes, day)
     .filter((c) => !c.ok)
     .map((c) => c.key);
+}
+
+/** What is needed before publishing, in a few words: "a story source", "a class", "work on 2 activities". */
+export function stillNeeded(issues: Issue[]): string[] {
+  const n = (k: CheckKey) => issues.filter((i) => i.required && i.check === k).length;
+  return [
+    n('pages') ? 'a page' : '',
+    n('subject') ? 'a subject' : '',
+    n('source') ? 'a story source' : '',
+    n('activities') ? `work on ${plural(n('activities'), 'activity')}` : '',
+    n('class') ? 'a class' : '',
+    n('size') ? 'a lighter pack (under 2 MB)' : '',
+  ].filter(Boolean);
+}
+
+/** What was left for later, in a few words: "no title", "2 parts without sound". */
+export function leftForLater(issues: Issue[]): string[] {
+  const n = (k: CheckKey) => issues.filter((i) => !i.required && i.check === k).length;
+  return [
+    n('title') ? 'no title' : '',
+    n('text') ? `${plural(n('text'), 'page')} without text` : '',
+    n('voice') ? withoutSound(n('voice')) : '',
+    n('timer') ? `${plural(n('timer'), 'part timer')} too short` : '',
+    n('checkpoint') ? 'no checkpoint questions' : '',
+    n('review') ? `${plural(n('review'), 'suggested question')} to check` : '',
+    n('day') ? `a day over ${DAY_MAX_MINUTES} minutes` : '',
+  ].filter(Boolean);
 }
 
 // ------------------------------------------------------------------ fixes

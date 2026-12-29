@@ -5,6 +5,7 @@ import { MAX_ITEMS, QUESTION_TYPES, asType, boardKind, isBoard, looksAtPicture, 
 import { choiceFilled, choiceMediaOf, withChoiceMedia, withoutChoice } from '../../core/choices';
 import { Confirm } from '../../core/confirm';
 import { questionFiles } from '../../core/lesson-files';
+import { silentChoices } from '../../core/lesson-sound';
 import { MediaTrash } from '../../core/media-trash';
 import { Activity, ActivityKind, ChoiceMedia, MAX_CHOICES, MAX_PAIRS, MIN_CHOICES, MIN_PAIRS, MatchPair, uid } from '../../core/models';
 import { Processing } from '../../core/processing';
@@ -12,6 +13,7 @@ import { media } from '../../core/storage';
 import { MediaImage } from '../../shared/media-image';
 import { shrinkPicture } from '../../shared/picture';
 import { Recording, VoiceRecorder } from '../../shared/voice-recorder';
+import { NoSound } from './no-sound';
 import { QuestionFields } from './question-fields';
 
 /** Removing a question with something in it asks first; an empty one goes at once. */
@@ -32,7 +34,7 @@ export async function mayRemove(confirm: Confirm, a: Activity, n: number): Promi
  */
 @Component({
   selector: 'pl-question-cards',
-  imports: [FormsModule, MediaImage, QuestionFields, VoiceRecorder],
+  imports: [FormsModule, MediaImage, NoSound, QuestionFields, VoiceRecorder],
   template: `
     @for (a of questions(); track a.id; let i = $index, first = $first, last = $last) {
       @let multi = a.kind === 'multi';
@@ -120,16 +122,17 @@ export async function mayRemove(confirm: Confirm, a: Activity, n: number): Promi
                 @if (cm.pictureId) {
                   <span class="c-pic"><pl-media-image [mediaId]="cm.pictureId" [alt]="'Picture of choice ' + letters[j]" /><button type="button" (click)="removeChoicePicture(a.id, j)" [attr.aria-label]="'Remove the picture of choice ' + letters[j]">✕</button></span>
                 }
-                <input class="input" [ngModel]="c" (ngModelChange)="setChoice(a, j, $event)" [placeholder]="cm.pictureId || cm.audioId ? 'Words (optional)' : 'Choice ' + letters[j] + ', e.g. ' + ['pusa', 'aso', 'ibon', 'isda', 'bata', 'bola'][j]" maxlength="120" [attr.aria-label]="'Words of choice ' + letters[j]" />
+                <input class="input" [ngModel]="c" (ngModelChange)="setChoice(a, j, $event)" [placeholder]="cm.pictureId || cm.audioId || cm.sound ? 'Words (optional)' : 'Choice ' + letters[j] + ', e.g. ' + ['pusa', 'aso', 'ibon', 'isda', 'bata', 'bola'][j]" maxlength="120" [attr.aria-label]="'Words of choice ' + letters[j]" />
                 @if (!cm.pictureId) {
                   <label class="icon add-file" [title]="'Add a picture to choice ' + letters[j]"><input type="file" accept="image/*" class="sr-only" (change)="addPicture(a.id, 'choice', j, $event)" [attr.aria-label]="'Add a picture to choice ' + letters[j]" /><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="PICTURE" /></svg></label>
                 }
                 @if (!cm.audioId) {
-                  <button type="button" class="icon" (click)="soundOpen.set(soundOpen() === a.id + ':' + j ? '' : a.id + ':' + j)" [attr.aria-expanded]="soundOpen() === a.id + ':' + j" [title]="'Add a sound to choice ' + letters[j]" [attr.aria-label]="'Add a sound to choice ' + letters[j]"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" /></svg></button>
+                  <!-- Pressed, the choice is a sound: it can be recorded now, or later (a missing voice, not an empty choice). -->
+                  <button type="button" class="icon" [class.on]="cm.sound" [attr.aria-pressed]="!!cm.sound" (click)="setSound(a.id, j, !cm.sound)" [title]="cm.sound ? 'Choice ' + letters[j] + ' is a sound. Press to take it off.' : 'Add a sound to choice ' + letters[j]" [attr.aria-label]="'Choice ' + letters[j] + ' is a sound'"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" /></svg></button>
                 }
                 <button type="button" class="icon" (click)="removeChoice(a, j)" [disabled]="a.choices.length <= minChoices" [attr.aria-label]="'Remove choice ' + letters[j]">✕</button>
               </div>
-              @if (cm.audioId || soundOpen() === a.id + ':' + j) {
+              @if (cm.audioId || cm.sound) {
                 <div class="choice-sound">
                   <pl-voice-recorder [audioId]="cm.audioId" [label]="'Record choice ' + letters[j]" hint="The child taps the choice to hear it." (recorded)="onChoiceRecorded(a.id, j, $event)" (removed)="onChoiceRecordingRemoved(a.id, j)" />
                 </div>
@@ -137,6 +140,9 @@ export async function mayRemove(confirm: Confirm, a: Activity, n: number): Promi
             }
             @if (a.choices.length < (multi ? maxItems : maxChoices)) { <button type="button" class="link" (click)="addChoice(a)">+ Add choice {{ letters[a.choices.length] }}</button> }
           </fieldset>
+          @if (canBeSilent() && silentChoices(a).length) {
+            <pl-no-sound [on]="a.voice === 'none'" what="question" [choices]="true" (changed)="noSound.emit({ id: a.id, on: $event })" />
+          }
         }
         @if (error(); as e) { @if (e.id === a.id) { <p class="error-text" role="alert">{{ e.text }}</p> } }
         @if (a.hint !== undefined) {
@@ -180,6 +186,7 @@ export async function mayRemove(confirm: Confirm, a: Activity, n: number): Promi
       background: var(--white); color: var(--ink); font-size: 14px; cursor: pointer;
       &:disabled { opacity: .35; cursor: not-allowed; }
       &.danger:hover:not(:disabled) { color: var(--red); border-color: #e9c3bb; }
+      &.on { background: var(--accent-tint); border-color: var(--accent); color: var(--accent); }
       svg path { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
     }
     .add-file:hover { border-color: var(--teal); color: var(--teal); }
@@ -214,9 +221,13 @@ export class QuestionCards {
   readonly landed = input<string | null>(null);
   /** The last question cannot be removed (an activity inside a part is removed with its page). */
   readonly keepOne = input(false);
+  /** Each question can be published without sound (those at the end of the lesson; inside a part, the page is). */
+  readonly canBeSilent = input(false);
   readonly changed = output<Activity[]>();
   /** Something was removed or changed at once (after `changed`): the editor shows the message with Undo. */
   readonly removed = output<string>();
+  /** "Publish without sound" was turned on or off for a question. */
+  readonly noSound = output<{ id: string; on: boolean }>();
 
   private readonly processing = inject(Processing);
   private readonly confirm = inject(Confirm);
@@ -233,9 +244,8 @@ export class QuestionCards {
   readonly isBoard = isBoard;
   readonly looksAtPicture = looksAtPicture;
   readonly choiceMediaOf = choiceMediaOf;
+  readonly silentChoices = silentChoices;
   readonly PICTURE = 'M3.5 5.5h17v13h-17zM4 16.5l4.5-4 4 3.5 3-2.5 4.5 3.5M9 10.2a1.4 1.4 0 1 1-2.8 0 1.4 1.4 0 0 1 2.8 0z';
-  /** The choice whose sound is about to be recorded ("question id:choice"). */
-  readonly soundOpen = signal('');
   /** A picture could not be used: which question, and why. */
   readonly error = signal<{ id: string; text: string } | null>(null);
 
@@ -351,7 +361,6 @@ export class QuestionCards {
 
   removeChoice(a: Activity, j: number): void {
     if (a.choices.length <= MIN_CHOICES) return;
-    this.soundOpen.set('');
     const change: Partial<Activity> = { choices: a.choices.filter((_, i) => i !== j), choiceMedia: withoutChoice(a, j) };
     if (a.kind === 'multi') {
       change.answers = (a.answers ?? []).filter((x) => x !== j).map((x) => (x > j ? x - 1 : x));
@@ -370,13 +379,20 @@ export class QuestionCards {
     this.removed.emit(`Picture of choice ${this.letters[j]} removed.`);
   }
 
-  onChoiceRecorded(id: string, j: number, rec: Recording): void {
-    this.setChoiceMedia(id, j, rec);
-    this.soundOpen.set('');
+  /** The choice is a sound (recorded now or later), or no longer one. */
+  setSound(id: string, j: number, on: boolean): void {
+    this.setChoiceMedia(id, j, { sound: on ? true : undefined });
   }
 
+  /** With a recording, the question is no longer published without sound. */
+  onChoiceRecorded(id: string, j: number, rec: Recording): void {
+    const a = this.now(id);
+    if (a) this.without(a, { choiceMedia: withChoiceMedia(a, j, rec), auto: false, voice: undefined });
+  }
+
+  /** The choice stays a sound, to be recorded again; its speaker button takes that off. */
   onChoiceRecordingRemoved(id: string, j: number): void {
-    this.setChoiceMedia(id, j, { audioId: undefined, audioBytes: undefined, audioSeconds: undefined });
+    this.setChoiceMedia(id, j, { audioId: undefined, audioBytes: undefined, audioSeconds: undefined, sound: true });
     this.removed.emit('Recording deleted.');
   }
 

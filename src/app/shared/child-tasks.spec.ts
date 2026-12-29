@@ -147,6 +147,31 @@ describe('a Speaking Task', () => {
   });
 });
 
+describe('a line the teacher has not recorded', () => {
+  const note = (p: ReturnType<typeof play>) => p.root.querySelector('pl-voice-note')?.textContent?.trim() ?? null;
+
+  it('a Speaking Task has a note in place of Listen first, on that level only', () => {
+    const p = play({ ...newFormatSet('speak', true), items: [item({ who: 'Level 1', audioId: 'aud_1' }), item({ n: 2, who: 'Level 2' })] }, { english: true });
+    const listen = () => !!p.root.querySelector('.story .lis');
+    expect([listen(), note(p)]).toEqual([true, null]);
+    p.tap('Level 2');
+    expect(listen()).toBe(false);
+    expect(note(p)).toBe('The app has no voice recording for this yet. Please read the text on the screen for now.');
+    p.f.componentRef.setInput('noSound', true);
+    p.f.detectChanges();
+    expect(note(p)).toBe('This part has no voice recording. Please read the text on the screen.');
+  });
+
+  it('a Role-Play has it before the child chooses who to be', () => {
+    const p = play({ ...newFormatSet('role'), items: [item({ who: 'Maya' }), item({ n: 2, who: 'Leo' })] });
+    expect(note(p)).toContain('Wala pang naka-record na boses');
+    p.tap('TULOY');
+    expect(note(p)).toBeNull();
+    // Nobody recorded the others' lines, so the phone does not promise to say them.
+    expect(p.root.textContent).toContain('Pumili ng isa. Basahin ang sinasabi ng iba.');
+  });
+});
+
 describe('a Role-Play', () => {
   it('is heard whole, then the child chooses who to be and says those lines', () => {
     const set = { ...newFormatSet('role', true), items: [item({ who: 'Maya', prompt: 'Hey Leo!' }), item({ n: 2, who: 'Leo', prompt: 'Oh, hey Maya!' }), item({ n: 3, who: 'maya', prompt: 'See you!' })] };

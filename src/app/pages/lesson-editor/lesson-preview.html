@@ -190,13 +190,14 @@
                 } @else {
                   <p class="sg-empty">{{ t('Wala pang awit sa pahinang ito.', 'No song on this page yet.') }}</p>
                 }
-                <!-- The teacher's singing, as on the phone: Ulitin, Kantahin / Ihinto, Mabagal. -->
+                <!-- The teacher's singing, as on the phone: Ulitin, Kantahin / Ihinto, Mabagal; a note while there is none. -->
+                @if (p.audioId) {
                 <div class="rd-ctrl">
-                  <button type="button" class="rc" (click)="replay()" [disabled]="!p.audioId">
+                  <button type="button" class="rc" (click)="replay()">
                     <span class="disc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v4h4" /></svg></span>
                     <span>{{ t('Ulitin', 'Replay') }}</span>
                   </button>
-                  <button type="button" class="rc big" (click)="listen()" [disabled]="!p.audioId" [attr.aria-label]="p.audioId ? null : t('Wala pang boses ang awit na ito', 'This song has no voice yet')">
+                  <button type="button" class="rc big" (click)="listen()">
                     <span class="disc">
                       @if (playing() === 'page') {
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.5v13M15.5 5.5v13" /></svg>
@@ -204,13 +205,16 @@
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M8 5.5l11 6.5-11 6.5z" /></svg>
                       }
                     </span>
-                    <span>{{ !p.audioId ? t('Wala pang boses', 'No voice yet') : playing() === 'page' ? t('Ihinto', 'Pause') : t('Kantahin', 'Sing') }}</span>
+                    <span>{{ playing() === 'page' ? t('Ihinto', 'Pause') : t('Kantahin', 'Sing') }}</span>
                   </button>
-                  <button type="button" class="rc" [class.on]="slow()" (click)="toggleSlow()" [disabled]="!p.audioId" [attr.aria-pressed]="slow()">
+                  <button type="button" class="rc" [class.on]="slow()" (click)="toggleSlow()" [attr.aria-pressed]="slow()">
                     <span class="disc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 1 1-6 2.5" stroke-dasharray="2.4 2.6" /><path class="fill" d="M10 8.5l5.5 3.5-5.5 3.5z" /></svg></span>
                     <span>{{ slow() ? 'Normal' : t('Mabagal', 'Slower') }}</span>
                   </button>
                 </div>
+                } @else {
+                  <pl-voice-note [kind]="p.voice === 'none' ? 'never' : 'later'" [english]="english()" />
+                }
               </div>
               <div class="foot">
                 @if (canBack()) { <ng-container [ngTemplateOutlet]="balik" /> }
@@ -227,6 +231,7 @@
                     [block]="s"
                     [english]="english()"
                     [saved]="ownDone()[p.id] ?? null"
+                    [noSound]="p.voice === 'none'"
                     [canBack]="canBack()"
                     (back)="back()"
                     (doneIn)="onOwnDone(p, $event)"
@@ -251,6 +256,7 @@
                     [block]="s"
                     [english]="english()"
                     [saved]="p.id in paperDone()"
+                    [noSound]="p.voice === 'none'"
                     [canBack]="canBack()"
                     (back)="back()"
                     (doneIn)="onPaperDone(p, $event)"
@@ -263,6 +269,7 @@
                     [english]="english()"
                     [timed]="!!p.section && !!lesson().partTimers?.[p.section.trim()]"
                     [readyTimer]="startCardTimer()"
+                    [noSound]="p.voice === 'none'"
                     (begin)="markReady()"
                     [saved]="setProgress()[p.id] ?? null"
                     [canBack]="canBack()"
@@ -364,13 +371,14 @@
                   </div>
                 }
                 <!-- The teacher's voice, as on the phone: Ulitin (from the start), Makinig / Ihinto, Mabagal (slower).
-                     A page not recorded yet says so under the middle button, in the same small words as the others. -->
+                     A page with no recording has a note in their place, so nothing on it does nothing. -->
+                @if (p.audioId) {
                 <div class="rd-ctrl">
-                  <button type="button" class="rc" (click)="replay()" [disabled]="!p.audioId">
+                  <button type="button" class="rc" (click)="replay()">
                     <span class="disc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v4h4" /></svg></span>
                     <span>{{ t('Ulitin', 'Replay') }}</span>
                   </button>
-                  <button type="button" class="rc big" (click)="listen()" [disabled]="!p.audioId" [attr.aria-label]="p.audioId ? null : t('Wala pang boses ang pahinang ito', 'This page has no voice yet')">
+                  <button type="button" class="rc big" (click)="listen()">
                     <span class="disc">
                       @if (playing() === 'page') {
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.5v13M15.5 5.5v13" /></svg>
@@ -378,13 +386,16 @@
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M8 5.5l11 6.5-11 6.5z" /></svg>
                       }
                     </span>
-                    <span>{{ !p.audioId ? t('Wala pang boses', 'No voice yet') : playing() === 'page' ? t('Ihinto', 'Pause') : t('Makinig', 'Listen') }}</span>
+                    <span>{{ playing() === 'page' ? t('Ihinto', 'Pause') : t('Makinig', 'Listen') }}</span>
                   </button>
-                  <button type="button" class="rc" [class.on]="slow()" (click)="toggleSlow()" [disabled]="!p.audioId" [attr.aria-pressed]="slow()">
+                  <button type="button" class="rc" [class.on]="slow()" (click)="toggleSlow()" [attr.aria-pressed]="slow()">
                     <span class="disc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 1 1-6 2.5" stroke-dasharray="2.4 2.6" /><path class="fill" d="M10 8.5l5.5 3.5-5.5 3.5z" /></svg></span>
                     <span>{{ slow() ? 'Normal' : t('Mabagal', 'Slower') }}</span>
                   </button>
                 </div>
+                } @else {
+                  <pl-voice-note [kind]="p.voice === 'none' ? 'never' : 'later'" [english]="english()" />
+                }
               </div>
               <div class="foot">
                 @if (canBack()) { <ng-container [ngTemplateOutlet]="balik" /> }
@@ -411,6 +422,7 @@
                   </div>
                 </div>
                 @if (looksAtPicture(a) && a.pictureId) { <div class="q-look" [style.aspect-ratio]="a.pictureRatio || 1.5"><pl-media-image [mediaId]="a.pictureId" alt="" /></div> }
+                @if (unheard().length) { <pl-voice-note kind="choices" [english]="english()" /> }
                 @if ((partSet() || isCheckpoint()) && a.kind && a.kind !== 'choice') { <p class="q-how">{{ howTo(a) }}</p> }
                 @if (isBoard(a)) {
                   <pl-question-board [a]="a" [answer]="board()" [feedback]="feedback()" [locked]="!!moment() || feedback() === 'good' || feedback() === 'reveal'" [english]="english()" (changed)="onBoard(a, $event)" (said)="sayChoice($event)" />
@@ -439,19 +451,26 @@
                 <div class="choices" [class.wide]="wideChoices() || a.kind === 'truefalse'" [class.tf]="a.kind === 'truefalse'">
                   @for (c of a.choices; track $index; let i = $index) {
                     @let cm = choiceMediaOf(a, i);
-                    <button type="button" class="choice" [class]="choiceState(i)" [class.rich]="cm.pictureId || cm.audioId" (click)="pick(i)" [attr.aria-pressed]="picked() === i" [attr.aria-label]="c ? null : t('Sagot ', 'Answer ') + letters[i]">
+                    @let quiet = unheard().includes(i);
+                    <button type="button" class="choice" [class]="choiceState(i)" [class.rich]="cm.pictureId || cm.audioId || quiet" [disabled]="quiet" (click)="pick(i)" [attr.aria-pressed]="picked() === i" [attr.aria-label]="c ? null : t('Sagot ', 'Answer ') + letters[i] + (quiet ? t(', walang recording', ', no recording') : '')">
                       @if (a.kind === 'truefalse') { <b>{{ i === 0 ? '✓' : '✕' }}</b> } @else { <b>{{ letters[i] }}</b> }
                       @if (cm.pictureId) { <i class="c-pic"><pl-media-image [mediaId]="cm.pictureId" alt="" /></i> }
                       @if (cm.audioId) { <i class="c-snd" [class.small]="!!cm.pictureId" [class.on]="playing() === 'choice' && picked() === i"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg></i> }
-                      @if (c || !(cm.pictureId || cm.audioId)) { <span>{{ c || '…' }}</span> }
+                      @if (quiet) { <i class="c-snd off"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" /><path d="M16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" /></svg></i> }
+                      @if (c || !(cm.pictureId || cm.audioId || quiet)) { <span>{{ c || '…' }}</span> }
                     </button>
                   }
                 </div>
                 }
               </div>
               <div class="foot" [class.wait]="!!moment()" [attr.inert]="moment() ? '' : null">
-@if (canBack()) { <ng-container [ngTemplateOutlet]="balik" /> }
-                <button type="button" class="cta" (click)="check()" [disabled]="picked() === null || (feedback() !== null && !moment())">{{ t('SURIIN', 'CHECK') }}</button>
+                @if (canBack()) { <ng-container [ngTemplateOutlet]="balik" /> }
+                @if (unheard().length) {
+                  <!-- Not counted: the child goes on at once. -->
+                  <button type="button" class="cta" (click)="next()">{{ t('TULOY', 'CONTINUE') }}</button>
+                } @else {
+                  <button type="button" class="cta" (click)="check()" [disabled]="picked() === null || (feedback() !== null && !moment())">{{ t('SURIIN', 'CHECK') }}</button>
+                }
               </div>
               @if (flying()) { <pl-guide-moment [plan]="moment()!" /> }
 

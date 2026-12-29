@@ -1104,7 +1104,7 @@ export class BlockEditor {
       case 'paragraph':
         return 'Read the text aloud (optional)';
       case 'hear':
-        return 'Record the number (optional)';
+        return 'Record the number for the child to hear';
       case 'story':
       case 'nine':
       case 'addsticks':

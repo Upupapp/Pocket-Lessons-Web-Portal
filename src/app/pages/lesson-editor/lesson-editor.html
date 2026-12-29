@@ -69,7 +69,7 @@
         <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5l12 7.5-12 7.5z" fill="currentColor" /></svg>
         Play from start
       </button>
-      <button type="button" class="btn btn-primary btn-sm" (click)="publishNow($event)" [disabled]="publishState() === 'published'">{{ publishLabel() }}</button>
+      <button type="button" class="btn btn-primary btn-sm" (click)="askPublish()" [disabled]="publishState() === 'published'">{{ publishLabel() }}</button>
       <!-- Phones: Pages, Phone, Play from start, Undo and Redo move into this sheet, so the top bar is one row. -->
       <pl-top-more
         [status]="stateText() + (noClass(l) ? ' · No class' : '') + (savedText() ? ' · ' + savedText() : '')"
@@ -149,9 +149,9 @@
             @for (p of l.pages.slice(pt.from, pt.to + 1); track p.id; let j = $index) {
               <li>
                 @let scale = shownScale(p);
-                <button type="button" class="olp-page" [class.on]="p === current()" [class.land]="landed() === p.id" (click)="select(p.id)" [attr.aria-current]="p === current() ? 'page' : null" [attr.aria-label]="'Page ' + (pt.from + j + 1) + ', ' + kindName(p) + (scale < 100 ? ', text ' + scale + '%' : '') + (pageLine(p) ? ': ' + pageLine(p) : '') + (needsWork().has('pg-' + p.id) ? ' (something is still missing)' : '')">
+                <button type="button" class="olp-page" [class.on]="p === current()" [class.land]="landed() === p.id" (click)="select(p.id)" [attr.aria-current]="p === current() ? 'page' : null" [attr.aria-label]="'Page ' + (pt.from + j + 1) + ', ' + kindName(p) + (scale < 100 ? ', text ' + scale + '%' : '') + (silentPages().get(p.id)?.marked ? ', without sound' : '') + (pageLine(p) ? ': ' + pageLine(p) : '') + (needsWork().has('pg-' + p.id) ? ' (something is still missing)' : '')">
                   <span class="pg-no" aria-hidden="true">{{ pt.from + j + 1 }}</span>
-                  <span class="pg-text"><b>{{ kindName(p) }}@if (scale < 100) {<span class="pg-size" title="Text size on the child's phone"> · {{ scale }}%</span>}</b><small>{{ pageLine(p) }}</small></span>
+                  <span class="pg-text"><b>{{ kindName(p) }}@if (scale < 100) {<span class="pg-size" title="Text size on the child's phone"> · {{ scale }}%</span>}@if (silentPages().get(p.id)?.marked) {<svg class="pg-quiet" width="14" height="14" viewBox="0 0 24 24" role="img" aria-label="Published without sound"><title>Published without sound</title><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM16 9.5l5 5M21 9.5l-5 5" /></svg>}</b><small>{{ pageLine(p) }}</small></span>
                   @if (needsWork().has('pg-' + p.id)) { <i class="dot" title="Something is still missing on this page"></i> }
                 </button>
               </li>
@@ -193,7 +193,7 @@
         }
         <div id="sec-acts" class="acts">
           @if (l.activities.length) {
-            <pl-question-cards [questions]="l.activities" [language]="l.language" [landed]="landed()" (changed)="patch({ activities: $event })" (removed)="onItemRemoved($event)" />
+            <pl-question-cards [questions]="l.activities" [language]="l.language" [landed]="landed()" [canBeSilent]="true" (changed)="patch({ activities: $event })" (noSound)="setNoSound([$event.id], $event.on)" (removed)="onItemRemoved($event)" />
           } @else {
             <p class="small muted none">No questions yet. Add one with Tap Question on the Activities tab, or below.</p>
           }
@@ -260,6 +260,10 @@
               <!-- One block editor per page: what it shows for a page (the answer-type notice, an open menu) stays with that page. -->
               @for (pk of [p.id]; track pk) {
                 <pl-block-editor [blocks]="p.blocks!" [language]="l.language" [partNames]="namedParts()" [landed]="landed()" [landing]="landBlock()?.page === p.id ? landBlock()!.index : null" [addMenu]="false" (changed)="patchBlocks(i, $event)" (removed)="onItemRemoved($event)" (previewSet)="previewActivity(i)" (previewAffirm)="previewAffirmation(i)" />
+              }
+              @if (currentSilence(); as sp) {
+                <!-- Hear and Find, a Speaking Task, a Role-Play, or choices that are sounds, with something not recorded yet. -->
+                <pl-no-sound class="after" [on]="sp.marked" what="activity" [choices]="setOf(p)?.kind === 'quiz'" [part]="partSwitch()" (changed)="setNoSound([p.id], $event)" (partChanged)="setNoSound(partSilence()!.ids, $event)" />
               }
               @if (readsPicture(p)) {
                 <!-- Picture Reading: the picture the child looks at. -->
@@ -367,6 +371,9 @@
                     (removed)="onRecordingRemoved(i)"
                   />
                 </div>
+                @if (currentSilence(); as sp) {
+                  <pl-no-sound [on]="sp.marked" [what]="p.song ? 'song' : 'page'" [part]="partSwitch()" (changed)="setNoSound([p.id], $event)" (partChanged)="setNoSound(partSilence()!.ids, $event)" />
+                }
                 @if (p.text.trim()) {
                   <!-- Word timing: the phone lights up each word exactly with the teacher's voice. -->
                   <div class="timing-row" [class.set]="!!p.timings">
@@ -723,21 +730,46 @@
   }
 
   @if (publishOpen()) {
-    <!-- Before publishing: who gets it, the day it is for with each class's minutes, and what is left for later. -->
+    <!-- Before publishing: what is still needed (filled in here), the parts with no recording, what is left for later, and
+         the day it is for with each class's minutes. -->
     <pl-form-dialog #publishDlg [title]="publishTitle()" [lead]="publishLead()" (closed)="publishOpen.set(false)">
-      @if (skipList().length) {
+      @if (needsShown()) {
+        <pl-publish-needs
+          [asks]="asks()"
+          [source]="l.storySource ?? ''"
+          [subject]="l.subject"
+          [picked]="l.classIds ?? []"
+          [others]="otherNeeds()"
+          (sourceChange)="patch({ storySource: $event })"
+          (subjectChange)="setSubject($event)"
+          (pickedChange)="place({ classIds: $event })"
+          (ask)="askOpen.set(true)"
+          (show)="showNeed($event)"
+        />
+      }
+      @if (silent().length) {
+        <pl-silent-list [parts]="silent()" (changed)="setNoSound($event.ids, $event.on)" />
+      }
+      @if (laterList().length) {
         <ul class="skip-list">
-          @for (s of skipList(); track s.key) {
+          @for (s of laterList(); track s.key) {
             <li><strong>{{ s.key === 'day' ? 'More than 45 minutes that day' : s.label }}</strong>@if (s.count > 1) { · {{ s.count }} }<span>{{ s.effect }}</span></li>
           }
         </ul>
       }
-      <pl-day-field class="day-part" [lesson]="l" [day]="publishDay()" (dayChange)="publishDay.set($event)" />
+      @if ((l.classIds ?? []).length) {
+        <pl-day-field class="day-part" [lesson]="l" [day]="publishDay()" (dayChange)="publishDay.set($event)" />
+      }
       <div class="dlg-actions">
+        @if (neededText(); as need) { <p class="still" id="pub-need" aria-live="polite">Still needed: {{ need }}</p> }
         <button type="button" class="btn btn-ghost" (click)="publishDlg.close()">Not yet</button>
-        <button type="button" class="btn btn-primary" (click)="publish($event)">{{ publishAction() }}</button>
+        <button type="button" class="btn btn-primary" (click)="publish($event)" [disabled]="requiredMissing() > 0" [attr.aria-describedby]="requiredMissing() ? 'pub-need' : null">{{ publishAction() }}</button>
       </div>
     </pl-form-dialog>
+  }
+
+  @if (unitOpen()) {
+    <pl-publish-unit [title]="unit()?.title ?? 'this unit'" [lessons]="path()" (publish)="publishUnit($event)" (open)="openPart($event)" (ask)="askOpen.set(true)" (closed)="unitOpen.set(false)" />
   }
 
   @if (shortcutsOpen()) {
@@ -787,10 +819,11 @@
     (fix)="fix($event)"
     (fixOne)="computerVoice($event)"
     (fixAll)="computerVoiceAll()"
+    (noSound)="setNoSound($event, true)"
     (openLesson)="openOtherLesson($event)"
     (publish)="askPublish()"
     (publishAnyway)="askPublish()"
-    (publishUnit)="publishUnit()"
+    (publishUnit)="askPublishUnit()"
     (undo)="undo()"
   />
 

@@ -14,6 +14,7 @@ interface Toast {
   id: number;
   title: string;
   detail?: string;
+  warn?: boolean;
 }
 
 const EXPO_OUT = 'cubic-bezier(.16, 1, .3, 1)';
@@ -34,6 +35,8 @@ const TOAST_EDGE = 16;
 const TOAST_H = 64;
 /** How long the message stays (paused while the pointer or keyboard focus is on it). */
 const TOAST_MS = 4500;
+/** A message that not everything was done says why, so it stays longer. */
+const TOAST_WARN_MS = 12000;
 const CIRC = 2 * Math.PI * 50;
 
 /** 18 thin rays, like the intro's sunburst, centred in a 100 × 100 box. */
@@ -84,6 +87,7 @@ function readSource(el: Element): Source | null {
         [class.compact]="!steps().length"
         [class.in]="entered()"
         [class.ok]="phase() === 'done'"
+        [class.part]="phase() === 'done' && warn()"
         [class.err]="phase() === 'error'"
         [style.--pt]="pace()"
       >
@@ -120,7 +124,7 @@ function readSource(el: Element): Source | null {
             </svg>
             <img class="logo" src="brand/logo-icon.svg" alt="" width="62" height="70" />
             <span class="badge ok-badge">
-              <svg width="16" height="16" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              <svg width="16" height="16" viewBox="0 0 24 24"><path [attr.d]="warn() ? 'M12 5v8.5M12 18.5h.01' : 'M5 12.5l4.5 4.5L19 7.5'" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
             </span>
             <span class="badge bad-badge">!</span>
           </div>
@@ -158,6 +162,8 @@ function readSource(el: Element): Source | null {
               <button type="button" class="btn btn-ghost" (click)="answer(false)">Close</button>
               <button #retryBtn type="button" class="btn btn-primary" (click)="answer(true)">Try again</button>
             </div>
+          } @else if (phase() === 'done' && warn()) {
+            <p class="foot slow">Not everything is done yet.</p>
           } @else if (phase() === 'done') {
             <p class="foot"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg>All done</p>
           } @else if (slow()) {
@@ -180,13 +186,14 @@ function readSource(el: Element): Source | null {
         role="status"
         [class.out]="toastOut()"
         [class.hold]="held()"
+        [class.warn]="m.warn"
         (mouseenter)="hold(true)"
         (mouseleave)="hold(false)"
         (focusin)="hold(true)"
         (focusout)="hold(false)"
       >
         <span class="t-ok" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          <svg width="18" height="18" viewBox="0 0 24 24"><path [attr.d]="m.warn ? 'M12 5v8.5M12 18.5h.01' : 'M5 12.5l4.5 4.5L19 7.5'" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
         </span>
         <span class="t-tx"><b>{{ m.title }}</b>@if (m.detail) {<span>{{ m.detail }}</span>}</span>
         <button type="button" class="t-x" aria-label="Dismiss" (click)="dismiss()">
@@ -244,6 +251,7 @@ function readSource(el: Element): Source | null {
       color: #fff; font: 800 15px var(--font); box-shadow: 0 4px 10px rgba(14, 63, 54, .3); transform: scale(0);
     }
     .ok-badge { background: #146b60; }
+    .part .ok-badge { background: #a35f00; }
     .bad-badge { background: #b4412f; }
     .ok .ok-badge, .err .bad-badge { transform: none; animation: pop .45s cubic-bezier(.34, 1.56, .64, 1) both; }
     .pulse { left: 0; top: 0; width: 112px; height: 112px; border-radius: 50%; border: 2px solid #146b60; opacity: 0; }
@@ -319,6 +327,11 @@ function readSource(el: Element): Source | null {
     .t-timer { position: absolute; left: 14px; right: 14px; bottom: 0; height: 3px; border-radius: 3px; background: #edf5f0; overflow: hidden; }
     .t-timer i { display: block; height: 100%; background: #146b60; transform-origin: left; animation: timer 4.5s linear forwards; }
     .toast.hold .t-timer i { animation-play-state: paused; }
+    /* Only some of it was done: amber, the reason in full, and time to read it. */
+    .toast.warn .t-ok { background: #a35f00; }
+    .toast.warn .t-tx span { white-space: normal; overflow-wrap: anywhere; color: #2c3833; }
+    .toast.warn .t-timer { background: #fbf3dc; }
+    .toast.warn .t-timer i { background: #c98a1e; animation-duration: 12s; }
 
     @keyframes fade-in { from { opacity: 0; } }
     @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
@@ -371,6 +384,8 @@ export class ProcessingOverlay implements ProcessingHost {
   readonly entered = signal(false);
   readonly slow = signal(false);
   readonly errorText = signal('');
+  /** It ended with only some of it done. */
+  readonly warn = signal(false);
   readonly announce = signal('');
   readonly source = signal<Source | null>(null);
   readonly toasts = signal<Toast[]>([]);
@@ -379,7 +394,7 @@ export class ProcessingOverlay implements ProcessingHost {
   readonly held = signal(false);
   readonly chip = computed(() => {
     if (this.phase() === 'error') return { tone: 'bad', text: 'Not finished' };
-    if (this.phase() === 'done') return { tone: 'on', text: 'Done' };
+    if (this.phase() === 'done') return this.warn() ? { tone: 'slow', text: 'Partly done' } : { tone: 'on', text: 'Done' };
     if (this.slow()) return { tone: 'slow', text: 'Slow connection' };
     return apiMode ? { tone: 'on', text: 'Connected' } : { tone: 'local', text: 'This browser' };
   });
@@ -506,6 +521,7 @@ export class ProcessingOverlay implements ProcessingHost {
     this.entered.set(false);
     this.slow.set(false);
     this.errorText.set('');
+    this.warn.set(false);
     this.setTitle(o.title);
     this.detail.set(o.detail ?? '');
     this.steps.set(steps.map((s) => s.label));
@@ -550,6 +566,7 @@ export class ProcessingOverlay implements ProcessingHost {
     clearTimeout(this.slowTimer);
     this.slow.set(false);
     this.phase.set('done');
+    this.warn.set(!!done.warn);
     this.setTitle(done.title);
     if (done.detail) this.detail.set(done.detail);
     this.announce.set(done.title);
@@ -633,8 +650,8 @@ export class ProcessingOverlay implements ProcessingHost {
     await shrink.finished.catch(() => undefined);
     this.toastOut.set(false);
     this.held.set(false);
-    this.toasts.set([{ id: ++this.toastSeq, title: done.title, detail: done.detail }]);
-    this.toastLeft = TOAST_MS;
+    this.toasts.set([{ id: ++this.toastSeq, title: done.title, detail: done.detail, warn: done.warn }]);
+    this.toastLeft = done.warn ? TOAST_WARN_MS : TOAST_MS;
     this.countDown();
     await nextFrame();
     this.finish();

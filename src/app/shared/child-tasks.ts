@@ -6,6 +6,7 @@ import { clock } from '../core/part-timers';
 import { CHILD_STYLES } from './child-styles';
 import { Guide, GuidePose } from './guide';
 import { LetterKeys } from './letter-keys';
+import { VoiceNote } from './voice-note';
 import { VoicePlayer } from './voice-player';
 
 /** A Role-Play: hear it whole, choose who to be, say the lines, then say how it went. */
@@ -19,7 +20,7 @@ type RoleStep = 'listen' | 'choose' | 'play' | 'check';
  */
 @Component({
   selector: 'pl-child-tasks',
-  imports: [Guide, LetterKeys, NgTemplateOutlet],
+  imports: [Guide, LetterKeys, NgTemplateOutlet, VoiceNote],
   template: `
     @let s = block();
     @let it = item();
@@ -80,7 +81,7 @@ type RoleStep = 'listen' | 'choose' | 'play' | 'check';
             </div>
           }
           <div class="card story big">
-            @if (it.audioId) { <button type="button" class="lis" [class.on]="voice.playing() === it.audioId" (click)="voice.toggle(it.audioId)"><ng-container [ngTemplateOutlet]="playIcon" />{{ tr('Listen first', 'Pakinggan muna') }}</button> }
+            @if (it.audioId) { <button type="button" class="lis" [class.on]="voice.playing() === it.audioId" (click)="voice.toggle(it.audioId)"><ng-container [ngTemplateOutlet]="playIcon" />{{ tr('Listen first', 'Pakinggan muna') }}</button> } @else { <ng-container [ngTemplateOutlet]="note" /> }
             <p>{{ it.prompt || '…' }}</p>
           </div>
           @if (!done()) { <ng-container [ngTemplateOutlet]="record" /> }
@@ -93,6 +94,7 @@ type RoleStep = 'listen' | 'choose' | 'play' | 'check';
             </div>
           } @else {
             @if (step() === 'listen' && withVoice()) { <button type="button" class="lis" [class.on]="!!voice.playing()" (click)="hearAll()"><ng-container [ngTemplateOutlet]="playIcon" />{{ voice.playing() ? tr('Stop', 'Ihinto') : tr('Listen to all of it', 'Pakinggan ang buong usapan') }}</button> }
+            @if (step() === 'listen' && unheard()) { <ng-container [ngTemplateOutlet]="note" /> }
             @for (l of lines(); track $index; let i = $index) {
               <p class="say-b line" [class.me]="isMe(l.who)" [class.now]="i === lit()" [attr.data-i]="i"><i [attr.data-p]="personOf(l.who) % 4" aria-hidden="true">{{ first(l.who) }}</i><span><small>{{ isMe(l.who) ? tr('You', 'Ikaw') + ' · ' + nameOf(l.who) : nameOf(l.who) }}</small>{{ l.prompt }}</span></p>
             }
@@ -141,6 +143,7 @@ type RoleStep = 'listen' | 'choose' | 'play' | 'check';
         }
       </div>
     </ng-template>
+    <ng-template #note><pl-voice-note [kind]="noSound() ? 'never' : 'later'" [english]="english()" /></ng-template>
     <ng-template #playIcon><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" /></svg></ng-template>
     <ng-template #micIcon><svg class="mic-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a3 3 0 0 1 3 3V12a3 3 0 0 1-6 0V6.5a3 3 0 0 1 3-3zM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7" /></svg></ng-template>
   `,
@@ -205,6 +208,8 @@ type RoleStep = 'listen' | 'choose' | 'play' | 'check';
 export class ChildTasks implements OnInit {
   readonly block = input.required<SetBlock>();
   readonly english = input(false);
+  /** The teacher publishes this page without sound: the note about it says so. */
+  readonly noSound = input(false);
   /** Done before: it opens as the child left it. */
   readonly saved = input<OwnEntry[] | null>(null);
   readonly canBack = input(false);
@@ -237,7 +242,9 @@ export class ChildTasks implements OnInit {
     if (this.kind() !== 'role') return this.block().instruction;
     switch (this.step()) {
       case 'choose':
-        return this.tr('Choose one. The phone says the others.', 'Pumili ng isa. Sasabihin ng phone ang iba.');
+        return this.withVoice()
+          ? this.tr('Choose one. The phone says the others.', 'Pumili ng isa. Sasabihin ng phone ang iba.')
+          : this.tr('Choose one. Read what the others say.', 'Pumili ng isa. Basahin ang sinasabi ng iba.');
       case 'play': {
         const now = this.lines().at(-1);
         if (this.isMe(now?.who)) return this.tr('Your turn! Say it out loud.', 'Ikaw na! Sabihin nang malakas.');
@@ -475,6 +482,8 @@ export class ChildTasks implements OnInit {
   readonly me = signal('');
   readonly people = computed(() => roles(this.block().items));
   readonly withVoice = computed(() => this.block().items.some((it) => it.audioId));
+  /** A line has no recording: the child reads it. */
+  readonly unheard = computed(() => this.block().items.some((it) => !it.audioId));
   /** The line being said, while the child hears or plays the conversation. */
   readonly lineAt = signal(-1);
   readonly lit = computed(() => (this.step() === 'play' || (this.step() === 'listen' && this.voice.playing()) ? this.lineAt() : -1));

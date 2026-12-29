@@ -18,7 +18,8 @@ export type PublishState = 'ready' | 'anyway' | 'blocked' | 'published';
  * The lesson editor's "What's missing" list, opened from the button beside the ribbon's tabs.
  * It shows in the middle of the page over a dimmed background (a modal dialog in the browser's top layer) and lists
  * each missing part: "Show me" closes the list and goes to the exact part, "Fix it" fixes what can be fixed in one
- * tap, and the list ends with Publish, or Publish anyway when only parts that can be finished later remain.
+ * tap, and a part with no recording can be published without sound. The list ends with Publish, or Publish anyway when
+ * only parts that can be finished later remain; the publish window asks for the story source and the classes itself.
  * Esc, the ✕ or a click on the dimmed page closes it.
  */
 @Component({
@@ -76,7 +77,10 @@ export type PublishState = 'ready' | 'anyway' | 'blocked' | 'published';
                   </div>
                   @if (c.key === 'voice') {
                     <div class="group-actions">
-                      <button type="button" class="btn btn-primary btn-sm" (click)="doFix(c.items[0])">Record all reading pages ({{ c.items.length }})</button>
+                      @if (reading(c.items); as r) {
+                        <button type="button" class="btn btn-primary btn-sm" (click)="doFix(r.first)">Record all reading pages ({{ r.count }})</button>
+                      }
+                      <button type="button" class="btn btn-ghost btn-sm" (click)="noSound.emit(idsOf(c.items))">{{ c.items.length > 1 ? 'Publish all ' + c.items.length + ' without sound' : 'Publish it without sound' }}</button>
                       @if (computerVoice()) {
                         <button type="button" class="btn btn-ghost btn-sm" (click)="fixAll.emit('computer-voice')">Computer voice for now</button>
                       } @else {
@@ -86,6 +90,7 @@ export type PublishState = 'ready' | 'anyway' | 'blocked' | 'published';
                       </button>
                       }
                     </div>
+                    <p class="soon-note">Without a recording the lesson can still be published: the child sees a short note there and reads the words.</p>
                     @if (!computerVoice()) {
                     <p class="soon-note" id="mp-cv-soon">
                       Coming soon: a computer voice that reads your pages aloud, word by word, so you can test the lesson before you record. For now, record your own voice.
@@ -98,6 +103,9 @@ export type PublishState = 'ready' | 'anyway' | 'blocked' | 'published';
                         <span class="where"><strong>{{ i.where }}</strong><em>{{ i.what }}</em></span>
                         <span class="acts">
                           <button type="button" class="btn btn-ghost btn-xs" (click)="go(i)">Show me</button>
+                          @if (i.silent && c.items.length > 1) {
+                            <button type="button" class="btn btn-soft btn-xs" [attr.aria-label]="'Publish ' + i.where + ' without sound'" (click)="noSound.emit([i.silent])">Without sound</button>
+                          }
                           @if (fixLabel(i); as f) {
                             <button type="button" class="btn btn-soft btn-xs" [disabled]="f.disabled" (click)="doFix(i)">{{ f.text }}</button>
                           }
@@ -139,7 +147,7 @@ export type PublishState = 'ready' | 'anyway' | 'blocked' | 'published';
 
         <footer class="foot">
           @if (tab() === 'unit') {
-            <p class="hint">Publishes every part that has nothing needed missing, in order. Parts still missing something needed are listed.</p>
+            <p class="hint">The next window shows which parts can go out now, and asks for a story source or a class that is missing.</p>
             <button type="button" class="btn btn-primary" (click)="toggle(false); publishUnit.emit()">Publish whole unit</button>
           } @else {
             @switch (state()) {
@@ -151,7 +159,10 @@ export type PublishState = 'ready' | 'anyway' | 'blocked' | 'published';
                 <p class="hint">You can finish the rest later and publish again.</p>
                 <button type="button" class="btn btn-primary" (click)="toggle(false); publishAnyway.emit()">Publish anyway ({{ issues().length }} missing)</button>
               }
-              @case ('blocked') { <p class="blocked">Fix the {{ requiredCount() }} needed {{ requiredCount() === 1 ? 'part' : 'parts' }} first, then publish.</p> }
+              @case ('blocked') {
+                <p class="blocked">{{ requiredCount() }} needed {{ requiredCount() === 1 ? 'part' : 'parts' }} before it can go out.</p>
+                <button type="button" class="btn btn-primary" (click)="toggle(false); publish.emit()">Fill in and publish</button>
+              }
               @default { <p class="hint">Published. Edit anything to start the next version.</p> }
             }
           }
@@ -225,7 +236,7 @@ export type PublishState = 'ready' | 'anyway' | 'blocked' | 'published';
     .foot { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; padding: 14px 20px 18px; border-top: 1px solid var(--line, #e3e7e2); }
     .foot .hint { flex: 1 1 220px; margin: 0; font-size: 13px; color: var(--muted, #5d6964); }
     .foot .btn { flex: none; margin-left: auto; }
-    .blocked { flex: 1; margin: 0; font-weight: 700; color: #a3352b; }
+    .blocked { flex: 1 1 220px; margin: 0; font-weight: 700; color: #a3352b; }
     /* Phones: a sheet rising from the bottom of the screen, the whole width; the list scrolls inside it and the
        publish button stays at the bottom. */
     @media (max-width: 599px) {
@@ -263,6 +274,8 @@ export class MissingPanel {
   readonly fix = output<Issue>();
   readonly fixOne = output<{ issue: Issue; kind: 'computer-voice' }>();
   readonly fixAll = output<'computer-voice'>();
+  /** Pages and questions with no recording, published without sound on purpose (their ids). */
+  readonly noSound = output<string[]>();
   readonly openLesson = output<{ lessonId: string; issue: Issue }>();
   readonly publish = output<void>();
   readonly publishAnyway = output<void>();
@@ -325,6 +338,16 @@ export class MissingPanel {
     this.downOnBackdrop = false;
   }
 
+  /** The reading pages and songs among the parts with no recording: "Record all" goes through these. */
+  reading(items: Issue[]): { first: Issue; count: number } | null {
+    const mine = items.filter((i) => i.fix === 'record-all');
+    return mine.length ? { first: mine[0], count: mine.length } : null;
+  }
+
+  idsOf(items: Issue[]): string[] {
+    return items.flatMap((i) => (i.silent ? [i.silent] : []));
+  }
+
   hasRequired(list: Issue[]): boolean {
     return list.some((i) => i.required);
   }
@@ -370,7 +393,7 @@ export class MissingPanel {
         return at ? { text: `Asked ${new Date(at).toLocaleDateString('en-PH', { day: 'numeric', month: 'short' })} · Change` } : { text: 'Ask your administrator' };
       }
       default:
-        return null; // voice: "Record all reading pages" sits on the group
+        return null; // voice: "Record all reading pages" and "without sound" sit on the group
     }
   }
 }

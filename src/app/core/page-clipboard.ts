@@ -89,14 +89,14 @@ function ownQuestion(a: Activity, renamed: Record<string, string>): void {
 /**
  * A pasted page: a new page id, and its picture and recordings under the new names in `renamed` (old → new), since
  * every page keeps its own files (deleting one copy never breaks the other). A file that could not be copied is left
- * out, with what belongs to it (the word timing goes with the recording).
+ * out, with what belongs to it (the word timing goes with the recording). A page published without sound stays one.
  */
 export function pastedPage(page: LessonPage, renamed: Record<string, string>): LessonPage {
   const copy = structuredClone(page);
   copy.id = uid('pg');
   if (!ownAudio(copy, renamed)) {
     delete copy.timings;
-    delete copy.voice;
+    if (copy.voice !== 'none') delete copy.voice;
   }
   ownPicture(copy, renamed);
   for (const b of copy.blocks ?? []) {

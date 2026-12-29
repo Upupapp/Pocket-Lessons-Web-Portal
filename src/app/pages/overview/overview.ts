@@ -21,7 +21,7 @@ import {
 } from '../../core/dashboard';
 import { DataService } from '../../core/data.service';
 import { levelMoves, levelParts } from '../../core/insights';
-import { CHECK_LABELS, lessonIssues } from '../../core/lesson-checks';
+import { leftForLater, lessonIssues, stillNeeded } from '../../core/lesson-checks';
 import { levelsOf, mainProgram } from '../../core/literacy';
 import { PACK_LIMIT_BYTES, formatBytes, plural } from '../../core/models';
 import { MONTHS, MyMonth, hm, statusText, timeApi } from '../../core/time';
@@ -266,7 +266,7 @@ type Load = 'loading' | 'ready' | 'error' | 'off';
                   </div>
                   <div class="l-side">
                     <span class="pill" [class.pill-teal]="l.status === 'published'" [class.pill-grey]="l.status === 'draft'">{{ l.status === 'published' ? 'Published' : 'Draft' }}</span>
-                    @if (l.status === 'published' && (l.skippedChecks ?? []).length) { <span class="pill pill-sun">Finish later</span> }
+                    @if (unfinished().has(l.id)) { <span class="pill pill-sun">Finish later</span> }
                     <span class="small muted">{{ fmt(data.packBytes(l)) }}</span>
                   </div>
                 </a>
@@ -509,17 +509,19 @@ export class Overview {
     const none = all.filter((l) => !levelsOf(l).length).length;
     return [`Pagbasa ${all.filter((l) => l.pagbasaLevel).length}`, `Reading ${all.filter((l) => l.readingLevel).length}`, ...(none ? [`${none} not assessed`] : [])].join(' · ');
   });
-  /** Lessons published with "Publish anyway", with what is still missing. */
+  /** Lessons published with "Publish anyway", with what is still missing (not the parts without sound on purpose). */
   readonly toFinish = computed(() =>
     this.data
       .lessons()
       .filter((l) => l.status === 'published' && (l.skippedChecks ?? []).length)
       .map((lesson) => {
         const issues = lessonIssues(lesson, this.data.packBytes(lesson), true, this.data.dayMinutes(lesson));
-        const kinds = [...new Set(issues.map((i) => CHECK_LABELS[i.check].toLowerCase()))];
-        return { lesson, count: issues.length, what: kinds.join(' · ') };
-      }),
+        const needs = stillNeeded(issues);
+        return { lesson, count: issues.length, what: [...(needs.length ? [`needs ${needs.join(', ')}`] : []), ...leftForLater(issues)].join(' · ') };
+      })
+      .filter((x) => x.count > 0),
   );
+  readonly unfinished = computed(() => new Set(this.toFinish().map((x) => x.lesson.id)));
   readonly recentLessons = computed(() => [...this.data.lessons()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 4));
   readonly moves = computed(() => levelMoves(this.data.assessments(), this.data.moves()));
   /** The program whose levels show: the one picked, else the one most learners have a level in. */

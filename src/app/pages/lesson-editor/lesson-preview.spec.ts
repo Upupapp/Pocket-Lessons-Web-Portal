@@ -104,22 +104,42 @@ describe('the lesson’s tap questions in the teacher preview', () => {
   const balik = (f: ComponentFixture<LessonPreview>) => el(f).querySelector<HTMLButtonElement>('.screen .back');
   const tuloy = (f: ComponentFixture<LessonPreview>) => [...el(f).querySelectorAll<HTMLButtonElement>('.screen .cta')].filter((b) => b.textContent?.trim() === 'TULOY').at(-1)!;
 
+  const buttons = (f: ComponentFixture<LessonPreview>) => [...el(f).querySelectorAll('.screen .rd-ctrl .rc')].map((b) => b.textContent?.trim());
+  const voiceNote = (f: ComponentFixture<LessonPreview>) => el(f).querySelector('.screen pl-voice-note')?.textContent?.trim() ?? null;
+  /** The same lesson with these changes to its first page. */
+  const change = (f: ComponentFixture<LessonPreview>, first: Partial<LessonPage>, over: Partial<Lesson> = {}) => {
+    const l = f.componentInstance.lesson();
+    f.componentRef.setInput('lesson', { ...l, pages: [{ ...l.pages[0], ...first }, ...l.pages.slice(1)], ...over });
+    f.detectChanges();
+  };
+
   it('a reading page as on the phone: the lesson’s name at the top, then Ulitin, Makinig and Mabagal under the words', () => {
     const f = mountWhole();
+    change(f, { audioId: 'aud_1' });
     expect(el(f).querySelector('.screen .rd-title')?.textContent?.trim()).toBe('Made-up lesson');
-    const ctrl = [...el(f).querySelectorAll<HTMLButtonElement>('.screen .rd-ctrl .rc')];
-    expect(ctrl.map((b) => b.textContent?.trim())).toEqual(['Ulitin', 'Wala pang boses', 'Mabagal']);
-    expect(ctrl.every((b) => b.disabled), 'no recording yet: the buttons rest').toBe(true);
-    expect(ctrl[1].getAttribute('aria-label')).toBe('Wala pang boses ang pahinang ito');
+    expect(buttons(f)).toEqual(['Ulitin', 'Makinig', 'Mabagal']);
+    expect(voiceNote(f)).toBeNull();
   });
 
-  it('an English lesson: the listening buttons in English, as on the phone', () => {
+  it('a page with no recording: the child reads a note where the buttons would be, and goes on', () => {
     const f = mountWhole();
-    f.componentRef.setInput('lesson', { ...f.componentInstance.lesson(), language: 'English' });
+    expect(buttons(f)).toEqual([]);
+    expect(voiceNote(f)).toBe('Wala pang naka-record na boses ang app para dito. Pakibasa muna ang nakasulat sa screen.');
+    expect(f.componentInstance.explain().title).toBe('The child reads the words');
+    // Published without sound on purpose: there is no recording to wait for.
+    change(f, { voice: 'none' });
+    expect(voiceNote(f)).toBe('Walang naka-record na boses ang bahaging ito. Pakibasa ang nakasulat sa screen.');
+    tuloy(f).click();
     f.detectChanges();
-    const ctrl = [...el(f).querySelectorAll<HTMLButtonElement>('.screen .rd-ctrl .rc')];
-    expect(ctrl.map((b) => b.textContent?.trim())).toEqual(['Replay', 'No voice yet', 'Slower']);
-    expect(ctrl[1].getAttribute('aria-label')).toBe('This page has no voice yet');
+    expect(screenText(f)).toContain('Ikalawang pahina ito.');
+  });
+
+  it('an English lesson: the listening buttons and the note in English, as on the phone', () => {
+    const f = mountWhole();
+    change(f, {}, { language: 'English' });
+    expect(voiceNote(f)).toBe('The app has no voice recording for this yet. Please read the text on the screen for now.');
+    change(f, { audioId: 'aud_1' });
+    expect(buttons(f)).toEqual(['Replay', 'Listen', 'Slower']);
     expect(screenText(f)).not.toMatch(/Ulitin|Mabagal|Wala pang/);
   });
 
@@ -257,8 +277,8 @@ describe('the lesson’s tap questions in the teacher preview', () => {
     expect(el(f).querySelector('.screen .sg-title')?.textContent?.trim()).toBe('Bilang-Awit');
     expect(card()).toBe('Isa dalawa');
     expect([...el(f).querySelectorAll('.screen .sg-dots button')].map((b) => b.textContent?.trim())).toEqual(['1', 'C', '2', 'C']);
-    expect(screenText(f)).toContain('Wala pang boses');
-    expect(f.componentInstance.explain().tag).toBe('Sing-Along');
+    expect(screenText(f)).toContain('Wala pang naka-record na boses');
+    expect(f.componentInstance.explain()).toMatchObject({ tag: 'Sing-Along', title: 'The child reads the song, verse by verse' });
     // TULOY: the Chorus, with its label; BALIK: back to the first verse; a dot: that verse.
     tuloy(f).click();
     f.detectChanges();
@@ -324,6 +344,23 @@ describe('the lesson’s tap questions in the teacher preview', () => {
     expect(right.map((b) => [b.textContent!.trim(), b.getAttribute('aria-label')])).toEqual([['cat', null], ['', 'dog']]);
     const is = f.componentInstance;
     expect([is.questionCount(), is.firstTryRight(), is.rightInTheEnd()]).toEqual([2, 0, 1]);
+  });
+
+  it('an answer that is a sound nobody recorded: a note, TULOY at once, and the question is not counted', () => {
+    const silent: Activity = { id: 'qs', prompt: 'Alin ang tunog ng aso?', choices: ['', '', 'pusa'], answer: 0, choiceMedia: [{ audioId: 'aud_1' }, { sound: true }, {}] };
+    const f = mountPart({ pages: [quiz([silent, q1])] });
+    expect(f.componentInstance.questionCount(), 'only the one that can be answered').toBe(1);
+    expect(el(f).querySelector('.screen pl-voice-note')?.textContent).toContain('hindi bibilangin ang tanong na ito');
+    expect(f.componentInstance.explain().tag).toBe('Question not counted');
+    expect([0, 1, 2].map((i) => [choice(f, i).disabled, !!choice(f, i).querySelector('.c-snd.off')])).toEqual([[false, false], [true, true], [false, false]]);
+    expect(choice(f, 1).getAttribute('aria-label')).toBe('Sagot B, walang recording');
+    expect(suriin(f)).toBeUndefined();
+    tuloy(f).click();
+    f.detectChanges();
+    choice(f, 0).click();
+    check(f);
+    const is = f.componentInstance;
+    expect([is.questionCount(), is.firstTryRight(), is.score()]).toEqual([1, 1, 1]);
   });
 
   it('beside the editor the phone opens on the question the teacher is changing', () => {

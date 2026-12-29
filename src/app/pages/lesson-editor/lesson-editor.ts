@@ -77,14 +77,19 @@ import { BlockEditor, blockHasContent } from './block-editor';
 import { blocksText } from '../../core/math-import';
 import { CHECK_IN_PART, LessonPart, PAGE_KIND_LABEL, affirmOf, asReadingPage, hasParts, isTextPage, lessonParts, needsVoice, pageDetail, pageKind, partName, setOf, takesDisplayStyle } from '../../core/lesson-parts';
 import { SUBJECTS, SubjectKey, isSubject, subjectIcon, subjectOf } from '../../core/subjects';
-import { CHECK_LABELS, CheckKey, IF_SKIPPED, Issue, failingChecks, hasStory, lessonIssues, suggestQuestions, suggestSubject, suggestTitle } from '../../core/lesson-checks';
+import { CHECK_LABELS, CheckKey, IF_SKIPPED, Issue, failingChecks, hasStory, lessonIssues, stillNeeded, suggestQuestions, suggestSubject, suggestTitle } from '../../core/lesson-checks';
+import { SilentPart, heardAgain, silentParts, withNoSound, withoutSound } from '../../core/lesson-sound';
 import { FormDialog } from '../../shared/form-dialog';
 import { ClassPicker } from '../../shared/class-picker';
 import { ClassRequestDialog } from '../../shared/class-request';
 import { LessonActions } from '../../shared/lesson-actions';
 import { SendDialog } from '../../shared/send-dialog';
 import { MissingPanel, PublishState, UnitRow } from './missing-panel';
-import { RecordAll } from './record-all';
+import { NoSound, PartSilence } from './no-sound';
+import { Asks, PublishNeeds } from './publish-needs';
+import { PublishUnit, UnitPublish } from './publish-unit';
+import { RecordAll, waits } from './record-all';
+import { SilentList } from './silent-list';
 import { DayField } from '../../shared/day-field';
 import { LanguageField } from '../../shared/language-field';
 import { WordTiming } from './word-timing';
@@ -135,7 +140,7 @@ function andList(items: string[]): string {
 
 @Component({
   selector: 'pl-lesson-editor',
-  imports: [FormsModule, RouterLink, VoiceRecorder, MediaImage, LessonPreview, MissingPanel, RecordAll, FormDialog, ClassPicker, ClassRequestDialog, SendDialog, BlockEditor, DayField, LanguageField, WordTiming, SongEditor, QuestionCards, Ribbon, NewLesson, TopMore, WaveBg, WaveBand],
+  imports: [FormsModule, RouterLink, VoiceRecorder, MediaImage, LessonPreview, MissingPanel, RecordAll, FormDialog, ClassPicker, ClassRequestDialog, SendDialog, BlockEditor, DayField, LanguageField, NoSound, PublishNeeds, PublishUnit, SilentList, WordTiming, SongEditor, QuestionCards, Ribbon, NewLesson, TopMore, WaveBg, WaveBand],
   templateUrl: './lesson-editor.html',
   styleUrls: [
     './lesson-editor.scss',
@@ -398,6 +403,9 @@ export class LessonEditor {
       computerVoice: this.settings().computerVoice,
       voice: this.voiceKey(),
       unvoiced: this.unvoicedPages().length,
+      silentPage: this.currentSilence() ? { on: this.currentSilence()!.marked } : null,
+      silentPart: this.partSilence() ? { on: this.partSilence()!.on, pages: this.partSilence()!.ids.length } : null,
+      hasParts: this.grouped(),
     };
   });
   readonly publishLabel = computed(() => {
@@ -464,6 +472,10 @@ export class LessonEditor {
       case 'speak-all':
         void this.speakPages(this.unvoicedPages(), event);
         return;
+      case 'no-sound': {
+        const page = this.currentSilence();
+        return this.setNoSound(a.of === 'part' ? (this.partSilence()?.ids ?? []) : page ? [page.id] : [], a.on);
+      }
       case 'details':
         this.detailsOpen.set(true);
         return;
@@ -485,7 +497,7 @@ export class LessonEditor {
       case 'play':
         return this.openPreview({ kind: 'lesson' });
       case 'publish':
-        return this.publishNow(event);
+        return this.askPublish();
       case 'copy':
         return void this.makeCopy(event);
       case 'unpublish':
@@ -498,15 +510,31 @@ export class LessonEditor {
     }
   }
 
-  /** Publish from the ribbon or the top bar: straight away, after "Publish anyway", or show what is needed. */
-  publishNow(event?: Event): void {
-    switch (this.publishState()) {
-      case 'ready':
-      case 'anyway':
-        return this.askPublish();
-      case 'blocked':
-        return this.openPanel();
-    }
+  // ---------- Publish without sound (core/lesson-sound.ts) ----------
+  /** The pages and end questions that should have the teacher's voice and have no recording, the marked ones too. */
+  readonly silent = computed<SilentPart[]>(() => (this.lesson() ? silentParts(this.lesson()!) : []));
+  /** Pages without a recording, by their id. */
+  readonly silentPages = computed(() => new Map(this.silent().flatMap((s) => (s.of === 'page' ? [[s.id, s] as const] : []))));
+  /** The page in the middle, when it is one of them. */
+  readonly currentSilence = computed(() => this.silentPages().get(this.current()?.id ?? '') ?? null);
+  /** Those of the part in the middle; all the pages in a lesson without parts. */
+  readonly partSilence = computed<PartSilence | null>(() => {
+    const pt = this.curPart();
+    if (!pt) return null;
+    const mine = [...this.silentPages().values()].filter((s) => s.index >= pt.from && s.index <= pt.to);
+    return mine.length ? { title: this.grouped() ? pt.title : '', ids: mine.map((s) => s.id), on: mine.every((s) => s.marked) } : null;
+  });
+  /** The part's own switch, when it does more than the page's. */
+  readonly partSwitch = computed(() => ((this.partSilence()?.ids.length ?? 0) > 1 ? this.partSilence() : null));
+
+  /** "Publish without sound", for these pages or questions: on, nothing is missing there; off, they wait for a recording. */
+  setNoSound(ids: string[], on: boolean): void {
+    const l = this.lesson();
+    const mine = this.silent().filter((s) => ids.includes(s.id) && s.marked !== on);
+    if (!l || !mine.length) return;
+    this.patch(withNoSound(l, mine.map((s) => s.id), on));
+    const what = mine.length === 1 ? mine[0].where.split(' · ')[0] : `${mine.length} parts`;
+    this.say(on ? `${what} will be published without sound. The child sees a note there.` : `${what} back on the list of recordings to make.`, true);
   }
 
   /** A new page right after the one in the middle, in the same part; it opens in the middle. */
@@ -1048,6 +1076,7 @@ export class LessonEditor {
   readonly plural = plural;
   readonly pageDetail = pageDetail;
   readonly affirmOf = affirmOf;
+  readonly setOf = setOf;
 
   /** How the editor names a page: what the child sees on it. */
   kindLabel(p: LessonPage): string {
@@ -1310,7 +1339,7 @@ export class LessonEditor {
         this.patchActivity(i.index ?? 0, { auto: false });
         return;
       case 'record-all': {
-        const first = this.lesson()!.pages.findIndex((p) => needsVoice(p) && (!p.audioId || p.voice === 'computer'));
+        const first = this.lesson()!.pages.findIndex((p) => needsVoice(p) && waits(p));
         this.recordAllStart.set(first < 0 ? 0 : first);
         this.recordAllOpen.set(true);
         return;
@@ -1607,8 +1636,8 @@ export class LessonEditor {
     await this.speakPages(this.unvoicedPages(), event);
   }
 
-  /** Reading pages with words and no recording yet, by their place in the lesson. */
-  readonly unvoicedPages = computed(() => (this.lesson()?.pages ?? []).map((p, i) => (needsVoice(p) && !p.audioId && p.text.trim() ? i : -1)).filter((i) => i >= 0));
+  /** Reading pages with words and no recording yet, by their place in the lesson (not those published without sound). */
+  readonly unvoicedPages = computed(() => (this.lesson()?.pages ?? []).map((p, i) => (needsVoice(p) && !p.audioId && p.voice !== 'none' && p.text.trim() ? i : -1)).filter((i) => i >= 0));
 
   /** The computer voice picked on the Voice tab; until then the one used last, in the lesson's language. */
   private readonly chosenVoice = signal<VoiceKey | null>(null);
@@ -1704,7 +1733,7 @@ export class LessonEditor {
       const next = { ...p, ...changes };
       // The word timing belongs to the words: when the number of words changes, it has to be made again.
       if (next.timings && changes.text !== undefined && changes.text.split(/\s+/).filter(Boolean).length !== next.timings.length) delete next.timings;
-      return next;
+      return heardAgain(p, next);
     });
     this.patch({ pages });
   }
@@ -1940,36 +1969,61 @@ export class LessonEditor {
     this.place({ day });
   }
 
-  /** Publish asks first: which classes get the lesson, the day it is for, and what is left for later. */
+  /**
+   * Publish asks first, whatever the lesson still needs: the story source, the subject and the classes are filled in right
+   * there, then the parts with no recording, what is left for later, and the day it is for.
+   */
   askPublish(): void {
     const l = this.lesson();
-    if (!l || this.requiredMissing() || this.publishState() === 'published') return;
+    if (!l || this.publishState() === 'published') return;
+    const needs = (k: CheckKey) => this.issues().some((i) => i.required && i.check === k);
+    this.asks.set({ source: needs('source'), subject: needs('subject'), classes: needs('class') });
     this.publishDay.set(dayToOffer(l));
     this.publishOpen.set(true);
   }
 
+  /** What the window asks for, as it was when it opened. */
+  readonly asks = signal<Asks>({ source: false, subject: false, classes: false });
+  /** Needed parts that are finished on their own page or question. */
+  readonly otherNeeds = computed(() => {
+    const a = this.asks();
+    return this.issues().filter((i) => i.required && !(i.check === 'source' && a.source) && !(i.check === 'subject' && a.subject) && !(i.check === 'class' && a.classes));
+  });
+  readonly needsShown = computed(() => this.asks().source || this.asks().subject || this.asks().classes || this.otherNeeds().length > 0);
+  /** "a story source, a class": why the Publish button waits. */
+  readonly neededText = computed(() => stillNeeded(this.issues()).join(', '));
+  /** What is left for later besides the voice, which has its own list. */
+  readonly laterList = computed(() => this.skipList().filter((s) => s.key !== 'voice'));
+
+  /** "Show me" in the publish window: it closes, and the part comes into view. */
+  showNeed(i: Issue): void {
+    this.publishOpen.set(false);
+    this.jumpTo(i);
+  }
+
   readonly publishTitle = computed(() => {
     const l = this.lesson();
-    if (this.skipList().length) return 'Publish anyway?';
     return l?.publishedAt ? `Publish version ${(l.version ?? 1) + 1}?` : 'Publish this lesson?';
   });
   readonly publishLead = computed(() => {
     const l = this.lesson();
     const n = (l?.classIds ?? []).length;
     return (
-      `“${l?.title || 'Untitled lesson'}” goes to the family phones of the children in ${n === 1 ? 'this class' : 'these classes'} at their next check-in.` +
+      `“${l?.title || 'Untitled lesson'}” goes to the family phones of the children in ${n === 1 ? 'this class' : n ? 'these classes' : 'the classes you choose'} at their next check-in.` +
       (l && onPhones(l) ? ' It takes the place of the version they have now.' : '') +
       (this.skipList().some((s) => s.key !== 'day') ? ' When you finish the rest, publish again and they get the new version.' : '')
     );
   });
   readonly publishAction = computed(() => {
     const n = (this.lesson()?.classIds ?? []).length;
+    if (this.requiredMissing()) return 'Publish';
     return this.skipList().length ? 'Publish anyway' : `Publish to ${n} ${n === 1 ? 'class' : 'classes'}`;
   });
 
   /**
    * Publishing behind the loader: checked, packed, saved, then sent to the chosen classes, for the day in the pop-up.
-   * What is left for later ("Publish anyway") goes with it; never a required part (the server refuses those too).
+   * What is left for later ("Publish anyway") goes with it; never a required part (the server refuses those too). When the
+   * server does not take it, the lesson stays the draft it was, here as there.
    */
   async publish(event?: Event): Promise<void> {
     if (!this.publishOpen() || this.requiredMissing()) return;
@@ -1978,15 +2032,17 @@ export class LessonEditor {
     if (this.lesson()!.day !== this.publishDay()) this.place({ day: this.publishDay() });
     this.flush();
     const l = this.lesson()!;
+    const quiet = this.silent().length;
+    const later = this.laterList().length;
     let published: Lesson | undefined;
-    await this.processing.run({
-      title: skipped.length ? 'Publishing the lesson anyway' : 'Publishing the lesson',
+    const r = await this.processing.run({
+      title: 'Publishing the lesson',
       detail: l.title,
       from: event,
       steps: [
         {
           label: 'Checking the lesson',
-          detail: skipped.length ? `${plural(skipped.length, 'check')} left for later` : `All ${plural(this.checks().length, 'check')} passed`,
+          detail: [quiet ? withoutSound(quiet) : '', later ? `${plural(later, 'check')} left for later` : ''].filter(Boolean).join(' · ') || `All ${plural(this.checks().length, 'check')} passed`,
         },
         { label: 'Packing pages, pictures and your voice', detail: `${formatBytes(this.bytes())} of ${formatBytes(PACK_LIMIT_BYTES)} · ${plural(l.pages.length, 'page')}` },
         {
@@ -2002,56 +2058,72 @@ export class LessonEditor {
         { label: 'Sending to classes', detail: this.classNames() },
       ],
       done: () => ({
-        title: `Published version ${published?.version ?? 1}${skipped.length ? ' · some parts left for later' : ''}`,
-        detail: `Children in ${this.classNames() || 'the chosen classes'} get it on their family phones at the next check-in.`,
+        title: `Published version ${published?.version ?? 1}${quiet ? ` · ${withoutSound(quiet)}` : ''}`,
+        detail: `Children in ${this.classNames() || 'the chosen classes'} get it on their family phones at the next check-in.${later ? ' The rest is on What’s missing, for later.' : ''}`,
       }),
     });
+    if (!r.ok && published) this.backToDraft([l]);
   }
 
-  /** Publishes every part of the unit that has nothing needed missing, in order, leaving the rest for later. */
-  async publishUnit(event?: Event): Promise<void> {
-    const ok = await this.confirm.ask({
-      title: 'Publish the whole unit?',
-      detail: `Every part of “${this.unit()?.title ?? 'this unit'}” that has nothing needed missing goes to the family phones at their next check-in, in order. Parts still missing something needed stay as drafts.`,
-      action: 'Publish the unit',
-      tone: 'go',
-    });
-    if (!ok) return;
+  /** Not taken by the server: these lessons are drafts again, as they were (and as they still are on the server). */
+  private backToDraft(lessons: Lesson[]): void {
+    for (const l of lessons) {
+      this.data.saveLesson(l);
+      if (l.id === this.lesson()?.id) this.lesson.set(structuredClone(l));
+    }
+  }
+
+  // ---------- The whole unit ----------
+  readonly unitOpen = signal(false);
+
+  /** "Publish whole unit" asks first: which parts go out, which stay drafts and why (publish-unit.ts). */
+  askPublishUnit(): void {
     this.flush();
-    const cur = this.lesson()!;
-    const parts = this.path().map((x) => (x.id === cur.id ? cur : x));
-    const done: string[] = [];
-    const notDone: string[] = [];
+    this.unitOpen.set(true);
+  }
+
+  /** "Show me" in that window: here, or in the lesson of that part. */
+  openPart(e: { lessonId: string; issue: Issue }): void {
+    this.unitOpen.set(false);
+    if (e.lessonId === this.lesson()?.id) this.jumpTo(e.issue);
+    else this.openOtherLesson(e);
+  }
+
+  /** Publishes the parts that are ready, in order; the others keep what was filled in for them and stay drafts. */
+  async publishUnit(e: UnitPublish): Promise<void> {
+    this.unitOpen.set(false);
+    const all = this.path().length;
+    const mine = (l: Lesson) => l.id === this.lesson()?.id;
     let ran = false;
-    await this.processing.run({
+    const r = await this.processing.run({
       title: 'Publishing the whole unit',
       detail: this.unit()?.title ?? '',
-      from: event,
+      from: e.event,
       steps: [
         {
-          label: 'Checking and publishing each part',
+          label: `Publishing ${plural(e.publish.length, 'part')}`,
           run: () => {
             if (ran) return;
             ran = true;
-            parts.forEach((x, i) => {
-              const label = x.kind === 'checkpoint' ? 'Checkpoint' : `Part ${i + 1}`;
-              if (x.status === 'published') return void done.push(label);
-              const bytes = this.data.packBytes(x);
-              const needed = lessonIssues(x, bytes, this.sendable().length > 0).filter((p) => p.required);
-              if (needed.length) return void notDone.push(`${label} (${needed[0].what.toLowerCase()})`);
-              const published = this.data.publish(x, failingChecks(x, bytes, this.data.dayMinutes(x)));
-              if (x.id === cur.id) this.lesson.set(structuredClone(published));
-              done.push(label);
-            });
+            for (const l of e.drafts) {
+              this.data.saveLesson(l);
+              if (mine(l)) this.lesson.set(structuredClone(l));
+            }
+            for (const { lesson, skipped } of e.publish) {
+              const published = this.data.publish(lesson, skipped);
+              if (mine(lesson)) this.lesson.set(structuredClone(published));
+            }
           },
         },
         { label: apiMode ? 'Saving to the Pocket Lessons server' : 'Saving in this browser', run: () => this.data.flush() },
       ],
       done: () => ({
-        title: `${done.length} of ${parts.length} parts published`,
-        detail: notDone.length ? `Not yet: ${notDone.join(', ')}.` : 'Every part of the unit is published.',
+        title: e.left.length ? `${all - e.left.length} of ${all} parts published` : `All ${all} parts published`,
+        detail: e.left.length ? `Still a draft: ${e.left.join('; ')}.` : 'Children get them on their family phones at the next check-in, in order.',
+        warn: e.left.length > 0,
       }),
     });
+    if (!r.ok) this.backToDraft(e.publish.map((x) => x.lesson));
   }
 
   async deleteLesson(event?: Event): Promise<void> {

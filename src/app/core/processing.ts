@@ -16,6 +16,8 @@ export interface ProcessDone {
   detail?: string;
   /** Close without the message at the top (the next screen already shows the result). */
   quiet?: boolean;
+  /** Only some of it was done: an amber mark instead of the green check, the whole detail, and more time to read it. */
+  warn?: boolean;
 }
 
 export interface ProcessOptions {

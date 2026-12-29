@@ -35,6 +35,8 @@ export type RibbonAction =
   | { kind: 'voice'; voice: VoiceKey }
   | { kind: 'speak' }
   | { kind: 'speak-all' }
+  /** The page in view, or its whole part, published without sound (or waiting for a recording again). */
+  | { kind: 'no-sound'; of: 'page' | 'part'; on: boolean }
   | { kind: 'details' }
   | { kind: 'style'; style: DisplayStyle }
   | { kind: 'text-size'; step: -1 | 1 }
@@ -90,6 +92,12 @@ export interface RibbonState {
   voice: VoiceKey;
   /** Reading pages with words that have no recording yet. */
   unvoiced: number;
+  /** The page in view should have the teacher's voice and has no recording; `on`: it is published without sound. */
+  silentPage: { on: boolean } | null;
+  /** The same for the part in view: how many such pages it has, and whether all of them are without sound. */
+  silentPart: { on: boolean; pages: number } | null;
+  /** The lesson has named parts (without them, "the part" is all its pages). */
+  hasParts: boolean;
 }
 
 /** Line icons, 24 × 24, drawn with a 1.8 stroke (no fills). */
@@ -113,6 +121,8 @@ const I = {
   recordAll: 'M9 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM3.5 10a5.5 5.5 0 0 0 11 0M9 15.5V19M16 7h5M16 11h5M16 15h5',
   timing: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2.5 2.5M9.5 2.5h5',
   voice: 'M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11',
+  silent: 'M4 9.5h3.5L12 5.5v13l-4.5-4H4zM16 9.5l5 5M21 9.5l-5 5',
+  silentPart: 'M3 9.5h2.8L9.5 6v12l-3.7-3.5H3zM12.5 9.8l4.4 4.4M16.9 9.8l-4.4 4.4M20.5 6v12',
   details: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 9.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4zM9 19.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z',
   pad: 'M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8 8h8M8 12h8M8 16h8',
   storybook: 'M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8 6h8v6H8zM8 15h8M8 18h5',
@@ -347,6 +357,14 @@ export function pageStarts(subject: SubjectKey | undefined, all = false): ToolRo
               <button type="button" class="rb big" (click)="act.emit({ kind: 'timing' })" [disabled]="!s.reading"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="ic.timing" /></svg><span>Word Timing</span></button>
             </div>
             <span class="cap">Highlight</span>
+          </div>
+          <div class="grp">
+            <!-- A part that should have a voice and will not be recorded: published as it is, with a note for the child. -->
+            <div class="btns" role="group" aria-label="Publish without sound" aria-describedby="ns-cap">
+              <button type="button" class="rb big" [class.on]="s.silentPage?.on" [attr.aria-pressed]="!!s.silentPage?.on" aria-label="This Page: publish without sound" (click)="act.emit({ kind: 'no-sound', of: 'page', on: !s.silentPage?.on })" [disabled]="!s.silentPage" [title]="s.silentPage ? 'The child sees a short note there and reads the words. Press again to take it back.' : 'For a page that should have your voice and has no recording'"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="ic.silent" /></svg><span>This Page</span></button>
+              <button type="button" class="rb big" [class.on]="s.silentPart?.on" [attr.aria-pressed]="!!s.silentPart?.on" [attr.aria-label]="(s.hasParts ? 'This Part' : 'All Pages') + ': publish without sound'" (click)="act.emit({ kind: 'no-sound', of: 'part', on: !s.silentPart?.on })" [disabled]="!s.silentPart" [title]="s.silentPart ? 'Every page ' + (s.hasParts ? 'of this part ' : '') + 'that has no recording. Press again to take it back.' : 'Every page ' + (s.hasParts ? 'of this part ' : '') + 'that should have your voice has a recording'"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="ic.silentPart" /></svg><span>{{ s.hasParts ? 'This Part' : 'All Pages' }}</span>@if (s.silentPart; as sp) { <em class="n">{{ sp.pages }}</em> }</button>
+            </div>
+            <span class="cap" id="ns-cap">Publish without sound</span>
           </div>
           @if (s.computerVoice) {
           <div class="grp">

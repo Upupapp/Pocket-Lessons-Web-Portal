@@ -331,8 +331,11 @@ export interface LessonPage {
   pictureBytes?: number;
   /** How big the photo is on the child's phone, and the shape it is cut to (core/picture-look.ts). */
   pictureLook?: PictureLook;
-  /** "computer": a labelled computer voice stands in until the teacher records this page herself. */
-  voice?: 'teacher' | 'computer';
+  /**
+   * "computer": a labelled computer voice stands in until the teacher records this page. "none": the teacher publishes
+   * this page without sound, though it should have a voice; the child sees a note there (core/lesson-sound.ts).
+   */
+  voice?: 'teacher' | 'computer' | 'none';
   /** Which computer voice reads the page (core/voices.ts). */
   narrator?: string;
   /**
@@ -402,6 +405,8 @@ export interface ChoiceMedia {
   audioId?: string;
   audioBytes?: number;
   audioSeconds?: number;
+  /** The choice is a sound the teacher has not recorded yet: a missing voice, not a choice left empty by mistake. */
+  sound?: true;
 }
 
 /** A question: at the end of a lesson, or inside a part of it (SetItem.q). `pictureId`: the picture above the choices. */
@@ -414,6 +419,8 @@ export interface Activity extends BoardParts {
   choiceMedia?: ChoiceMedia[];
   /** The right choice (true or false: 0 is true). Matching and most boards: always 0. */
   answer: number;
+  /** "none": published without sound, though some of its choices are sounds. The phone shows a note and does not mark it. */
+  voice?: 'none';
   kind?: ActivityKind;
   /** Matching: 2 to 4 pairs, each left item with its right one. The phone mixes up the right-hand column. */
   pairs?: MatchPair[];

@@ -7,6 +7,7 @@ import { buildEnds, eachOf, expandParts } from '../core/tarl-activities';
 import { BoardKind, limbName, limbs } from '../core/tarl-boards';
 import { TarlBoard } from './tarl-board';
 import { Guide } from './guide';
+import { VoiceNote } from './voice-note';
 
 /**
  * An activity done on paper, as the child sees it on the phone (lib/screens/child_paper.dart): a card saying where to
@@ -16,7 +17,7 @@ import { Guide } from './guide';
  */
 @Component({
   selector: 'pl-child-paper',
-  imports: [Guide, TarlBoard],
+  imports: [Guide, TarlBoard, VoiceNote],
   template: `
     @let s = block();
     <div class="body">
@@ -48,6 +49,7 @@ import { Guide } from './guide';
         </div>
       } @else {
       <p class="count">{{ tr(s.items.length + ' questions · write the number of each question and your answer', s.items.length + ' tanong · isulat ang numero ng bawat tanong at ang sagot mo') }}</p>
+      @if (unheard()) { <pl-voice-note [kind]="noSound() ? 'never' : 'later'" [english]="english()" /> }
       <ol class="qs">
         @for (it of s.items; track $index; let i = $index) {
           <li>
@@ -221,6 +223,10 @@ export class ChildPaper implements OnInit {
   readonly canBack = input(false);
   /** An English lesson: the child's lines and buttons in English, as on the phone. */
   readonly english = input(false);
+  /** The teacher publishes this page without sound: the note about it says so. */
+  readonly noSound = input(false);
+  /** Hear and Find: a question has no recording, so the child reads it. */
+  readonly unheard = computed(() => this.kind() === 'hear' && this.block().items.some((it) => !it.audioId));
   /** Already done before (back to it with BALIK): it opens as done. */
   readonly saved = input(false);
   readonly back = output<void>();

@@ -15,6 +15,7 @@ import {
   sentencePieces,
 } from '../core/boards';
 import { choiceMediaOf } from '../core/choices';
+import { silentChoices } from '../core/lesson-sound';
 import { Activity } from '../core/models';
 import { MediaImage } from './media-image';
 
@@ -35,11 +36,13 @@ import { MediaImage } from './media-image';
           @for (c of q.choices; track $index; let i = $index) {
             @let cm = choiceMediaOf(q, i);
             @let on = answer().put[i] !== undefined;
-            <button type="button" class="tile" role="checkbox" [class]="stateOf(on ? i : null)" [class.rich]="cm.pictureId || cm.audioId" [class.dim]="shown() && !on" [attr.aria-checked]="on" [attr.aria-label]="choiceName(q, i)" (click)="tick(i)">
+            @let quiet = silent().includes(i);
+            <button type="button" class="tile" role="checkbox" [class]="stateOf(on ? i : null)" [class.rich]="cm.pictureId || cm.audioId || quiet" [class.dim]="shown() && !on" [disabled]="quiet" [attr.aria-checked]="on" [attr.aria-label]="quiet ? t('Walang recording', 'No recording') : choiceName(q, i)" (click)="tick(i)">
               <i class="box-t"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12.5l4 4 8-8.5" /></svg></i>
               @if (cm.pictureId) { <span class="t-pic"><pl-media-image [mediaId]="cm.pictureId" alt="" /></span> }
               @if (cm.audioId) { <span class="t-snd"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg></span> }
-              @if (c || !(cm.pictureId || cm.audioId)) { <span>{{ c || '…' }}</span> }
+              @if (quiet) { <span class="t-snd off"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" /><path d="M16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" /></svg></span> }
+              @if (c || !(cm.pictureId || cm.audioId || quiet)) { <span>{{ c || '…' }}</span> }
             </button>
           }
         </div>
@@ -170,6 +173,7 @@ import { MediaImage } from './media-image';
     .t-pic pl-media-image { height: 100%; }
     .t-snd { display: grid; place-items: center; width: calc(var(--u) * 46); height: calc(var(--u) * 46); border-radius: 50%; background: #8cc7e8; color: #0b3b5c; }
     .t-snd svg { width: 56%; height: 56%; }
+    .t-snd.off { background: #e9e4d8; color: #8a8069; }
     /* A sentence built word by word */
     .line { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--u) * 7); margin-bottom: calc(var(--u) * 16); padding: calc(var(--u) * 12); border-radius: calc(var(--u) * 16); background: #fff; border: 2px solid var(--line); }
     .line i { width: calc(var(--u) * 52); height: calc(var(--u) * 40); border-bottom: 3px dashed #8cc7e8; }
@@ -256,6 +260,8 @@ export class QuestionBoard {
   }
 
   // ---------- Multiple Select ----------
+  /** Choices that are only a sound, with no recording yet. */
+  readonly silent = computed(() => silentChoices(this.a()));
   /** Pictures, sounds and short words stand two by two. */
   readonly twoColumns = computed(() => !!this.a().choiceMedia || this.a().choices.every((c) => c.length <= 14));
 

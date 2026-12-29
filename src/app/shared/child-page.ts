@@ -12,6 +12,7 @@ import { CheerMove, GuideMoment, MOMENT_MS, MomentKind, MomentPlan, momentPlace,
 import { TakeawayScene } from './takeaway-scene';
 import { TarlBoard } from './tarl-board';
 import { TarlScene } from './tarl-scene';
+import { VoiceNote } from './voice-note';
 import { VoicePlayer } from './voice-player';
 import { SceneKind, answersOnPicture, buildEnds, fitsEnds, isTarl, minutesLabel, shownAnswer, tellsOwnNumber } from '../core/tarl-activities';
 import { isBoard, stepRight, stepsOf } from '../core/tarl-boards';
@@ -569,7 +570,7 @@ export interface SetProgress {
  */
 @Component({
   selector: 'pl-child-set',
-  imports: [Guide, GuideMoment, PrepIcon, TakeawayScene, TarlBoard, TarlScene],
+  imports: [Guide, GuideMoment, PrepIcon, TakeawayScene, TarlBoard, TarlScene, VoiceNote],
   template: `
     @let s = block();
     @if (s.cheer && !started()) {
@@ -633,6 +634,8 @@ export interface SetProgress {
                   <svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg>
                 </button>
                 <span class="cap">Boses ni Teacher</span>
+              } @else {
+                <pl-voice-note [kind]="noSound() ? 'never' : 'later'" [english]="english()" />
               }
               <p class="wf">
                 @for (line of lines(it.prompt); track $index) { <span [class.en]="$index > 0">{{ line }}</span> }
@@ -1030,6 +1033,8 @@ export class ChildSet implements OnInit {
   readonly back = output<void>();
   /** An English lesson: the child's buttons and lines in English, as on the phone (Plan 07, step 1). */
   readonly english = input(false);
+  /** The teacher publishes this page without sound: the note about it says so (voice-note.ts). */
+  readonly noSound = input(false);
   /** The part this activity is in has a timer: the guide's minutes are not shown beside it. */
   readonly timed = input(false);
   /** What the child already did here (back to it with BALIK): answered questions stay answered, and a finished

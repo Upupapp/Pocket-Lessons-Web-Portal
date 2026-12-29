@@ -7,6 +7,9 @@ describe('pictures and sounds as choices', () => {
   it('a choice is filled by words, a picture or a sound', () => {
     expect([0, 1, 2].map((i) => choiceFilled(a, i))).toEqual([true, true, true]);
     expect(choiceFilled({ choices: ['', 'pusa'] }, 0)).toBe(false);
+    // A sound still to be recorded is a choice too; once it is recorded, the recording says so.
+    expect(choiceFilled({ choices: ['', 'pusa'], choiceMedia: [{ sound: true }, {}] }, 0)).toBe(true);
+    expect(tidyChoiceMedia([{ sound: true }, { sound: true, audioId: 'aud_2' }], 2)).toEqual([{ sound: true }, { audioId: 'aud_2' }]);
   });
 
   it('adds and takes away a picture on its own choice only', () => {

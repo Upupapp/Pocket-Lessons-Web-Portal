@@ -22,14 +22,19 @@ import { Guide, GuidePose } from '../../shared/guide';
 import { CheerMove, GuideMoment, MOMENT_MS, MomentPlan, momentPlace, nextMove } from '../../shared/guide-moment';
 import { MediaImage } from '../../shared/media-image';
 import { choiceMediaOf } from '../../core/choices';
+import { silentChoices } from '../../core/lesson-sound';
 import { BoardAnswer, NO_ANSWER, answered, boardKind, boardRight, isBoard, keepRight, looksAtPicture, questionTypeLabel, rightAnswer, rightText } from '../../core/boards';
 import { QuestionBoard } from '../../shared/question-board';
+import { VoiceNote } from '../../shared/voice-note';
 import { pictureFactor, pictureRatio } from '../../core/picture-look';
 import { LESSON_FONT, lessonTextSize, subjectIcon, subjectOf, themeVars } from '../../core/subjects';
 import { pageTextSize, textScaleOf } from '../../core/text-size';
 import { FitText } from '../../shared/fit-text';
 import { clock, kindOf, partTimer, readyInfo, readyLines, readyTime, timedIndexes, timerLabel, timerWords } from '../../core/part-timers';
 import { PrepIcon } from '../../shared/prep-icon';
+
+/** A question counts unless one of its answers is a sound nobody recorded (core/lesson-sound.ts). */
+const counted = (a: Activity) => !silentChoices(a).length;
 
 type Screen = 'start' | 'step' | 'finish';
 type Feedback = 'good' | 'retry' | 'reveal' | null;
@@ -81,7 +86,7 @@ const TASK_NOTES: Record<TaskKind, string> = {
  */
 @Component({
   selector: 'pl-lesson-preview',
-  imports: [MediaImage, QuestionBoard, Guide, GuideMoment, ChildPage, ChildSet, ChildPaper, ChildOwn, ChildTasks, ChildAffirm, PartTodo, PrepIcon, NgTemplateOutlet, FitText],
+  imports: [MediaImage, QuestionBoard, Guide, GuideMoment, ChildPage, ChildSet, ChildPaper, ChildOwn, ChildTasks, ChildAffirm, PartTodo, PrepIcon, NgTemplateOutlet, FitText, VoiceNote],
   templateUrl: './lesson-preview.html',
   styleUrls: ['./lesson-preview.scss', './lesson-preview-screen.scss', './lesson-preview-finish.scss', './lesson-preview-song.scss', './lesson-preview-timer.scss'],
 })
@@ -497,6 +502,8 @@ export class LessonPreview {
     const s = this.step();
     return s?.kind === 'activity' ? s.activity : null;
   });
+  /** The choices of the question on screen that are a sound nobody recorded: the child sees a note and goes on. */
+  readonly unheard = computed(() => (this.onActivity() ? silentChoices(this.onActivity()!) : []));
   readonly progress = computed(() => {
     const total = this.steps().length || 1;
     const done = this.screen() === 'finish' ? total : this.index() + (this.feedback() === 'good' || this.feedback() === 'reveal' ? 1 : 0);
@@ -509,7 +516,7 @@ export class LessonPreview {
    */
   readonly setQuestions = computed(() =>
     this.steps().reduce((n, s) => {
-      if (s.kind === 'activity') return s.page ? n + 1 : n;
+      if (s.kind === 'activity') return s.page && counted(s.activity) ? n + 1 : n;
       const set = s.kind === 'page' ? findSet(s.page) : null;
       return n + (set && !isPaper(set) ? set.items.length : 0);
     }, 0),
@@ -562,7 +569,7 @@ export class LessonPreview {
   readonly firstTryRight = computed(() => this.answered().filter((r) => r.firstTry).length);
   readonly rightInTheEnd = computed(() => this.answered().filter((r) => r.correct).length);
   /** Every question in view: tap questions and the items of numbered activities. */
-  readonly questionCount = computed(() => (this.whole() || this.scope().kind === 'questions' ? this.lesson().activities.length : 0) + this.setQuestions());
+  readonly questionCount = computed(() => (this.whole() || this.scope().kind === 'questions' ? this.lesson().activities.filter(counted).length : 0) + this.setQuestions());
   readonly score = computed(() => (this.questionCount() ? this.rightInTheEnd() / this.questionCount() : 1));
   readonly passed = computed(() => this.score() >= PASS_MARK);
   readonly passNeeded = computed(() => Math.ceil(this.questionCount() * PASS_MARK));
@@ -854,6 +861,12 @@ export class LessonPreview {
         body: `${lines.join(' ')} Nothing here is marked right or wrong, and TULOY always goes on. What the child did stays when they come back to the page.`,
       };
     }
+    if (page && !page.audioId)
+      return {
+        tag: this.songPage() ? 'Sing-Along' : this.isCheckpoint() ? 'Opening' : `Read along · ${styleLabel(this.shownStyle())}`,
+        title: this.songPage() ? 'The child reads the song, verse by verse' : 'The child reads the words',
+        body: `This page has no recording, so the child sees a short note in place of the Listen buttons.${page.voice === 'none' ? ' You publish it without sound.' : ''} Once you record your voice, the buttons are there and each word lights up as you read.`,
+      };
     if (this.songPage())
       return {
         tag: 'Sing-Along',
@@ -865,6 +878,12 @@ export class LessonPreview {
         tag: this.isCheckpoint() ? 'Opening' : `Read along · ${styleLabel(this.shownStyle())}`,
         title: 'The child listens to you and follows the words',
         body: `Your recorded voice plays and each word lights up${page?.timings ? ' at the word timing you set' : ' evenly across the recording (set the word timing in the editor to make it exact)'}. ${this.screens().length > 1 ? `At this level the page takes ${this.screens().length} screens; they turn by themselves as you read. ` : ''}The child can replay as often as they like.`,
+      };
+    if (this.unheard().length)
+      return {
+        tag: 'Question not counted',
+        title: 'An answer here is a sound with no recording',
+        body: 'The child could only guess, so the phone shows a note, the child goes on, and the question is not counted. Record the answer, or give it words or a picture, and it counts again.',
       };
     const fb = this.feedback();
     const inPart = this.partSet();
@@ -1195,7 +1214,7 @@ export class LessonPreview {
   check(): void {
     const a = this.onActivity();
     const p = this.picked();
-    if (!a || p === null || this.moment()) return;
+    if (!a || p === null || this.moment() || this.unheard().length) return;
     const before = this.guidePose();
     const tries = this.tries() + 1;
     this.tries.set(tries);

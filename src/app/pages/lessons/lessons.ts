@@ -7,7 +7,8 @@ import { ImportDraft, ImportDraftData } from '../../core/import-draft';
 import { ImportDialog } from '../../shared/import-dialog';
 import { DataService, LessonOrUnit } from '../../core/data.service';
 import { LEVELS, Lesson, LessonPage, Level, PACK_LIMIT_BYTES, TRASH_DAYS, Unit, formatBytes, languageLabel, levelName, noClass, onPhones, plural } from '../../core/models';
-import { lessonIssues } from '../../core/lesson-checks';
+import { leftForLater, lessonIssues, stillNeeded } from '../../core/lesson-checks';
+import { silentParts, withoutSound } from '../../core/lesson-sound';
 import { needsVoice } from '../../core/lesson-parts';
 import { SUBJECTS, SubjectTheme, subjectIcon, subjectOf } from '../../core/subjects';
 import { isActivityPage } from '../../core/play-order';
@@ -146,7 +147,7 @@ type Filter = 'all' | 'draft' | 'published';
                 <ol class="trail">
                   @for (l of u.lessons; track l.id; let i = $index) {
                     <li [style.--lift.px]="lift(i)">
-                      <a [routerLink]="['/edit', l.id]" class="stop" [class.cp]="l.kind === 'checkpoint'" [class.live]="l.status === 'published'" [class.ready]="isRecorded(l)">
+                      <a [routerLink]="['/edit', l.id]" class="stop" [class.cp]="l.kind === 'checkpoint'" [class.live]="l.status === 'published'" [class.ready]="!notes(l).needs.length">
                         <span class="disc">
                           @if (l.kind === 'checkpoint') {
                             <svg class="star" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" /></svg>
@@ -155,7 +156,7 @@ type Filter = 'all' | 'draft' | 'published';
                           }
                         </span>
                         <span class="cap">{{ l.kind === 'checkpoint' ? 'Checkpoint' : 'Part ' + (i + 1) }}</span>
-                        <span class="state">{{ stateLabel(l) }}</span>
+                        <span class="state" [title]="notes(l).all">@for (line of stateLines(l); track $index) { <span>{{ line }}</span> }</span>
                       </a>
                     </li>
                   }
@@ -207,8 +208,15 @@ type Filter = 'all' | 'draft' | 'published';
                     } @else {
                       <span class="lc-pill status">{{ l.unpublishedAt ? 'Unpublished' : l.publishedAt ? 'Draft of v' + (l.version + 1) : 'Draft' }}</span>
                     }
-                    @if (l.status === 'published' && (l.skippedChecks ?? []).length) {
-                      <span class="lc-pill warn"><b aria-hidden="true">!</b>{{ missing(l) }} missing</span>
+                    @let nt = notes(l);
+                    @if (l.status === 'published' && nt.later) {
+                      <span class="lc-pill warn" [title]="nt.all"><b aria-hidden="true">!</b>{{ nt.later }} missing</span>
+                    }
+                    @if (l.status === 'draft' && nt.needs.length) {
+                      <span class="lc-pill warn" [title]="nt.all"><b aria-hidden="true">!</b>{{ needsLine(nt.needs) }}</span>
+                    }
+                    @if (nt.silent) {
+                      <span class="lc-pill quiet" [title]="withoutSound(nt.silent) + ': the child sees a note there and reads the words'"><svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM16 9.5l5 5M21 9.5l-5 5" /></svg>{{ nt.silent }} without sound</span>
                     }
                     @if (noClass(l)) {
                       <span class="lc-pill warn"><b aria-hidden="true">!</b>No class</span>
@@ -348,6 +356,7 @@ type Filter = 'all' | 'draft' | 'published';
     .lc-pill.status svg path { stroke-width: 3.2; }
     .lc-pill.warn { background: #fff4d6; color: #7a5200; box-shadow: 0 2px 0 #d9a440; }
     .lc-pill.warn b { font-size: 11px; }
+    .lc-pill.quiet { background: #fff; color: #4b5753; box-shadow: 0 2px 0 #b9c4bf; }
     .lc-pill.lang { color: var(--hl); border: 1px solid color-mix(in srgb, var(--hl) 60%, transparent); padding: 3px 8px; }
     .lc-title { margin: 2px 0 0; font: 700 20px/1.2 var(--serif); color: #fff; text-wrap: balance; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .lc-goal {
@@ -433,7 +442,7 @@ type Filter = 'all' | 'draft' | 'published';
     .stop.cp .disc { color: #b8891f; }
     .stop.cp.live .disc { color: #f6cc59; }
     .cap { font-weight: 700; font-size: 14px; color: var(--deep); }
-    .state { font-size: 12px; color: var(--ink-soft); }
+    .state { display: grid; font-size: 12px; line-height: 1.35; color: var(--ink-soft); }
     /* Phones: the menu goes to the unit's corner, as on the lesson cards; the name keeps the row. */
     @media (max-width: 599px) {
       .u-head { padding-right: 64px; }
@@ -624,26 +633,45 @@ export class Lessons {
     return [0, -12, 4, -8][i % 4];
   }
 
-  /** Every reading page has the teacher's voice (lists, cards and activities need none). */
-  isRecorded(l: Lesson): boolean {
-    return l.pages.length > 0 && l.pages.every((p) => !needsVoice(p) || p.audioId);
+  /**
+   * What each lesson still needs before it can be published, what is left for later, and the parts without sound (a
+   * recording is never needed: core/lesson-sound.ts).
+   */
+  private readonly allNotes = computed(
+    () =>
+      new Map(
+        this.data.lessons().map((l) => {
+          const issues = lessonIssues(l, this.data.packBytes(l), true, this.data.dayMinutes(l));
+          const needs = stillNeeded(issues);
+          const silent = silentParts(l).length;
+          const later = issues.filter((i) => !i.required && i.check !== 'voice');
+          const all = [needs.length ? `Needs ${needs.join(', ')}` : '', ...leftForLater(later), silent ? withoutSound(silent) : ''].filter(Boolean).join(' · ');
+          return [l.id, { needs, silent, later: later.length, all }] as const;
+        }),
+      ),
+  );
+  notes(l: Lesson): { needs: string[]; silent: number; later: number; all: string } {
+    return this.allNotes().get(l.id) ?? { needs: [], silent: 0, later: 0, all: '' };
   }
+  readonly withoutSound = withoutSound;
 
-  /** Parts left for later in a lesson published with "Publish anyway". */
-  missing(l: Lesson): number {
-    return lessonIssues(l, this.data.packBytes(l), true, this.data.dayMinutes(l)).filter((i) => !i.required).length;
+  /** "Needs a story source", "Needs 3 things". */
+  needsLine(needs: string[]): string {
+    return `Needs ${needs.length === 1 ? needs[0] : `${needs.length} things`}`;
   }
 
   readonly noClass = noClass;
   /** The lesson or unit in the "Send to another class" pop-up. */
   readonly sending = signal<LessonOrUnit | null>(null);
 
-  stateLabel(l: Lesson): string {
-    if (noClass(l)) return 'No class';
-    if (l.unpublishedAt) return 'Unpublished';
-    if (l.status === 'published') return (l.skippedChecks ?? []).length ? `Published · ${this.missing(l)} missing` : 'Published';
-    if (this.isRecorded(l)) return 'Recorded';
-    return `${this.recorded(l.pages)}/${this.voicePages(l.pages)} recorded`;
+  /** Under a circle of a story unit: where the lesson is, then what it needs or goes without. */
+  stateLines(l: Lesson): string[] {
+    if (noClass(l)) return ['No class'];
+    const n = this.notes(l);
+    const silent = n.silent ? [`${n.silent} without sound`] : [];
+    if (l.status === 'published') return ['Published', ...(n.later ? [`${n.later} missing`] : []), ...silent];
+    if (l.unpublishedAt) return ['Unpublished', ...silent];
+    return n.needs.length ? ['Draft', this.needsLine(n.needs)] : ['Ready to publish', ...silent];
   }
 
   // ---------- The "⋯" menu ----------
@@ -728,9 +756,9 @@ export class Lessons {
     return pages.filter((p) => needsVoice(p) && p.audioId).length;
   }
 
-  /** Reading pages: the pages that need the teacher's voice. */
+  /** Reading pages: the pages that need the teacher's voice (not those published without sound on purpose). */
   voicePages(pages: LessonPage[]): number {
-    return pages.filter(needsVoice).length;
+    return pages.filter((p) => needsVoice(p) && p.voice !== 'none').length;
   }
 
   pct(l: Parameters<DataService['packBytes']>[0]): number {

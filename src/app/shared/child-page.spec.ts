@@ -117,6 +117,18 @@ describe('the child activity in the teacher preview', () => {
     expect(answered).toEqual([true]);
   });
 
+  it('Hear and Find: a number nobody recorded has a note above its words', () => {
+    const hear: SetBlock = { type: 'set', kind: 'hear', title: 'Hanapin', instruction: 'Makinig.', answer: 'choice', items: [{ n: 1, prompt: 'lima', answer: '5', choices: ['3', '7'] }] };
+    const f = mount(hear);
+    const note = () => (f.nativeElement as HTMLElement).querySelector('.hear pl-voice-note')?.textContent?.trim() ?? null;
+    expect(note()).toContain('Wala pang naka-record na boses');
+    expect(text(f)).toContain('lima');
+    f.componentRef.setInput('block', { ...hear, items: [{ ...hear.items[0], audioId: 'aud_1' }] });
+    f.detectChanges();
+    expect(note()).toBeNull();
+    expect(text(f)).toContain('Boses ni Teacher');
+  });
+
   it('BURA takes back the last word', () => {
     const f = mount(ootd);
     press(f, 'SIMULAN');

@@ -4,10 +4,14 @@ import { needsVoice } from '../../core/lesson-parts';
 import { FormDialog } from '../../shared/form-dialog';
 import { Recording, VoiceRecorder } from '../../shared/voice-recorder';
 
+/** A reading page that still needs the teacher's voice. */
+export const waits = (p: LessonPage) => (!p.audioId && p.voice !== 'none') || p.voice === 'computer';
+
 /**
  * "Record all pages": the teacher reads the lesson aloud page by page without scrolling the editor.
  * One page's words in big letters, the usual recorder under them, then Next. Each take is saved at once,
- * so nothing is lost if she stops halfway. By default it visits only the pages that still need her voice.
+ * so nothing is lost when they stop halfway. By default it visits only the pages that still need a voice: not those
+ * published without sound on purpose (recording one of them turns that off).
  */
 @Component({
   selector: 'pl-record-all',
@@ -20,11 +24,12 @@ import { Recording, VoiceRecorder } from '../../shared/voice-recorder';
         <div class="ra">
           <p class="words" [class.long]="p.text.length > 160">{{ p.text || '(This page has no words yet.)' }}</p>
           @if (p.voice === 'computer') { <p class="cv">Now: computer voice. Record yours to replace it.</p> }
+          @if (p.voice === 'none' && !p.audioId) { <p class="cv">Now: published without sound. Record it to turn the sound on.</p> }
           <pl-voice-recorder [audioId]="p.voice === 'computer' ? undefined : p.audioId" label="Record this page" (recorded)="onRecorded($event)" (removed)="removed.emit(cur.i)" />
           <ol class="dots" aria-label="Reading pages">
             @for (x of order(); track x.p.id; let k = $index) {
               <li>
-                <button type="button" [class.here]="k === page()" [class.done]="!!x.p.audioId && x.p.voice !== 'computer'" (click)="page.set(k)" [attr.aria-label]="'Page ' + (x.i + 1) + (x.p.audioId ? ', recorded' : ', needs your voice')">{{ x.i + 1 }}</button>
+                <button type="button" [class.here]="k === page()" [class.done]="!!x.p.audioId && x.p.voice !== 'computer'" (click)="page.set(k)" [attr.aria-label]="'Page ' + (x.i + 1) + (x.p.audioId ? ', recorded' : x.p.voice === 'none' ? ', without sound' : ', needs your voice')">{{ x.i + 1 }}</button>
               </li>
             }
           </ol>
@@ -33,7 +38,7 @@ import { Recording, VoiceRecorder } from '../../shared/voice-recorder';
       <div class="dlg-actions">
         <button type="button" class="btn btn-ghost" (click)="step(-1)" [disabled]="page() === 0">‹ Previous</button>
         @if (left() === 0) {
-          <button type="button" class="btn btn-primary" (click)="dlg.close()">Done · all reading pages recorded</button>
+          <button type="button" class="btn btn-primary" (click)="dlg.close()">{{ quiet() ? 'Done' : 'Done · all reading pages recorded' }}</button>
         } @else {
           <button type="button" class="btn btn-primary" (click)="next()">{{ isLast() ? 'Done' : 'Next page ›' }}</button>
         }
@@ -67,12 +72,16 @@ export class RecordAll {
   );
   /** Where we are among the reading pages. */
   readonly page = signal(0);
-  readonly left = computed(() => this.order().filter((x) => !x.p.audioId || x.p.voice === 'computer').length);
+  readonly left = computed(() => this.order().filter((x) => waits(x.p)).length);
+  /** Pages published without sound. */
+  readonly quiet = computed(() => this.order().filter((x) => !x.p.audioId && x.p.voice === 'none').length);
   readonly isLast = computed(() => this.page() >= this.order().length - 1);
   readonly lead = computed(() =>
     this.left()
       ? `${this.left()} reading ${this.left() === 1 ? 'page needs' : 'pages need'} your voice. Each take is saved as you go.`
-      : 'Every reading page has your voice.',
+      : this.quiet()
+        ? `Every other reading page has your voice. ${this.quiet() === 1 ? '1 is' : `${this.quiet()} are`} published without sound.`
+        : 'Every reading page has your voice.',
   );
 
   ngOnInit(): void {
@@ -93,7 +102,7 @@ export class RecordAll {
   next(): void {
     const ps = this.order();
     for (let k = this.page() + 1; k < ps.length; k++) {
-      if (!ps[k].p.audioId || ps[k].p.voice === 'computer') return this.page.set(k);
+      if (waits(ps[k].p)) return this.page.set(k);
     }
     if (!this.isLast()) this.step(1);
   }

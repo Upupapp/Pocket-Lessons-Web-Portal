@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { REQUIRED_CHECKS, failingChecks, lessonIssues, packChecks, suggestQuestions, suggestSubject, suggestTitle } from './lesson-checks';
+import { REQUIRED_CHECKS, failingChecks, leftForLater, lessonIssues, packChecks, stillNeeded, suggestQuestions, suggestSubject, suggestTitle } from './lesson-checks';
 import { Lesson } from './models';
 
 const base = (over: Partial<Lesson> = {}): Lesson => ({
@@ -69,6 +69,33 @@ describe('what is missing in a lesson', () => {
     expect(lessonIssues(l, 1000, true).filter((i) => i.check === 'voice').map((i) => i.target)).toEqual(['pg-p1']);
     const math = base({ pages: l.pages.slice(1) });
     expect(packChecks(math, 1000).find((c) => c.key === 'voice')!.ok).toBe(true);
+  });
+
+  it('a lesson with no recording at all is never stopped by it', () => {
+    const hear = { type: 'set' as const, kind: 'hear' as const, title: 'Hanapin', instruction: 'Makinig.', answer: 'choice' as const, items: [{ n: 1, prompt: 'lima', answer: '5' }] };
+    const l = base({
+      pages: [{ id: 'p1', text: 'Isa, dalawa, tatlo.' }, { id: 'p2', text: 'Makinig.', blocks: [hear] }],
+      activities: [{ id: 'q1', prompt: 'Alin ang tunog ng aso?', choices: ['', 'pusa'], answer: 0, choiceMedia: [{ sound: true }, {}] }],
+    });
+    const issues = lessonIssues(l, 1000, true);
+    expect(issues.map((i) => [i.check, i.required, i.target, i.fix, i.silent])).toEqual([
+      ['voice', false, 'pg-p1', 'record-all', 'p1'],
+      ['voice', false, 'pg-p2', undefined, 'p2'],
+      ['voice', false, 'act-q1', undefined, 'q1'],
+    ]);
+    expect(stillNeeded(issues)).toEqual([]);
+    expect(leftForLater(issues)).toEqual(['3 parts without sound']);
+    // Published without sound on purpose: nothing is missing, so nothing is left for later either.
+    const quiet = { ...l, pages: l.pages.map((p) => ({ ...p, voice: 'none' as const })), activities: l.activities.map((a) => ({ ...a, voice: 'none' as const })) };
+    expect(lessonIssues(quiet, 1000, true)).toEqual([]);
+    expect(failingChecks(quiet, 1000)).toEqual([]);
+  });
+
+  it('says in a few words what is needed before publishing', () => {
+    const l = base({ classIds: [], storySource: '', activities: [{ id: 'q1', prompt: '', choices: ['3', '5'], answer: 0 }] });
+    expect(stillNeeded(lessonIssues(l, 1000, true))).toEqual(['a story source', 'work on 1 activity', 'a class']);
+    expect(stillNeeded(lessonIssues(base({ pages: [], subject: undefined }), 3_000_000, true))).toEqual(['a page', 'a subject', 'a lighter pack (under 2 MB)']);
+    expect(leftForLater(lessonIssues(base({ title: '' }), 1000, true, 60))).toEqual(['no title', 'a day over 45 minutes']);
   });
 
   it('a subject, a class, complete questions and the 2 MB limit are needed; the rest can wait', () => {

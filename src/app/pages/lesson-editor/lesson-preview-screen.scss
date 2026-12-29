@@ -218,6 +218,9 @@
 .choice .c-pic pl-media-image { height: 100%; }
 .choice .c-snd { display: grid; place-items: center; width: calc(var(--u) * 52); height: calc(var(--u) * 52); border-radius: 50%; background: #8cc7e8; color: #0b3b5c; svg { width: 56%; height: 56%; } &.on { animation: bob .8s ease-in-out infinite; } }
 .choice .c-snd.small { position: absolute; top: calc(var(--u) * 6); right: calc(var(--u) * 6); width: calc(var(--u) * 30); height: calc(var(--u) * 30); }
+// A sound nobody recorded yet: a muted speaker, nothing to tap.
+.choice .c-snd.off { background: #e9e4d8; color: #8a8069; }
+.choice:disabled { cursor: default; &:active { transform: none; } }
 // Questions and answer words in the lesson font, as on the phone.
 .bubble.q > span, .choice > span { font-family: var(--c-title, var(--font)); }
 
@@ -267,6 +270,3 @@
 .rc svg .fill { fill: currentColor; stroke: none; }
 .rc:active:not(:disabled) .disc { transform: scale(.95); }
 .rc:focus-visible { outline: 3px solid var(--c-teal); outline-offset: 2px; border-radius: 12px; }
-// Not recorded yet: the buttons rest, and the middle one says so in the same small words.
-.rc:disabled { cursor: not-allowed; color: var(--muted); }
-.rc:disabled .disc { background: #f1ece1; border-color: #ddd5c3; color: #b3aa95; box-shadow: none; }

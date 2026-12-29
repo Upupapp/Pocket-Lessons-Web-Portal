@@ -86,6 +86,13 @@ describe('the child’s answer board', () => {
     expect([boxes[0].classList.contains('good'), boxes[1].classList.contains('bad')]).toEqual([true, true]);
   });
 
+  it('Multiple Select: a sound nobody recorded shows as one, and cannot be ticked', () => {
+    const b = play(q({ kind: 'multi', choices: ['', '', 'pusa'], choiceMedia: [{ audioId: 'aud_1' }, { sound: true }, {}] }));
+    const tiles = [...b.root.querySelectorAll<HTMLButtonElement>('.tile')];
+    expect(tiles.map((t) => [t.disabled, !!t.querySelector('.t-snd.off')])).toEqual([[false, false], [true, true], [false, false]]);
+    expect(tiles[1].getAttribute('aria-label')).toBe('Walang recording');
+  });
+
   it('fills the next empty blank with the tapped word', () => {
     const p = play(q({ kind: 'blank', sentence: 'Si Ana ay ___ sa ___.', choices: ['pumunta', 'paaralan', 'kumain'] }));
     p.tap('kumain');

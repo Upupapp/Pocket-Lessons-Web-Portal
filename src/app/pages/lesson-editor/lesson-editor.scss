@@ -120,6 +120,7 @@
 .timing-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .timing-row.set span { color: var(--good); font-weight: 700; }
 .cv-pill { justify-self: start; }
+pl-no-sound.after { margin-top: 12px; }
 .center-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
 .center-nav .small { flex: 1 1 240px; text-align: center; }
 .empty { display: grid; gap: 8px; justify-items: start; padding: 32px 0; }
@@ -224,6 +225,7 @@
 .skip-list { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 10px; }
 .skip-list li { padding: 10px 12px; border-radius: 10px; background: var(--warn-bg, #fbf3dc); }
 .skip-list li span { display: block; font-size: 13.5px; color: var(--ink-2); margin-top: 2px; }
+.dlg-actions .still { flex: 1 1 200px; align-self: center; margin: 0; font-size: 13.5px; line-height: 1.35; font-weight: 700; color: var(--bad); }
 .link { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .select.need { border-color: #e0b04d; }
 .world-chip {
