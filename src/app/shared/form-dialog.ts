@@ -14,7 +14,7 @@ let next = 0;
   host: { '[attr.title]': 'null', style: 'display: contents' },
   template: `
     <dialog #dlg class="fd" [class.closing]="closing()" [attr.aria-labelledby]="titleId" (cancel)="$event.preventDefault(); close()" (pointerdown)="pressed($event)" (click)="backdrop($event)">
-      <div class="panel" [class.wide]="wide()">
+      <div class="panel" [class.wide]="wide()" [style.--w.px]="width() || null">
         <header class="head">
           @if (eyebrow()) { <p class="eyebrow">{{ eyebrow() }}</p> }
           <h2 [id]="titleId">{{ title() }}</h2>
@@ -36,11 +36,11 @@ let next = 0;
     .fd::backdrop { background: rgba(20, 27, 24, .45); backdrop-filter: blur(2px); animation: fade .2s ease both; }
     .fd.closing::backdrop { animation: fade .18s ease reverse both; }
     .panel {
-      position: relative; width: min(560px, calc(100% - 32px)); margin: auto; padding: 26px 26px 0; border-radius: 18px;
+      position: relative; width: min(var(--w, 560px), calc(100% - 32px)); margin: auto; padding: 26px 26px 0; border-radius: 18px;
       background: #fff; color: var(--ink); box-shadow: 0 24px 60px -20px rgba(0, 0, 0, .45); overflow: clip;
       animation: pop .24s cubic-bezier(.2, .8, .2, 1) both;
     }
-    .panel.wide { width: min(780px, calc(100% - 32px)); }
+    .panel.wide { width: min(var(--w, 780px), calc(100% - 32px)); }
     .closing .panel { animation: drop .18s ease-in both; }
     .head { padding-right: 44px; margin-bottom: 18px; }
     .eyebrow { font-size: 12.5px; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
@@ -71,6 +71,8 @@ export class FormDialog {
   readonly lead = input('');
   readonly eyebrow = input('');
   readonly wide = input(false);
+  /** A width of its own, in pixels. */
+  readonly width = input(0);
   readonly closed = output<void>();
 
   readonly titleId = `fd-title-${++next}`;

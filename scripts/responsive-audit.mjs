@@ -96,7 +96,8 @@ function audit(touch) {
     if (/(hidden|clip)/.test(cs.overflowX) && el.scrollWidth > el.clientWidth + 2 && cs.textOverflow !== 'ellipsis' && !clamp) add('text-cut-off', { el: describe(el), detail: `${el.scrollWidth}px of text in ${el.clientWidth}px` });
     if (cs.overflowX === 'visible' && cs.whiteSpace !== 'nowrap' && el.scrollWidth > el.clientWidth + 4 && el.clientWidth > 0 && cs.display !== 'inline') add('text-spills-out', { el: describe(el), detail: `${el.scrollWidth}px in ${el.clientWidth}px` });
   }
-  // Content hidden sideways inside a box (a table wider than its card), unless the box shows a fade and arrows.
+  // Content hidden sideways inside a box (a table wider than its card), unless the box shows a fade and arrows, or its
+  // own scroll bar (the school registers).
   // Only what could be seen counts: a closed panel waiting off to the side (hidden) is not content.
   const spillsVisibly = (box) => {
     const br = box.getBoundingClientRect();
@@ -113,11 +114,15 @@ function audit(touch) {
     const cs = getComputedStyle(el);
     if (!/(auto|scroll|hidden|clip)/.test(cs.overflowX) || cs.textOverflow === 'ellipsis' || (cs.webkitLineClamp && cs.webkitLineClamp !== 'none')) continue;
     if (el.clientWidth < 40 || el.hasAttribute('plscrolledges') || el === doc || el === document.body || el.matches('input, textarea, select')) continue;
+    if (parseFloat(getComputedStyle(el, '::-webkit-scrollbar').height) >= 8) continue;
     const extra = el.scrollWidth - el.clientWidth;
     if (extra > 8 && spillsVisibly(el)) add('hidden-sideways', { el: describe(el), detail: `${extra}px hidden (${el.scrollWidth} in ${el.clientWidth})` });
   }
   // A bar that stays put (sticky or fixed) covers what scrolls under it: that is not an overlap.
   const pinned = (el) => { for (let p = el; p && p !== root && p !== document.body; p = p.parentElement) { const s = getComputedStyle(p).position; if (s === 'sticky' || s === 'fixed') return true; } return false; };
+  // The fixed columns of a register (No., the name, the actions): the other columns pass under them.
+  const fixedColumn = (el) => { const c = el.closest('th, td'); const s = c && getComputedStyle(c); return !!s && s.position === 'sticky' && (s.left !== 'auto' || s.right !== 'auto'); };
+  const underColumn = (a, b) => !!a.closest('table') && a.closest('table') === b.closest('table') && fixedColumn(a) !== fixedColumn(b);
   const sel = 'a[href], button, input:not([type=hidden]), select, textarea, [role=button], [role=tab]';
   const ctrls = vis.filter(([el]) => el.matches(sel) && !el.disabled);
   for (let i = 0; i < ctrls.length; i++) {
@@ -127,7 +132,7 @@ function audit(touch) {
       if (a.contains(b) || b.contains(a)) continue;
       // A button placed inside its own field on purpose (the password's Show).
       if (a.closest('.pw, .field-with-button') && a.closest('.pw, .field-with-button') === b.closest('.pw, .field-with-button')) continue;
-      if (pinned(a) !== pinned(b)) continue;
+      if (pinned(a) !== pinned(b) || underColumn(a, b)) continue;
       const w = Math.min(ra.r, rb.r) - Math.max(ra.l, rb.l);
       const h = Math.min(ra.b, rb.b) - Math.max(ra.t, rb.t);
       if (w > 3 && h > 3) add('controls-overlap', { el: `${describe(a)}  ×  ${describe(b)}`, detail: `${Math.round(w)}×${Math.round(h)}px` });
@@ -138,7 +143,7 @@ function audit(touch) {
     for (let j = i + 1; j < texts.length; j++) {
       const [a, ra] = texts[i];
       const [b, rb] = texts[j];
-      if (a.contains(b) || b.contains(a) || pinned(a) !== pinned(b)) continue;
+      if (a.contains(b) || b.contains(a) || pinned(a) !== pinned(b) || underColumn(a, b)) continue;
       const w = Math.min(ra.r, rb.r) - Math.max(ra.l, rb.l);
       const h = Math.min(ra.b, rb.b) - Math.max(ra.t, rb.t);
       if (w > 6 && h > 6) add('words-overlap', { el: `${describe(a)}  ×  ${describe(b)}`, detail: `${Math.round(w)}×${Math.round(h)}px` });
@@ -321,11 +326,15 @@ for (const [w, h, touch] of WIDTHS) {
       await ap.goto(BASE + path);
       await ap.waitForTimeout(900);
       await record(ap, n, w, h, touch);
+      // Teachers and staff, Classes, Families, Students: the list of the first center too.
+      const open = ap.locator('pl-people .center:first-child .btn');
+      if (!(await open.count())) continue;
+      await open.click();
+      await ap.waitForTimeout(500);
+      await record(ap, n + '-list', w, h, touch);
     }
-    await ap.goto(BASE + '/admin/families');
-    await ap.waitForTimeout(800);
-    await ap.getByRole('button', { name: '+ Add a family' }).click().catch(() => {});
-    await ap.waitForTimeout(600);
+    await ap.goto(BASE + '/admin/families?add=1');
+    await ap.waitForTimeout(1200);
     await record(ap, '28-admin-add-family', w, h, touch);
   } catch (e) {
     console.log('\nadministrator screens stopped at', w, String(e).slice(0, 200));

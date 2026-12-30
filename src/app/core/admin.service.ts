@@ -10,6 +10,7 @@ import {
   AdminStudent,
   AuditEntry,
   ClassInput,
+  ClassOn,
   Enrollment,
   EnrollStatus,
   DatabaseState,
@@ -20,9 +21,12 @@ import {
   SchoolYear,
   SchoolYearInput,
   FamilyInput,
+  FamilyOn,
   FamilyPatch,
+  OffInput,
   SetupLinkInfo,
   StaffInput,
+  StaffOn,
   StaffPatch,
   StaffRoleKey,
   StudentPatch,
@@ -112,8 +116,58 @@ export class AdminService {
     return this.run(() => api.patch<AdminStaff>(`/admin/staff/${staffId}`, patch), (d) => d.updateStaff(staffId, patch));
   }
 
-  classes(centerId?: string): Promise<AdminClass[]> {
-    return this.run(() => api.get<AdminClass[]>(`/admin/classes${qs({ centerId })}`), (d) => d.classes(centerId));
+  // ---------------------------------------------------------------- inactive and active again (30 Dec 2026)
+  staffOff(id: string, input: OffInput): Promise<unknown> {
+    return this.run(() => api.post(`/admin/staff/${id}/inactive`, input), needsServer);
+  }
+
+  staffOn(id: string, input: StaffOn): Promise<unknown> {
+    return this.run(() => api.post(`/admin/staff/${id}/activate`, input), needsServer);
+  }
+
+  /** Only an account added by mistake, with no records. */
+  deleteStaff(id: string): Promise<void> {
+    return this.run(() => api.delete(`/admin/staff/${id}`), needsServer);
+  }
+
+  studentOff(id: string, input: OffInput): Promise<unknown> {
+    return this.run(() => api.post(`/admin/students/${id}/inactive`, input), needsServer);
+  }
+
+  studentOn(id: string, input: FamilyOn): Promise<unknown> {
+    return this.run(() => api.post(`/admin/students/${id}/activate`, input), needsServer);
+  }
+
+  /** Added by mistake; or "parent": the parent asked AHA to erase the child's details. */
+  deleteStudent(id: string, why?: 'parent'): Promise<void> {
+    return this.run(() => api.delete(`/admin/students/${id}${qs({ why })}`), needsServer);
+  }
+
+  /** "word": how AHA's monthly report counts the children of a family that left the program. */
+  familyOff(id: string, input: OffInput & { word?: string }): Promise<unknown> {
+    return this.run(() => api.post(`/admin/families/${id}/inactive`, input), needsServer);
+  }
+
+  familyOn(id: string, input: FamilyOn): Promise<unknown> {
+    return this.run(() => api.post(`/admin/families/${id}/activate`, input), needsServer);
+  }
+
+  deleteFamily(id: string, why?: 'parent'): Promise<void> {
+    return this.run(() => api.delete(`/admin/families/${id}${qs({ why })}`), needsServer);
+  }
+
+  /** "joinClassId": the class its children go on in. */
+  classOff(id: string, input: OffInput & { joinClassId?: string }): Promise<unknown> {
+    return this.run(() => api.post(`/admin/classes/${id}/inactive`, input), needsServer);
+  }
+
+  classOn(id: string, input: ClassOn): Promise<unknown> {
+    return this.run(() => api.post(`/admin/classes/${id}/activate`, input), needsServer);
+  }
+
+  /** The active classes; with "includeInactive" the others too. */
+  classes(centerId?: string, includeInactive = false): Promise<AdminClass[]> {
+    return this.run(() => api.get<AdminClass[]>(`/admin/classes${qs({ centerId, includeInactive })}`), (d) => d.classes(centerId));
   }
 
   saveClass(classId: string, input: ClassInput): Promise<AdminClass> {
@@ -125,12 +179,14 @@ export class AdminService {
     return this.run(() => api.put<AdminStaff>(`/admin/staff/${staffId}/classes`, { classIds }), (d) => d.setTeacherClasses(staffId, classIds));
   }
 
+  /** Only a class added by mistake, with no records. */
   deleteClass(classId: string): Promise<void> {
     return this.run(() => api.delete(`/admin/classes/${classId}`), (d) => d.deleteClass(classId));
   }
 
-  families(centerId?: string): Promise<AdminFamily[]> {
-    return this.run(() => api.get<AdminFamily[]>(`/admin/families${qs({ centerId })}`), (d) => d.families(centerId));
+  /** The active families; with "includeInactive" the others too. */
+  families(centerId?: string, includeInactive = false): Promise<AdminFamily[]> {
+    return this.run(() => api.get<AdminFamily[]>(`/admin/families${qs({ centerId, includeInactive })}`), (d) => d.families(centerId));
   }
 
   createFamily(input: FamilyInput): Promise<{ family: AdminFamily; code: ActivationCodeInfo }> {

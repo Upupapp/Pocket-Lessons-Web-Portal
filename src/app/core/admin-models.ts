@@ -1,6 +1,7 @@
 import { ClassRequest } from './class-request';
 import type { PhoneRequestSummary } from './phone-codes';
 import type { Level } from './models';
+import type { Change, Off, OldClass } from './people';
 
 /** What the administrator screens show. The API (`/api/v1/admin/*`) and the browser-only preview return the same shapes. */
 
@@ -49,6 +50,8 @@ export interface AdminStaff {
   /** The classes this teacher teaches (names, and ids for "Give a class"). */
   classes: string[];
   classIds: string[];
+  /** The children of those classes, each counted once. */
+  children?: number;
   /** An M&E Officer's centers (their own center first). */
   followCenterIds?: string[];
   followCenters?: string[];
@@ -57,6 +60,15 @@ export interface AdminStaff {
   createdAt: string;
   /** What they asked for ("Ask your administrator"), until they are put on another class. */
   request?: (ClassRequest & { at: string }) | null;
+  change?: Change | null;
+  inactive?: (Off & { classes: OldClass[]; records: KeptRecords & { sessions: number }; canDelete: boolean }) | null;
+}
+
+/** What someone inactive, or an inactive class, keeps in Pocket Lessons. */
+export interface KeptRecords {
+  trackers: number;
+  minutes: number;
+  lessons: number;
 }
 
 export interface SetupLinkInfo {
@@ -80,6 +92,14 @@ export interface AdminClass {
   schoolYear?: string | null;
   /** Children enrolled (a child can be in several classes). */
   children: number;
+  /** When each of its teachers joined, in the same order. */
+  teachersSince?: string[];
+  /** The day its last teacher left (YYYY-MM-DD); null: it has one, or never had one. */
+  noTeacherSince?: string | null;
+  createdAt?: string;
+  change?: Change | null;
+  /** Its teachers and children are remembered, to give them back. */
+  inactive?: (Off & { teachers: { id: string; name: string }[]; kids: string[]; records: KeptRecords & { any: boolean }; canDelete: boolean }) | null;
 }
 
 /** A program on the administrator's list (Plan 02). Each class belongs to one. */
@@ -274,6 +294,10 @@ export interface AdminFamily {
   pinSet: boolean;
   pinResetAt: string | null;
   children: FamilyChild[];
+  createdAt?: string;
+  change?: Change | null;
+  /** The children made inactive with the family, each with the classes they were in. */
+  inactive?: (Off & { children: { id: string; classes: OldClass[] }[]; canDelete: boolean }) | null;
 }
 
 export interface ActivationCodeInfo {
@@ -308,6 +332,8 @@ export interface AdminStudent {
   reviewed: boolean;
   left: boolean;
   createdAt: string;
+  change?: Change | null;
+  inactive?: (Off & { classes: OldClass[]; canDelete: boolean }) | null;
 }
 
 export interface AuditEntry {
@@ -383,6 +409,39 @@ export interface FamilyInput {
   }[];
 }
 
+/** Making someone or a class inactive: the reason, the day it starts (YYYY-MM-DD), and a note. */
+export interface OffInput {
+  reason: string;
+  day: string;
+  note: string;
+}
+/** Active again, at the old center or a new one. */
+export interface StaffOn {
+  centerId: string;
+  classIds: string[];
+  day: string;
+}
+export interface FamilyOn {
+  centerId: string;
+  /** The children who are active again, each with the classes chosen for them. */
+  children: { id: string; classIds: string[] }[];
+  day: string;
+}
+export interface ClassOn {
+  centerId: string;
+  teacherIds: string[];
+  childIds: string[];
+  day: string;
+}
+/** What the server answers (409) when the email of a new account belongs to someone inactive. */
+export interface InactiveAccount {
+  id: string;
+  name: string;
+  centerId: string;
+  center: string;
+  since: string | null;
+}
+
 /** The parent's details and AHA's paper forms. */
 export interface FamilyPatch {
   parentName?: string;
@@ -425,9 +484,11 @@ export function describeAudit(e: Pick<AuditEntry, 'action' | 'entity'>): string 
     case 'new-setup-link':
       return 'Made a new setup link';
     case 'deactivate':
-      return 'Turned off a staff account';
+      return `Made ${what} inactive`;
     case 'reactivate':
-      return 'Turned a staff account back on';
+      return `Made ${what} active again`;
+    case 'erase':
+      return `Erased the details of ${what} at the parent's request`;
     case 'new-invitation-code':
       return "Made a new teacher invitation code";
     case 'invitation-on':
@@ -479,7 +540,7 @@ export function describeAudit(e: Pick<AuditEntry, 'action' | 'entity'>): string 
     case 'update':
       return `Changed ${what}`;
     case 'delete':
-      return `Removed ${what}`;
+      return ['user', 'class', 'family', 'learner'].includes(e.entity) ? `Deleted ${what} for good` : `Removed ${what}`;
     case 'class-request':
       return 'Asked for a class';
     case 'class-request-back':
@@ -615,7 +676,7 @@ export function ago(iso: string): string {
   return d === 1 ? 'yesterday' : `${d} days ago`;
 }
 
-/** What the administrator can change about a teacher or staff member. */
+/** What the administrator can change about a teacher or staff member. Another center: inactive first, then active there. */
 export interface StaffPatch {
   name?: string;
   email?: string;
@@ -625,7 +686,7 @@ export interface StaffPatch {
   followCenterIds?: string[];
 }
 
-/** What the administrator can change about a child. The reading level changes only with reading checks. */
+/** What the administrator can change about a child. */
 export interface StudentPatch {
   name?: string;
   surname?: string;
@@ -638,4 +699,7 @@ export interface StudentPatch {
   left?: boolean;
   school?: string;
   assentSigned?: boolean;
+  /** The level in AHA's two literacy programs; null: not assessed yet. */
+  pagbasaLevel?: Level | null;
+  readingLevel?: Level | null;
 }

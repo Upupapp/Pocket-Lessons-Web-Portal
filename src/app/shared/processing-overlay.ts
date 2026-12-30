@@ -179,9 +179,12 @@ function readSource(el: Element): Source | null {
       </section>
     </dialog>
 
-    <!-- The short message the loader becomes, in the top-right corner (it stays a few seconds; hovering keeps it). -->
+    <!-- The short message the loader becomes, in the top-right corner (it stays a few seconds; hovering keeps it). A popover,
+         so that it also shows above a list that fills the page (shared/people/people-list.ts). -->
     @for (m of toasts(); track m.id) {
       <div
+        #toast
+        popover="manual"
         class="toast"
         role="status"
         [class.out]="toastOut()"
@@ -311,8 +314,8 @@ function readSource(el: Element): Source | null {
     .actions { display: flex; gap: 10px; justify-content: center; margin-top: 14px; }
 
     .toast {
-      position: fixed; z-index: 1000; top: 16px; right: 16px;
-      width: min(400px, calc(100vw - 32px)); min-height: 64px; display: flex; align-items: center; gap: 12px; padding: 12px 10px 14px 14px;
+      position: fixed; z-index: 1000; inset: 16px 16px auto auto; margin: 0; overflow: visible; color: var(--ink);
+      width: min(400px, calc(100vw - 32px)); height: auto; min-height: 64px; display: flex; align-items: center; gap: 12px; padding: 12px 10px 14px 14px;
       background: #fff; border: 1px solid #e3e7e2; border-radius: 16px; box-shadow: 0 18px 40px -18px rgba(14, 63, 54, .45), 0 2px 6px rgba(14, 63, 54, .08);
     }
     .toast > * { animation: fade-in .25s ease-out both; }
@@ -364,6 +367,7 @@ export class ProcessingOverlay implements ProcessingHost {
   private readonly scrim = viewChild.required<ElementRef<HTMLElement>>('scrim');
   private readonly fromEl = viewChild<ElementRef<HTMLElement>>('fromEl');
   private readonly retryBtn = viewChild<ElementRef<HTMLButtonElement>>('retryBtn');
+  private readonly toastEl = viewChild<ElementRef<HTMLElement>>('toast');
 
   readonly circ = CIRC;
   readonly rays = RAYS;
@@ -654,6 +658,7 @@ export class ProcessingOverlay implements ProcessingHost {
     this.toastLeft = done.warn ? TOAST_WARN_MS : TOAST_MS;
     this.countDown();
     await nextFrame();
+    this.toastEl()?.nativeElement.showPopover?.();
     this.finish();
   }
 

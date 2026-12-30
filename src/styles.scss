@@ -344,6 +344,13 @@ html:has(pl-studio-shell) body { background: #f6f7f4; }
   --warn-bg: #fbf3dc;
   --bad: #a3352b;
   --bad-bg: #fbebe8;
+  --info: #24597a;
+  --info-bg: #e6f0f7;
+  // The registers of the people pages (shared/people)
+  --rule: #dbe2dc;
+  --rule-strong: #b9c5bd;
+  --head: #f1f6f2;
+  --band: #e3eee7;
   // The shared building blocks read these older names.
   --cream: var(--ground);
   --cream-2: #eff2ef;
@@ -402,6 +409,7 @@ html:has(pl-studio-shell) body { background: #f6f7f4; }
   .pill-sun { background: var(--warn-bg); color: var(--warn); }
   .pill-red { background: var(--bad-bg); color: var(--bad); }
   .pill-grey { background: #eef1ee; color: var(--muted); }
+  .pill-info { background: var(--info-bg); color: var(--info); }
 
   .table th { color: var(--muted); font-size: 12px; letter-spacing: 0.02em; border-bottom-color: var(--line); }
   .table td { border-bottom-color: var(--line); font-variant-numeric: tabular-nums; }

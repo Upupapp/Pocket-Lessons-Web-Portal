@@ -263,7 +263,8 @@
           sur: r.sur, first: r.first, mi: r.mi, marks: fullMarks(s, r), notes: r.notes, bl: r.bl, ml: r.ml, el: r.el, anec: r.anec,
           ...(r.sc && r.sc.some((v) => v != null) ? { sc: r.sc } : {}), ...(r.rec ? { rec: r.rec } : {}),
           ...(r.joined ? { joined: r.joined } : {}), ...(r.left ? { left: r.left, ...(OUT_ALL[r.out] ? { out: r.out } : {}), ...(r.why ? { why: r.why } : {}) } : {}),
-          // Back in the class after a move: said on purpose, so a page left open since before the move cannot undo it.
+          // Back in the class after a move, or after the administrator made the child inactive: said on purpose, so a page
+          // left open since before that cannot undo it.
           ...(r.back && !r.left ? { back: true } : {}),
           ...(r.lid ? { lid: r.lid } : {}),
           // Added with "+ Add achiever" on a linked class sheet: the server makes them a child of the class (Plan 02), or
@@ -1859,7 +1860,7 @@
         // AHA's TaRL levels have Dropped (Midline and Endline). Withdrawn shows there by itself (lvOf); Inactive has no level.
         const lv = (from, to) => { if (KIND === 'tarl') for (const f of ['ml', 'el']) if (r[f] === from) r[f] = to; };
         if (out) { r.left = left; r.out = st; r.why = why; if (st === 'dropped') lv('No Assessment', 'Dropped'); else lv('Dropped', 'No Assessment'); }
-        else { delete r.left; delete r.out; delete r.why; if (wasOut) lv('Dropped', 'No Assessment'); if (isMoved) r.back = true; }
+        else { delete r.left; delete r.out; delete r.why; if (wasOut) lv('Dropped', 'No Assessment'); if (wasOut || isMoved) r.back = true; }
       }, { log: () => lines.forEach((l) => log(l, s.name)) });
       toast(lines.join(' · '), true);
     });

@@ -15,6 +15,7 @@ const admin = {
   centers: async () => [{ id: 'ctr_test', name: 'Sample Center' }],
   classes: async () => [cls('A', 'Other Program', 'Word'), cls('B', 'Sample Program', 'Short Story'), cls('C', 'Sample Program', 'Word')],
   staff: async () => [],
+  students: async () => [],
   programs: async () => [
     { id: 'prg_test', name: 'Sample Program', active: true, sortOrder: 1 },
     { id: 'prg_other', name: 'Other Program', active: true, sortOrder: 2 },

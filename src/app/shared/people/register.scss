@@ -1,0 +1,113 @@
+// The register (register.ts): a formal school record with fixed headings, names and actions. Not scoped to the
+// component, so the rows, which are a component of their own, share it; everything stands under .reg or pl-register.
+pl-register { position: relative; isolation: isolate; display: flex; flex: 1; min-width: 0; min-height: 0; }
+.sheet {
+  position: relative; flex: 1; min-width: 0; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--rule-strong); border-radius: 8px;
+  background: #f6f8f6; scrollbar-color: auto;
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 8px; }
+  &::-webkit-scrollbar { width: 13px; height: 13px; background: #eef2ef; }
+  &::-webkit-scrollbar-thumb { background: #a9b7ae; border-radius: 9px; border: 3px solid #eef2ef; }
+  &::-webkit-scrollbar-thumb:hover { background: #8a9c91; }
+  &::-webkit-scrollbar-corner { background: #eef2ef; }
+  > .empty { position: sticky; left: 0; margin: 20px; }
+}
+.reg {
+  border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 14px; color: var(--ink);
+  line-height: 20px; // whole pixels: a row that ends between two pixels loses its line in the fixed columns
+  th, td {
+    position: relative; text-align: left; padding: 8px 12px; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule);
+    background: #fff; vertical-align: middle; overflow-wrap: break-word;
+  }
+  td { height: 41px; font-variant-numeric: tabular-nums; }
+  thead th { position: sticky; }
+
+  .band th {
+    top: 0; height: 27px; padding-block: 0; background: var(--band); color: var(--title); font-size: 12.5px; font-weight: 700; white-space: nowrap;
+    border-right-color: var(--rule-strong); border-bottom-color: #cfdcd4;
+    span { position: sticky; left: var(--pin); }
+  }
+  .band .name span { position: static; }
+  .cols th {
+    top: 27px; height: 39px; padding-block: 0; background: var(--head); font-size: 13.5px; font-weight: 700; border-bottom-color: var(--rule-strong); white-space: nowrap;
+    button {
+      display: flex; align-items: center; gap: 5px; width: calc(100% + 24px); height: 38px; margin: 0 -12px; padding: 0 12px; border: 0; background: none;
+      font: inherit; color: inherit; cursor: pointer; overflow: hidden;
+      .i { color: var(--accent); }
+      &:hover { color: var(--accent); }
+      &:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+    }
+  }
+  .num { text-align: right; }
+  .cols .num button { justify-content: flex-end; }
+
+  // Fixed at the left and the right.
+  .no { left: 0; text-align: center; background: var(--head); color: var(--muted); padding-inline: 4px; }
+  .name { font-weight: 700; border-right-color: var(--rule-strong); }
+  .name:not(.edge-l) { border-right-color: var(--rule); }
+  td.plain { font-weight: 400; }
+  td.no, td.name, td.act { position: sticky; z-index: 2; }
+  .p0 { left: var(--l0); }
+  .p1 { left: var(--l1); }
+  .p2 { left: var(--l2); }
+  .act { right: 0; text-align: center; padding-inline: 4px; border-left: 1px solid var(--rule-strong); border-right: 0; box-shadow: -7px 0 9px -7px rgba(20, 27, 24, .22); }
+  .edge-l { box-shadow: 7px 0 9px -7px rgba(20, 27, 24, .22); }
+  .fill { border-right: 0; }
+
+  // What a box shows: lines of words, pills and levels.
+  .ln { display: block; }
+  .soft, .sub { color: var(--muted); }
+  .sub { margin-top: 2px; font-size: 13px; line-height: 18px; }
+  .mk { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .num .ln { display: block; }
+  .cut { overflow: hidden; }
+  .pill { gap: 5px; line-height: 18px; }
+  .pill .i { stroke-width: 2.4; }
+  .lvl { align-items: baseline; font-size: 14px; font-weight: 400; color: var(--ink); white-space: normal; }
+  .lvl::before { transform: translateY(-1px); }
+  tr.at td { background: #eef6f1; }
+  tr.at .pill-teal { background: #d9eae0; }
+  tbody tr:hover td:not(.no) { background: #f8fbf9; }
+  tbody tr.at:hover td { background: #eef6f1; }
+
+  // Where a border is dragged: a short bar shows it, and a wider strip around it takes the pointer.
+  .cols th:not(.no, .act)::after { content: ""; position: absolute; right: -2px; top: 11px; bottom: 11px; width: 3px; border-radius: 2px; background: #b4c2b9; }
+  .cols th:last-child::after, .cols th:has(.grip:hover)::after { background: var(--accent); }
+  .grip { position: absolute; z-index: 1; top: 0; bottom: 0; right: -7px; width: 13px; cursor: col-resize; touch-action: none; }
+  .rgrip { position: absolute; z-index: 1; left: 0; right: 0; bottom: -5px; height: 10px; cursor: row-resize; touch-action: none; }
+  .rgrip::after { content: ""; position: absolute; left: 15px; right: 15px; top: 4px; height: 3px; border-radius: 2px; background: #cdd7d0; }
+  .rgrip:hover::after { background: var(--accent); }
+  td.no:hover { z-index: 3; }
+}
+.bg-btn {
+  width: 42px; height: 32px; display: inline-grid; place-items: center; border: 1px solid var(--line-strong); border-radius: 8px; background: #fff;
+  color: var(--ink-2); vertical-align: middle; cursor: pointer;
+  &:hover { border-color: var(--accent); color: var(--accent); }
+  &.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+}
+// While a border is dragged.
+.drag-line { position: absolute; z-index: 90; top: 28px; bottom: 14px; width: 2px; background: var(--accent); pointer-events: none; }
+.drag-line.across { top: 0; bottom: auto; left: 0; right: 14px; width: auto; height: 2px; }
+.drag-tip { position: absolute; z-index: 91; padding: 5px 10px; border-radius: 7px; background: #14302a; color: #fff; font-size: 13px; font-weight: 700; white-space: nowrap; pointer-events: none; }
+// A copy of one column on single lines, to measure it.
+.reg-probe {
+  position: absolute; top: 0; left: 0; visibility: hidden; pointer-events: none;
+  > div { width: max-content; padding: 8px 12px; white-space: nowrap; font-size: 14px; }
+  > div:first-child { font-size: 13.5px; font-weight: 700; }
+  .lvl { white-space: nowrap; }
+}
+
+// Phones: one row of headings, the name stays at the left and the actions at the right, and larger rows for fingers.
+@media (max-width: 599px) {
+  .sheet { border-width: 1px 0 0; border-radius: 0; &::-webkit-scrollbar { width: 0; height: 11px; } }
+  .reg {
+    th, td { padding-inline: 11px; }
+    td { height: 48px; }
+    .cols th { top: 0; height: 44px; &:not(.no, .act)::after { display: none; } }
+    .cols th button { height: 43px; }
+    td.no, thead .no { position: static; }
+    thead .no { position: sticky; left: auto; }
+    .act { padding-inline: 4px; }
+  }
+  .bg-btn { width: 44px; height: 44px; }
+}

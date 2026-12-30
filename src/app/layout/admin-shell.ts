@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { apiMode } from '../core/api';
 import { AuthService } from '../core/auth.service';
+import { PageBar } from '../core/page-bar';
 import { Processing } from '../core/processing';
 import { Logo } from '../shared/logo';
 import { SignOutDialog } from '../shared/sign-out-dialog';
@@ -77,6 +78,15 @@ const NAV: NavItem[] = [
           </span>
         </header>
         <main class="content"><router-outlet /></main>
+        <!-- A page's guides, always at the lower right of the screen; on phones a strip with the page's actions too. -->
+        @if (bar(); as b) {
+          <div class="page-bar no-print">
+            <button #acts type="button" class="btn btn-ghost" aria-haspopup="menu" (click)="b.actions(acts)">
+              <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" /></svg>Actions
+            </button>
+            <button type="button" class="q" aria-label="Guides" [attr.aria-expanded]="b.open()" [class.on]="b.open()" (click)="b.guides()">?</button>
+          </div>
+        }
         <footer class="foot">
           <span>Pocket Lessons · Administrator</span>
           <span>AHA Learning Center × UpUp Technologies</span>
@@ -140,6 +150,15 @@ const NAV: NavItem[] = [
     /* The page's own room (beside the sidebar on a laptop): what page grids and tables respond to. */
     .content { flex: 1; padding: 28px clamp(16px, 4vw, 40px) 48px; max-width: 1320px; width: 100%; container: page / inline-size; }
     .status-short { display: none; }
+    .page-bar { position: sticky; z-index: 3; bottom: 20px; align-self: flex-end; margin: -68px clamp(16px, 4vw, 40px) 20px; }
+    .page-bar .btn { display: none; }
+    .q {
+      width: 48px; height: 48px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--accent); color: #fff; font: 700 22px/1 var(--font); cursor: pointer;
+      box-shadow: 0 1px 2px rgba(20, 27, 24, .2), 0 10px 22px -10px rgba(15, 77, 67, .7); transition: background .15s;
+    }
+    .q:hover { background: var(--accent-strong); }
+    .q.on { background: #fff; color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
+    .q:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 50%; }
     .foot {
       display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; padding: 14px clamp(16px, 4vw, 40px);
       background: var(--surface); border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted);
@@ -157,6 +176,9 @@ const NAV: NavItem[] = [
       .status-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
       .status-short { display: inline; }
       .area { font-size: 12px; }
+      .page-bar { bottom: 0; align-self: stretch; display: flex; gap: 12px; margin: 0; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); }
+      .page-bar .btn { display: inline-flex; flex: 1; }
+      .q { flex: none; width: 44px; height: 44px; }
     }
     @media (pointer: coarse) { .burger { min-width: 44px; min-height: 44px; justify-content: center; align-items: center; } .item, .out { min-height: 44px; } }
     @media print { .side, .top, .foot { display: none; } .layout { display: block; } .content { padding: 0; } .main { background: none; } }
@@ -166,6 +188,7 @@ export class AdminShell {
   readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly processing = inject(Processing);
+  readonly bar = inject(PageBar).items;
   readonly nav = NAV;
   readonly apiMode = apiMode;
   readonly menuOpen = signal(false);
