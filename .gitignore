@@ -21,3 +21,4 @@ Thumbs.db
 # The Android test build (local server only, /get-the-app). Never commit app files.
 /public/downloads/
 *.apk
+.netlify/
